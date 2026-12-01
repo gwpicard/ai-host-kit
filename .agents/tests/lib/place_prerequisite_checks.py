@@ -373,6 +373,8 @@ def pages(work):
     gate=plans.load(SOURCE/'.agents/skills/setup-hosting')
     opened=[]
     with patch.object(console_pages,'open_url',side_effect=opened.append):
+        status,text=command(gate,'console','--page','tailscale.read-credential','--no-open')
+        assert status==0 and 'console checked' in text and 'Value shown only once:' in text and opened==[]
         for provider,data in json.loads(console_pages.MAP.read_text())['providers'].items():
             for key,item in data['entries'].items():
                 assert all(field in item for field in ('url','menu_path','button','field','shown_once'))

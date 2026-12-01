@@ -852,6 +852,7 @@ def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command',choices=['root','init','plan','summary','approve','apply','bootstrap','prepare','run','candidate','discover','plan-destroy','retire','prepare-recovery','recover','prune-plans','preflight','install-tools','console','guide','check-secrets','secrets-status'])
     parser.add_argument('--page'); parser.add_argument('--tools-home')
+    parser.add_argument('--no-open', action='store_true', help='print console guidance without opening a browser')
     parser.add_argument('--partial',action='store_true')
     parser.add_argument('--abandon',action='store_true')
     parser.add_argument('--attempt-effect')
@@ -878,7 +879,7 @@ def main(argv=None):
             if args.config:
                 config=reader.read_json(args.config)
                 context.update(place=config['place']['name'],canary=config['canary_name'])
-            console_page(args.page,context,launch=True); return 0
+            console_page(args.page,context,launch=not args.no_open); return 0
         if args.command=='secrets-status':
             if args.secrets:
                 gate.configure_secrets(args.secrets)

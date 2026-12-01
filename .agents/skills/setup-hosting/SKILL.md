@@ -32,6 +32,17 @@ from the private place repository. Use the installed sibling paths, including
 in plugins. Prepare the root and non-secret settings for review. Read
 the local set or blank list with `setup.py secrets-status` when checking which
 inputs the person still needs. Never open, grep or source the protected file.
+Before each console value is due, print its dated map entry with
+`setup.py console --page provider.entry --no-open`. Obtain the read
+credential before preflight. If a browser tool is available, offer to open
+the printed URL and compare visible menus, buttons, fields and scopes. Let
+the person sign in privately. Return control before password entry or any
+step that creates, copies or displays a credential. Resume inspection only
+after the person closes the secret-bearing page. When the live labels differ,
+describe the observed clicks and note the difference and date without
+recording account details. When browser access is unavailable or declined,
+give the printed URL, dated steps, scopes and one-time warning. The person
+creates credentials, edits policy and approves each change.
 Obtain permission for provider reads, show the saved-plan summary and let the person
 run approval themselves. Never answer a hidden prompt or manufacture approval.
 
