@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COMMANDS = {'setup-hosting', 'go-live', 'check-live', 'change-live'}
 BACKGROUNDS = {'host-fit'}
 ADAPTER_DIRS = ('.claude/commands', '.cursor/commands', '.gemini/commands')
+HOST_FIT_SETUP_SCRIPTS = ('approval_gate.py', 'init-s3.py')
 PUBLIC_FILES = {'README.md', 'LICENSE', 'NOTICES', 'CONTRIBUTING.md', 'SECURITY.md',
                 '.ai-host-kit-version', 'docs/PHILOSOPHY.md', 'docs/PROMISES.md',
                 'docs/SOURCES.md', 'docs/COMPATIBILITY.md',
@@ -170,7 +171,8 @@ def adapter_files():
     for name in ('plan-identity.schema.json', 'approval-record.schema.json', 'capabilities.schema.json', 'place-record.schema.json',
                  'host-record.schema.json', 'ai-build-kit/handover.schema.json'):
         result[resources + 'contracts/' + name] = (ROOT / 'contracts' / name).read_text()
-    result['.agents/skills/host-fit/scripts/approval_gate.py'] = (ROOT / '.agents/skills/setup-hosting/scripts/approval_gate.py').read_text()
+    for name in HOST_FIT_SETUP_SCRIPTS:
+        result['.agents/skills/host-fit/scripts/' + name] = (ROOT / '.agents/skills/setup-hosting/scripts' / name).read_text()
     result[resources + 'encryption.tf'] = (ROOT / 'tofu/encryption.tf').read_text()
     source = ROOT / '.agents/skills/recipes'
     for path in sorted(source.rglob('*')):
@@ -193,9 +195,10 @@ def build_adapters(args):
     expected = adapter_files()
     if args:
         actual = {str(p.relative_to(ROOT)) for d in (*ADAPTER_DIRS, '.agents/skills/host-fit/resources', '.agents/skills/setup-hosting/resources') for p in (ROOT / d).rglob('*') if p.is_file() or p.is_symlink()}
-        gate = '.agents/skills/host-fit/scripts/approval_gate.py'
-        if (ROOT / gate).is_file():
-            actual.add(gate)
+        for name in HOST_FIT_SETUP_SCRIPTS:
+            path = '.agents/skills/host-fit/scripts/' + name
+            if (ROOT / path).is_file():
+                actual.add(path)
         if actual != expected.keys():
             error('adapter file list has drifted; run build-adapters.sh')
         for path, text in expected.items():

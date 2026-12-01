@@ -172,6 +172,19 @@ def rehearsal(build, output):
              "reader = load_reader(); assert reader.read_json(reader.ROOT / reader.SCHEMAS['place-record']); "
              "gate = approval_gate(); assert (gate.RESOURCES / 'encryption.tf').is_file()",
              scripts], project)
+        run('state-backend-runtime-' + folder.parent.name,
+            [sys.executable, '-B', '-I', '-c', """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from setup import Refused, approval_gate, initialise_s3
+try:
+    initialise_s3(approval_gate(), Path('missing-backend-fixture.json'))
+except Refused as exc:
+    assert str(exc) == 'Storage initialisation refused; no later stage ran.'
+else:
+    raise AssertionError('The installed helper accepted a missing backend configuration')
+""", scripts], project)
         run('tool-health-runtime-' + folder.parent.name,
             [sys.executable, '-B', '-I', folder / 'check-live/scripts/tool_health.py', '--help'], project)
     if lock_before is not None:
