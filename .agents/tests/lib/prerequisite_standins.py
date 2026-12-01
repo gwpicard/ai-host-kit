@@ -1,5 +1,5 @@
 """Read-only boundaries for command tests whose subject follows preflight."""
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from unittest.mock import patch
 
 
@@ -20,7 +20,13 @@ def ready(flow):
         base='https://api.tailscale.com/api/v2/tailnet/-/'
         return {base+'acl':POLICY, base+'dns/preferences':dict(magicDNS=True),
                 base+'settings':dict(httpsEnabled=True)}[url]
-    with patch.object(flow.preflight,'bucket_read'), patch.object(flow.toolchain,'verify_tools'), \
-         patch.object(flow.preflight,'read_token',return_value='synthetic-preflight-only'), \
-         patch.object(flow.preflight.API,'request',read):
+    with ExitStack() as stack:
+        # Stored-value checks send token exchanges and provider reads; they
+        # have their own tests. Older commands have no such step.
+        if hasattr(flow.preflight, 'stored_values'):
+            stack.enter_context(patch.object(flow.preflight, 'stored_values'))
+        stack.enter_context(patch.object(flow.preflight,'bucket_read'))
+        stack.enter_context(patch.object(flow.toolchain,'verify_tools'))
+        stack.enter_context(patch.object(flow.preflight,'read_token',return_value='synthetic-preflight-only'))
+        stack.enter_context(patch.object(flow.preflight.API,'request',read))
         yield

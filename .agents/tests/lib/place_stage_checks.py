@@ -56,10 +56,19 @@ class Services:
 
     def handle(self,method,path,token,body):
         self.calls.append((method,path))
+        if path=='/tailscale/api/v2/oauth/token':
+            # The token endpoint takes a form body, never a bearer.
+            assert method=='POST' and not token and isinstance(body,dict),(method,token)
+            self.exchanges.append(dict(body))
+            pair=(body.get('client_id',[''])[0],body.get('client_secret',[''])[0])
+            if pair not in self.pairs or self.pair_status!=200:
+                return (self.pair_status if self.pair_status!=200 else 401),dict(message='invalid client'),{}
+            return 200,dict(access_token='synthetic-exchanged-token',token_type='Bearer',expires_in=3600),{}
         expected=CLOUD if path.startswith('/hetzner/') else TAILSCALE if path.startswith('/tailscale/') else COOLIFY
         if path not in ('/register','/canary') and token!='Bearer '+expected:
             return 401,dict(message='Unauthorised'),{}
         if path=='/hetzner/v1/firewalls/102':return 200,dict(firewall=dict(rules=self.rules)),{}
+        if path=='/hetzner/v1/locations?per_page=1':return 200,dict(locations=[]),{}
         if path=='/register':
             if self.window_closed:return 200,'Setup window closed. You can create the root account only in the first 10 minutes after Coolify starts. To open the window again, run this command on the server, then reload this page: docker restart coolify',{}
             return (302,{},dict(Location='/login')) if self.closed else (200,'<form>Register</form>', {})
@@ -144,7 +153,11 @@ def standins(service):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def dispatch(self):
-            body=json.loads(self.rfile.read(int(self.headers['Content-Length']))) if self.headers.get('Content-Length') else None
+            raw=self.rfile.read(int(self.headers['Content-Length'])) if self.headers.get('Content-Length') else None
+            if raw is not None and self.headers.get('Content-Type')=='application/x-www-form-urlencoded':
+                from urllib.parse import parse_qs
+                body=parse_qs(raw.decode())
+            else:body=json.loads(raw) if raw is not None else None
             status,value,headers=service.handle(self.command,self.path,self.headers.get('Authorization',''),body)
             self.send_response(status)
             for key,val in headers.items():self.send_header(key,val)

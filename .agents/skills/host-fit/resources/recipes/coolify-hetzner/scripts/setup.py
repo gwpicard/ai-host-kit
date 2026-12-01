@@ -26,6 +26,7 @@ from console_pages import configure as configure_console, show as console_page, 
 from tailscale_reads import read_token
 import preflight
 import toolchain
+from secret_checks import docktail_pair, report as report_secrets
 
 STEPS = ['claim', 'project', 'docktail', 'oauth-id', 'oauth-secret', 'start-docktail',
          'register', 'start-register', 'record']
@@ -408,6 +409,12 @@ def record_created(state, reader):
     return record
 
 
+CANARY_ABSENT_HINT=('Docktail creates the canary definition, so docktail may lack a working Tailscale credential. '
+    'Run setup.py check-secrets with this progress file to test the docktail pair with a token exchange, and read '
+    'docktail\'s logs in Coolify for HTTP 401 or 403 from Tailscale: run setup.py console --page coolify.docktail-logs '
+    'with --address and --config. Both are read-only.')
+
+
 def wait_canary(definition, reachable, name, limit=300, interval=5):
     deadline=time.monotonic()+limit
     reason='The canary definition is absent.'
@@ -426,7 +433,9 @@ def wait_canary(definition, reachable, name, limit=300, interval=5):
                 reason='The canary HTTPS connection or certificate is not ready.'
         remaining=deadline-time.monotonic()
         if remaining<=0:
-            raise OperationRefused('Canary readiness timed out. '+reason+' No record attempt was made.')
+            error=OperationRefused('Canary readiness timed out. '+reason+' No record attempt was made.')
+            if observed is None: error.details=(CANARY_ABSENT_HINT,)
+            raise error
         print('Waiting for the canary definition and HTTPS certificate. '+reason,flush=True)
         time.sleep(min(interval,remaining))
 
@@ -631,7 +640,7 @@ def prune_plans(gate, folder, current):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['root','init','plan','summary','approve','apply','bootstrap','prepare','run','candidate','discover','plan-destroy','retire','prepare-recovery','recover','prune-plans','preflight','install-tools','console'])
+    parser.add_argument('command',choices=['root','init','plan','summary','approve','apply','bootstrap','prepare','run','candidate','discover','plan-destroy','retire','prepare-recovery','recover','prune-plans','preflight','install-tools','console','check-secrets'])
     parser.add_argument('--page'); parser.add_argument('--tools-home')
     parser.add_argument('--partial',action='store_true')
     parser.add_argument('--abandon',action='store_true')
@@ -677,6 +686,9 @@ def main():
         gate.configure_secrets(args.secrets or state['config'].get('secrets'),state['config']['place']['name'])
         root=Path(state['root']); record=state.get('record')
         console_context=configure_console(gate,record,state['config'])
+        if args.command=='check-secrets':
+            # Reads only. No stage, receipt or progress changes.
+            return 1 if report_secrets(gate,state) else 0
         if args.command=='plan':
             require_unapplied(state)
             read_require(not state['done'] and not state.get('uncertain'), 'Provisioning has already progressed or has an uncertain write.')
@@ -922,7 +934,14 @@ def main():
             read_require(claim_answer=='claimed '+record['place']['name'], 'The person must confirm their own administrator claim.')
         token=claim_token or prompt(gate,'Coolify token with read, read:sensitive, write and deploy, never root or delete')
         service_key=read_token(gate,fallback=lambda:prompt(gate,'Tailscale API access token for service definitions (full-permission fallback)')) if args.step in ('register','start-register','record') else None
-        oauth_value=prompt(gate,'TAILSCALE_OAUTH_CLIENT_'+('ID' if args.step=='oauth-id' else 'SECRET')) if args.step in ('oauth-id','oauth-secret') else None
+        oauth_value=None
+        if args.step in ('oauth-id','oauth-secret'):
+            # Both stages test the whole pair as docktail will use it, before
+            # any Coolify read or write and before an attempt is recorded.
+            pair=dict(ID=prompt(gate,'TAILSCALE_OAUTH_CLIENT_ID'),SECRET=prompt(gate,'TAILSCALE_OAUTH_CLIENT_SECRET'))
+            oauth_value=pair['ID' if args.step=='oauth-id' else 'SECRET']
+            docktail_pair(pair['ID'],pair['SECRET'])
+            print('Tailscale accepted the docktail credential in a token exchange; the token was discarded.')
         api=API(record,hcloud,token)
         observed=api.token_abilities()
         if observed is not None: token_scopes(observed)

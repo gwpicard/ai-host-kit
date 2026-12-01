@@ -62,6 +62,28 @@ for it, the command names the missing value and stops; it does not ask for
 approval. See the [approval limits](https://github.com/gwpicard/ai-host-kit/blob/main/docs/PROMISES.md#protected-place-secrets)
 for the Claude Code deny rule and the limits of that boundary.
 
+### Check the protected values
+
+After permission for provider reads, `check-secrets` tests each value in the
+protected file that a read can test, and reports one line per value: a public
+ID part where one exists, the HTTP status and passed, failed or not checked.
+It never prints a value or a reply body, never prompts, and changes nothing.
+
+```sh
+python3 "$RECIPE/scripts/setup.py" check-secrets --progress "$PROGRESS"
+```
+
+| Value | Test |
+|---|---|
+| Tailscale read credential | Token exchange for the read scopes preflight uses |
+| docktail credential | Token exchange naming no scope, as docktail 1.8.6 does, so Tailscale grants the credential's own scopes. The token is discarded unused. |
+| Tailscale auth key | Its key ID only. A key cannot be tested without spending it. |
+| Coolify team token | `GET /api/v1/team` over the tailnet, once bootstrap has recorded the address |
+| Hetzner project token | `GET /v1/locations` |
+
+The command exits with status 1 when a test fails. A value missing from the
+file is reported as not checked.
+
 ### Prompt visibility
 
 This table owns prompt visibility for the Place flow. Shown input appears as
@@ -163,7 +185,9 @@ created place, not invented in advance.
    Preflight tells apart a storage timeout or provider error, which needs a
    retry, from a refused key pair or a missing bucket. It also tells apart a
    Tailscale read credential that was never supplied, one the token endpoint
-   rejected, and a read that failed for lack of scope. Adding a narrow grant
+   rejected, and a read that failed for lack of scope. When the protected file
+   holds the docktail credential or the project token, preflight also tests
+   them as `check-secrets` does and refuses planning if either fails. Adding a narrow grant
    does not cancel an existing broad grant. The person reviews and approves
    each policy change in the console. Bucket reachability does not prove
    versioning, retention, object-write permissions or lock behaviour.
@@ -314,6 +338,9 @@ created place, not invented in advance.
    the separate Tailscale read credential and refuse different write-once service ports.
    Map entries `tailscale.docktail-credential` and `coolify.docktail-variables`
    own credential creation and any separately approved manual variable entry.
+   Both OAuth stages first exchange the whole docktail pair with Tailscale, as
+   docktail does. If Tailscale rejects it, the stage stops before any Coolify
+   read or write and before recording an attempt, so its approval stays unused.
    `record` waits up to five minutes, with progress, for reconciliation and a
    certificate under the existing policy. If policy needs changing, stop for
    a separate specific approval. It requires the control-plane TCP 443
@@ -321,7 +348,10 @@ created place, not invented in advance.
    unchanged choice draft. It preserves the choice and records plumbing IDs.
    All read-only checks and record validation run before consuming approval or
    marking this local write uncertain. A failed readiness check leaves both
-   progress and the choice unchanged.
+   progress and the choice unchanged. If the canary definition never appears,
+   the timeout names a likely cause: docktail may lack a working Tailscale
+   credential. It points to `check-secrets` and to the read-only map entry
+   `coolify.docktail-logs`, where a 401 or 403 from Tailscale shows.
 
 8. After permission for reads, run the place checks and review every row.
 
