@@ -134,6 +134,12 @@ def rehearsal(build, output):
     sentinel = project / 'AGENTS.md'; sentinel.write_text('Project instructions stay here.\n')
     app = project / 'app.txt'; app.write_text('Application code stays here.\n')
     unchanged = {p: p.read_bytes() for p in (sentinel, app)}
+    # skills list reports universal clients only if their configuration exists.
+    # Model the selected clients in this rehearsal's disposable home.
+    fixture_home = output / 'shared-home'
+    for name in ('.codex', '.cursor', '.gemini', '.copilot'):
+        (fixture_home / name).mkdir(parents=True)
+    env.update(HOME=str(fixture_home), CODEX_HOME=str(fixture_home / '.codex'))
     installer = ['npx', '--yes', INSTALLER, 'add']
     agents = ['--agent', 'codex', 'claude-code', 'cursor', 'gemini-cli', 'github-copilot', '--yes']
     run('shared-build-kit', installer + [sources['ai-build-kit'], '--skill', '*'] + agents, project)
