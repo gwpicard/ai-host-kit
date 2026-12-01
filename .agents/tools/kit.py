@@ -170,6 +170,8 @@ def adapter_files():
     for name in ('plan-identity.schema.json', 'approval-record.schema.json', 'capabilities.schema.json', 'place-record.schema.json',
                  'host-record.schema.json', 'ai-build-kit/handover.schema.json'):
         result[resources + 'contracts/' + name] = (ROOT / 'contracts' / name).read_text()
+    result['.agents/skills/host-fit/scripts/approval_gate.py'] = (ROOT / '.agents/skills/setup-hosting/scripts/approval_gate.py').read_text()
+    result[resources + 'encryption.tf'] = (ROOT / 'tofu/encryption.tf').read_text()
     source = ROOT / '.agents/skills/recipes'
     for path in sorted(source.rglob('*')):
         if path.is_file() and '.terraform' not in path.parts and (path.suffix in ('.json', '.md', '.py', '.sh', '.tf', '.hcl') or path.name == 'secrets.example.env'):
@@ -191,6 +193,9 @@ def build_adapters(args):
     expected = adapter_files()
     if args:
         actual = {str(p.relative_to(ROOT)) for d in (*ADAPTER_DIRS, '.agents/skills/host-fit/resources', '.agents/skills/setup-hosting/resources') for p in (ROOT / d).rglob('*') if p.is_file() or p.is_symlink()}
+        gate = '.agents/skills/host-fit/scripts/approval_gate.py'
+        if (ROOT / gate).is_file():
+            actual.add(gate)
         if actual != expected.keys():
             error('adapter file list has drifted; run build-adapters.sh')
         for path, text in expected.items():

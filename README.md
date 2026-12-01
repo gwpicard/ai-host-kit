@@ -51,7 +51,7 @@ claude plugin update ai-host-kit@ai-host-kit --scope local
 For Codex, Cursor, Gemini CLI and other coding agents:
 
 ```sh
-npx skills@1.7.6 add gwpicard/ai-host-kit --skill go-live check-live change-live
+npx skills@1.7.6 add gwpicard/ai-host-kit --skill go-live check-live change-live host-fit
 ```
 
 The shared route leaves out `/setup-hosting` because AI Build Kit still owns

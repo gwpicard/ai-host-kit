@@ -33,13 +33,16 @@ COOLIFY_WRITES = {
 def approval_gate():
     import importlib.util
     from pathlib import Path
-    for parent in Path(__file__).resolve().parents:
-        path = parent/'setup-hosting/scripts/approval_gate.py'
-        if path.is_file():
-            spec=importlib.util.spec_from_file_location('gate',path)
-            gate=importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(gate)
-            return gate
+    collection = Path(__file__).resolve().parents[3]
+    if collection.name == 'resources':
+        path = collection.parent / 'scripts/approval_gate.py'
+    else:
+        path = collection / 'setup-hosting/scripts/approval_gate.py'
+    if path.is_file():
+        spec = importlib.util.spec_from_file_location('gate', path)
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        return gate
     raise Refused('The installed approval gate is missing.')
 
 

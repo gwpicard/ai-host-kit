@@ -51,12 +51,12 @@ claude plugin install ai-host-kit@ai-host-kit --scope local
 ## Shared skills installer
 
 ```sh
-npx skills@1.7.6 add gwpicard/ai-host-kit --skill go-live check-live change-live
+npx skills@1.7.6 add gwpicard/ai-host-kit --skill go-live check-live change-live host-fit
 ```
 
 Installer version `1.7.6` was checked. Its `--skill` option selects skills by
 name and accepts several names after one option. The command above installs
-only `/go-live`, `/check-live` and `/change-live`. Choose your coding agents
+`/go-live`, `/check-live`, `/change-live` and their `host-fit` dependency. Choose your coding agents
 when prompted. Codex, Cursor, Gemini CLI and Copilot read `.agents/skills/`;
 Claude Code can read `.claude/skills/` through the shared installer. The source
 also carries generated Cursor command files
@@ -110,7 +110,7 @@ It points the copied Host Kit marketplace entry at the copy itself, so the
 plugin route tests the tracked files rather than the published `stable` branch.
 It installs AI Build Kit first through each route, then checks that the plugin
 lists four prefixed Host Kit commands and the shared installer adds exactly
-three skills. It compares Build Kit's installed files before and after,
+the three commands and their shared reader. It checks the installed reader and compares Build Kit's installed files before and after,
 including `setup-hosting`, and leaves logs in the output folder. It does not
 invoke a model or test hosting behaviour. A missing prerequisite is an
 incomplete check, never a pass.

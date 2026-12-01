@@ -11,6 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 COMMANDS = {'setup-hosting', 'go-live', 'check-live', 'change-live'}
 SHARED = COMMANDS - {'setup-hosting'}
+SHARED_SKILLS = SHARED | {'host-fit'}
 INSTALLER = 'skills@1.7.6'
 
 
@@ -143,17 +144,28 @@ def rehearsal(build, output):
         require((folder / 'setup-hosting/SKILL.md').is_file(), 'Build Kit setup-hosting is missing')
     lock = project / 'skills-lock.json'
     lock_before = json.loads(lock.read_text())['skills'] if lock.exists() else None
-    run('shared-host-kit', installer + [sources['ai-host-kit'], '--skill'] + sorted(SHARED) + agents, project)
+    run('shared-host-kit', installer + [sources['ai-host-kit'], '--skill'] + sorted(SHARED_SKILLS) + agents, project)
     for folder in folders:
         after = contents(folder)
         require(all(after.get(name) == data for name, data in before[folder].items()),
                 'installed Build Kit files changed')
-        for name in SHARED:
+        for name in SHARED_SKILLS:
             require((folder / name / 'SKILL.md').read_bytes() ==
                     (sources['ai-host-kit'] / '.agents/skills' / name / 'SKILL.md').read_bytes(),
                     'Host Kit skill differs from source: ' + name)
     names_after = {p.name for p in folders[0].iterdir()}
-    require(names_after - names_before == SHARED, 'shared route must add exactly three skills')
+    require(names_after - names_before == SHARED_SKILLS, 'unexpected shared skill selection')
+    # Resolve the same imports as check-live before its first provider read.
+    # Run outside the source checkout with no provider credentials or network calls.
+    for folder in folders:
+        scripts = folder / 'host-fit/resources/recipes/coolify-hetzner/scripts'
+        run('check-live-runtime-' + folder.parent.name,
+            [sys.executable, '-B', '-I', '-c',
+             "import sys; sys.path.insert(0, sys.argv[1]); "
+             "from check import load_reader; from api import approval_gate; "
+             "reader = load_reader(); assert reader.read_json(reader.ROOT / reader.SCHEMAS['place-record']); "
+             "gate = approval_gate(); assert (gate.RESOURCES / 'encryption.tf').is_file()",
+             scripts], project)
     if lock_before is not None:
         lock_after = json.loads(lock.read_text())['skills']
         require(all(lock_after.get(name) == data for name, data in lock_before.items()),
@@ -170,7 +182,7 @@ def rehearsal(build, output):
     evidence['commands']['shared'] = sorted(SHARED)
     evidence['shared_build_kit_unchanged'] = True
     (output / 'evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
-    print('PASS: shared route adds three skills; Build Kit setup-hosting and other skills are unchanged.')
+    print('PASS: shared route adds three commands and their runtime; Build Kit setup-hosting and other skills are unchanged.')
     print('Evidence and installer logs: ' + str(output))
     return 0
 
