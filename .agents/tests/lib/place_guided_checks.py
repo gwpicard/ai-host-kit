@@ -76,8 +76,8 @@ class Place:
 
 
 @contextmanager
-def person(place, approvals, cancel=()):
-    """Stand in for the person at approve-effect: record what they approve, or cancel."""
+def person(place, approvals, cancel=(), confirmed=None, decline=()):
+    """Stand in for the person at approve-effect and confirm-approval: record what they approve, or cancel."""
     def approve(effect, destination):
         step = re.fullmatch(r'(.+?)(?:-[0-9]+)?-approval\.json', Path(destination).name)[1]
         if step in cancel:
@@ -91,7 +91,13 @@ def person(place, approvals, cancel=()):
     place.approve_value = approve_value
     # Inside the stand-ins, every command loads this same gate.
     gate = flow.approval_gate()
-    with patch.object(gate, 'approve_effect', side_effect=approve):
+    def confirm(effect, path):
+        step = re.fullmatch(r'(.+?)(?:-[0-9]+)?-approval\.json', Path(path).name)[1]
+        gate.match_effect(effect, path)
+        if step in decline:
+            raise gate.GateRefused('The earlier approval was not confirmed, so it was not used.')
+        if confirmed is not None: confirmed.append(step)
+    with patch.object(gate, 'approve_effect', side_effect=approve), patch.object(gate, 'confirm_approval', side_effect=confirm):
         yield
 
 
@@ -185,21 +191,31 @@ def cancelled(work):
 
 def unused_approval(work):
     # A run that fails before recording an attempt leaves the person's
-    # approval unused; the next guide run uses it without asking again.
+    # approval unused. The next guide run uses it only after the person
+    # confirms it by typing its checksum again; a declined confirmation sends
+    # nothing and leaves both files in place.
     svc = Services(); place = Place(work, 'project'); svc.progress = place.progress
-    approvals = []
+    approvals = []; confirmed = []
     svc.version = '4.7.6'
     with standins(svc), person(place, approvals):
         status, text = guide(place)
     assert status != 0 and 'before any attempt was recorded, so your approval is unused' in text, text
+    assert 'it asks you to confirm that approval' in text, text
     assert not list(place.journal.glob('*.json')) and place.read()['uncertain'] is None
     svc.version = '4.7.5'
-    with standins(svc), person(place, approvals):
+    writes = len(svc.writes)
+    with standins(svc), person(place, approvals, confirmed=confirmed, decline=('project',)):
+        status, text = guide(place)
+    assert status != 0 and 'The earlier approval was not confirmed' in text and 'Nothing was sent' in text, text
+    assert 'move project-effect.json and project-approval.json out of this folder' in text, text
+    assert len(svc.writes) == writes and not list(place.journal.glob('*.json')) and not confirmed
+    assert (place.files/'project-approval.json').exists() and place.read()['done'] == ['claim']
+    with standins(svc), person(place, approvals, confirmed=confirmed):
         status, text = guide(place)
     assert status == 0, text
-    assert 'Using your earlier approval in project-approval.json' in text
-    assert approvals.count('project') == 1
-    print('Passed: an unused approval is used by the next guide run, never asked for twice')
+    assert 'An earlier approval in project-approval.json matches this effect' in text
+    assert approvals.count('project') == 1 and confirmed == ['project'], (approvals, confirmed)
+    print('Passed: an unused approval is used by the next guide run only after the person confirms it again')
 
 
 def discovery(work):

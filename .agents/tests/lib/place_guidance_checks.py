@@ -202,6 +202,17 @@ def effect(f):
     assert (prepared+text).count(value['effect'])==1,'Effect was printed twice'
     f.gate.match_effect(value,approved)
     assert json.loads(approved.read_text())['words']==''
+    # An earlier approval is shown with its time and words and used only when
+    # the checksum is typed again; a difference or Enter alone refuses it.
+    def confirm():
+        try:f.gate.confirm_approval(value,str(approved));return 0
+        except f.gate.GateRefused:return 1
+    status,text=terminal(confirm,[(b'Type the checksum alone',checksum)],live=True)
+    assert status==0 and 'An earlier approval of this effect is in claim-approved.json' in text and 'without words' in text,text
+    for answers in ([(b'Type the checksum alone','0000-0000-0000'),(b'That differs from the displayed checksum','0000-0000-0000')],
+                    [(b'Type the checksum alone','')]):
+        status,text=terminal(confirm,answers)
+        assert status!=0,text
     approved.unlink()
     for answer,words in [('', ''),('0000-0000-0000',''),(checksum,'password=private-fixture-secret')]:
         status,text=terminal(approve_effect,[(b'Type the checksum alone',answer),(b'That differs from the displayed checksum',answer),(b'Your words, optional',words)])

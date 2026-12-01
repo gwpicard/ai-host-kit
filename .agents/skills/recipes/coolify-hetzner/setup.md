@@ -269,9 +269,11 @@ created place, not invented in advance.
    It stops at the first refusal, failure or uncertain result. For an
    uncertain result it prints the exact reviewed recovery commands and never
    retries the write. Running it again continues from progress: a stage that
-   was prepared but not approved is prepared again, and an approval that no
-   attempt used is used as it is. Effect and approval files go in the current
-   folder, or in `--stage-files`, as `<stage>-effect.json` and
+   was prepared but not approved is prepared again. An approval that no
+   attempt used is shown with its time and words, and is used only after the
+   person types its checksum again: an approval file is plain JSON that any
+   program able to write the folder could create. Effect and approval files
+   go in the current folder, or in `--stage-files`, as `<stage>-effect.json` and
    `<stage>-approval.json`. A path holding a spent effect is kept as evidence,
    and the next numbered name, such as `claim-2-effect.json`, is used.
    Discovery reads Coolify's server list. It needs exactly one server named

@@ -1066,6 +1066,24 @@ def match_effect(effect, path):
         refuse('Effect approval time is malformed.')
 
 
+def confirm_approval(effect, path):
+    """Show an earlier effect approval and use it only when the person types its checksum again."""
+    # An approval file is plain JSON that any process able to write the folder
+    # could create, so a guided run never uses one on its own: the person reads
+    # when it was recorded and its words, then confirms it in this terminal.
+    match_effect(effect, path)
+    record = records.read_json(path)
+    sha = effect_sha(effect)
+    with terminal() as tty:
+        print(effect['effect'])
+        print('An earlier approval of this effect is in ' + Path(path).name + ', recorded at ' + record['approved_at']
+              + (', with the words: ' + record['words'] if record['words'] else ', without words') + '.')
+        print('Confirm it only if you made it. Effect checksum: ' + short_hash(sha), flush=True)
+        termios.tcflush(tty.fileno(), termios.TCIFLUSH)
+        if checksum_input(tty, short_hash(sha)) != short_hash(sha):
+            refuse('The earlier approval was not confirmed, so it was not used.')
+
+
 def main():
     parser = Arguments(description=__doc__)
     parser.add_argument('command', choices=('plan', 'plan-destroy', 'summary', 'approve', 'apply', 'approve-effect'))

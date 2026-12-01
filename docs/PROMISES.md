@@ -120,8 +120,10 @@ required value. Provider reads still need their agreed permission. `approve`,
 `approve-effect`, `guide`, the claim confirmation and the typed retirement
 name still refuse a missing foreground terminal. `guide` runs the same stage
 commands and asks the person for each checksum; it adds no way to approve
-without them. Terminal approval still does not prove a human, for the reasons
-above.
+without them. An earlier unused approval is shown with its time and words and
+used only after the person types its checksum again, because an approval file
+does not prove who wrote it. Terminal approval still does not prove a human,
+for the reasons above.
 
 Inputs are collected before a stage records an attempt, marks uncertainty or
 spends approval. A local input failure leaves these unchanged. For the manual

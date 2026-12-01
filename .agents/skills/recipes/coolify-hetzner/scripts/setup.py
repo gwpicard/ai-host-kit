@@ -703,7 +703,7 @@ def guide_paths(folder, step, state, journal, gate):
     """Choose where this stage's effect and approval go; True when an unused approval exists."""
     # Paths holding evidence are skipped, never replaced: an effect with a
     # receipt, or an approval for some other effect. An unused approval for
-    # the current effect is the person's own decision and is used as it is.
+    # the current effect is offered to the person, who must confirm it again.
     try: current=effect_for(state,step)
     except ValueError: current=None
     for effect,approval in stage_paths(folder,step):
@@ -777,7 +777,8 @@ def guide(args, reader, gate):
     """Run the remaining place stages in order. The person approves each one in this terminal."""
     # Each stage runs through the same prepare, approve-effect and run steps
     # as the manual commands, with every check and receipt. The guide never
-    # approves: approve_effect reads the checksum the person types. It stops at
+    # approves: approve_effect reads the checksum the person types, and an
+    # earlier approval is used only after confirm_approval reads it again. It stops at
     # the first refusal, failure or uncertain result and never retries a write.
     from api import report_refusal
     progress=Path(args.progress).resolve()
@@ -811,7 +812,14 @@ def guide(args, reader, gate):
             effect,approval,unused=guide_paths(folder,step,state,journal,gate)
             print('\nStage '+str(index)+' of '+str(len(remaining))+': '+step+'.')
             if unused:
-                print('Using your earlier approval in '+approval.name+'; no attempt has used it.')
+                print('An earlier approval in '+approval.name+' matches this effect, and no attempt has used it.')
+                try:
+                    gate.confirm_approval(reader.read_json(effect),str(approval))
+                except gate.GateRefused as error:
+                    print(str(error))
+                    print('Guide stopped before '+step+'. Nothing was sent. If you did not make that approval, move '
+                          +effect.name+' and '+approval.name+' out of this folder and keep them for review; the next run prepares a fresh effect.')
+                    return 1
             else:
                 if main(['prepare','--step',step,'--effect',str(effect),*common])!=0:
                     print('Guide stopped before approval. Nothing was sent. Fix the reason above, then run guide again.'); return 1
@@ -830,7 +838,7 @@ def guide(args, reader, gate):
             elif (journal/(fingerprint(reader.read_json(effect))+'.json')).exists():
                 print('Guide stopped at '+step+'. Its approval was used; the reason is above. Run guide again to prepare a fresh effect and approve it.')
             else:
-                print('Guide stopped at '+step+' before any attempt was recorded, so your approval is unused. Fix the reason above, then run guide again; it uses that approval.')
+                print('Guide stopped at '+step+' before any attempt was recorded, so your approval is unused. Fix the reason above, then run guide again; it asks you to confirm that approval.')
             return 1
         print('\nEvery place stage is complete. Run check.py next to read the place.')
         return 0
