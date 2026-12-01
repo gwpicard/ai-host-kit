@@ -118,22 +118,28 @@ def shown_echo():
             with gate.terminal() as tty:
                 results.append(gate.typed(tty,'Live (shown): '))
                 results.append(gate.typed(tty,'Type test-place (shown): ',expected='test-place'))
-                for prompt in ('Again test-place (shown): ','Words (shown): '):
+                for prompt in ('Again test-place (shown): ','Words (shown): ','Stop test-place (shown): ','Quit test-place (shown): '):
                     try:
-                        gate.typed(tty,prompt,expected='test-place' if prompt.startswith('Again') else None)
+                        gate.typed(tty,prompt,expected=None if prompt.startswith('Words') else 'test-place')
                     except gate.InputRefused:results.append('refused')
                     else:results.append('accepted')
                 results.append(gate.typed(tty,'Optional (shown): ',optional=True))
-            assert results==['abcd','test-place','refused','refused',''],results
+            assert results==['abcd','test-place','refused','refused','refused','refused',''],results
             print('Echo checks passed.',flush=True)
             os._exit(0)
         except BaseException:
             import traceback
             traceback.print_exc();sys.stderr.flush();os._exit(1)
+    # Known text: a stray key is ignored with a bell and typing continues; a
+    # wrong burst, Enter included, is ignored whole; Enter on incomplete text
+    # asks once more, then refuses; Ctrl-C and Ctrl-D cancel.
     steps=[(b'Live (shown): ',b'abc'),(b'Live (shown): abc',b'X'),(b'abcX',b'\x7fd\n'),
-           (b'Type test-place (shown): ',b'test-pl'),(b'(shown): test-pl',b'ace\r\n'),
-           (b'Again test-place (shown): ',b'test-plx\n'),
+           (b'Type test-place (shown): ',b'test-pl'),(b'(shown): test-pl',b'X'),(b'test-pl\x07',b'ace\r\n'),
+           (b'Again test-place (shown): ',b'test-plx\n'),(b'Again test-place (shown): \x07',b'test-pl'),
+           (b'(shown): \x07test-pl',b'\n'),(b'then press Enter: test-pl',b'\n'),
            (b'Words (shown): ',b'note '),(b'(shown): note ',b'token=synthetic-private-do-not-show\n'),
+           (b'Stop test-place (shown): ',b'test'),(b'Stop test-place (shown): test',b'\x03'),
+           (b'Quit test-place (shown): ',b'te'),(b'Quit test-place (shown): te',b'\x04'),
            (b'Optional (shown): ',b'\n')]
     output=b'';step=0;deadline=time.monotonic()+15
     try:
@@ -148,13 +154,64 @@ def shown_echo():
                 assert os.waitstatus_to_exitcode(status)==0 and step==len(steps),'Shown echo command failed: '+repr(output)
                 # Typed characters appeared before Enter; backspace erased one.
                 assert b'Live (shown): abcX\x08 \x08d' in output,output
-                # Known text: a wrong character is refused before display.
-                assert b'test-plx' not in output
+                # Known text: a wrong character is never displayed.
+                assert b'test-plx' not in output and b'test-plX' not in output
+                assert b'Not complete. Type exactly "test-place"' in output
                 # A secret-shaped burst is refused, and the shown words are erased.
                 assert b'synthetic-private-do-not-show' not in output and b'note \x08 \x08\x08 \x08' in output,output
                 return
         os.kill(pid,9);os.waitpid(pid,0)
         raise AssertionError('Shown echo fixture timed out at step '+str(step)+': '+repr(output))
+    finally:os.close(fd)
+
+
+def forgiving_checksum():
+    """A stray key or a pasted secret cannot end the checksum prompt or be shown."""
+    # Each step waits for the output its input produced, so ignored input is
+    # proven by the bell and by text that never appears.
+    sys.stdout.flush();sys.stderr.flush()
+    pid,fd=pty.fork()
+    expected='1a2b-3c4d-5e6f'
+    if pid==0:
+        try:
+            gate=approval.load()
+            results=[]
+            with gate.terminal() as tty:
+                for _ in range(3):results.append(gate.checksum_input(tty,expected))
+                for _ in range(2):
+                    try:gate.checksum_input(tty,expected)
+                    except gate.InputRefused as error:results.append(str(error))
+                    else:results.append('accepted')
+            assert results==[expected,expected,'0000-0000-0000']+['Approval cancelled. No approval was recorded.']*2,results
+            print('Checksum checks passed.',flush=True)
+            os._exit(0)
+        except BaseException:
+            import traceback
+            traceback.print_exc();sys.stderr.flush();os._exit(1)
+    prompt=b'Type the checksum alone to approve, or Enter to cancel (shown): '
+    again=b'That differs from the displayed checksum. Type it again, or Enter alone to cancel (shown): '
+    steps=[(prompt,b'1a2'),(prompt+b'1a2',b'z'),(b'1a2\x07',b'token=synthetic-private-do-not-show\n'),
+           (b'1a2\x07\x07',b'b-3c4d-5e6f\n'),
+           # A complete but different checksum is asked for once more.
+           (b'5e6f\r\n'+prompt,b'1a2b-3c4d-5e6e\n'),(again,b'1a2b-3c4d-5e6f\n'),
+           # A second difference is returned for the caller to refuse.
+           (b'5e6f\r\n'+prompt,b'0000-0000-0000\n'),(again,b'0000-0000-0000\n'),
+           (b'0000\r\n'+prompt,b'\n'),(prompt+b'\r\n'+prompt,b'12\x04')]
+    output=b'';step=0;deadline=time.monotonic()+15
+    try:
+        while time.monotonic()<deadline:
+            if select.select([fd],[],[],0.05)[0]:
+                try:output+=os.read(fd,65536)
+                except OSError:pass
+            if step<len(steps) and output.count(steps[step][0])>sum(1 for marker,_ in steps[:step] if marker==steps[step][0]):
+                os.write(fd,steps[step][1]);step+=1
+            done,status=os.waitpid(pid,os.WNOHANG)
+            if done:
+                assert os.waitstatus_to_exitcode(status)==0 and step==len(steps),'Checksum command failed: '+repr(output)
+                assert b'synthetic-private' not in output and b'token' not in output and b'1a2z' not in output,output
+                return
+        os.kill(pid,9);os.waitpid(pid,0)
+        raise AssertionError('Checksum fixture timed out at step '+str(step)+': '+repr(output))
     finally:os.close(fd)
 
 
@@ -189,7 +246,7 @@ def stage_input_boundaries(work):
             if label.startswith(target):
                 requested.append(label)
                 raise flow.OperationRefused('Synthetic missing input.')
-            return 'claimed '+record['place']['name'] if 'type claimed' in label else 'synthetic-only'
+            return 'claimed '+record['place']['name'] if 'type exactly "claimed' in label else 'synthetic-only'
         with patch.object(gate,'terminal',terminal),patch.object(gate,'configure_secrets'),patch.object(gate,'SECRET_VALUES',{'COOLIFY_TEAM_TOKEN':'synthetic-only'}),patch.object(flow,'approval_gate',return_value=gate),patch.object(flow,'prompt',side_effect=missing),patch.object(flow,'API',API):
             assert invoke(flow,'run','--step',step,'--progress',progress,'--effect',effect_path,'--approval',approved)[0]!=0
         assert requested, 'The fixture did not reach the missing input at '+step
@@ -396,3 +453,5 @@ if __name__=='__main__':
     print('Safe terminal paste and empty-value retry passed.')
     shown_echo()
     print('Shown prompts echo as typed and refuse secret-shaped or unmatched text before display.')
+    forgiving_checksum()
+    print('The checksum prompt ignores stray keys and pasted text, asks once more on a difference and cancels on Enter or Ctrl-D.')

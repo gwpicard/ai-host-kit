@@ -33,7 +33,9 @@ The [console page map](console-pages.json) owns URLs, menu paths, buttons,
 fields and one-time value warnings, keyed by provider and checked version.
 Before collecting any console value, run the relevant entry through
 `python3 "$RECIPE/scripts/setup.py" console --page provider.entry`.
-It prints the entry and opens its URL with the system opener. Coolify entries
+It prints the entry and opens its URL with the system opener. On macOS the
+page opens in the background, so the terminal keeps the keyboard; switch to
+the browser yourself, then come back to type. Coolify entries
 also take `--address` with the checked tailnet IPv4 address and `--config`
 with the non-secret setup settings. Missing-value prompts do the same.
 The template names the entry for each value. Use plain `KEY=value` lines and full-line comments. There is
@@ -66,9 +68,16 @@ This table owns prompt visibility for the Place flow. Shown input appears as
 it is typed, and backspace corrects it. Each burst of input, such as a paste,
 is checked for secret-shaped text before it is displayed; text that fails is
 refused, and anything already displayed is erased. Confirmations with known
-text, such as the place name and `claimed <place-name>`, accept only the
-characters of that text. The check can reject harmless text and cannot detect
-every secret. Each prompt names its visibility.
+text, such as the place name and `claimed <place-name>`, quote that text
+exactly. A key that cannot continue it is ignored with a bell, and typing
+continues; a paste is taken whole only when it continues the text, so a wrong
+paste shows nothing. Enter on incomplete text asks once more, and a second
+Enter refuses. The approval checksum works the same way for characters that
+cannot be part of a checksum. A complete checksum that differs is asked for
+once more; a second difference refuses. Enter alone, Ctrl-C or Ctrl-D cancels
+either prompt. A refused or cancelled prompt records no approval and spends
+none. The check can reject harmless text and cannot detect every secret. Each
+prompt names its visibility.
 
 | Input | Visibility |
 |---|---|
@@ -229,10 +238,12 @@ created place, not invented in advance.
    is public. The password goes only into Coolify.
 
    Follow map entries `coolify.claim`, `coolify.two-factor`,
-   `coolify.api-access` and `coolify.team-token`, printed by the runner.
-   The run command asks for the shown confirmation `claimed <place-name>` and
-   that token. It requires registration to redirect to this instance's login
-   page and the authenticated team read to succeed. A closed setup window is
+   `coolify.api-access` and `coolify.team-token`. The runner prints them and
+   opens them in the background before its prompt, so the terminal keeps the
+   keyboard. The run command then asks the person to type exactly
+   `claimed <place-name>`, quoted in the prompt, and asks for that token. It
+   requires registration to redirect to this instance's login page and the
+   authenticated team read to succeed. A closed setup window is
    reported as not claimed, with its consumed receipt retained. Prepare a new
    effect and obtain fresh approval to restart and reopen the window. An HTTP
    429 is not a completed claim; inspect it before reviewed recovery.

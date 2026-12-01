@@ -122,8 +122,11 @@ class Fixture:
     def approve(self,extra=(),words='',confirmation=None,live=False):
         path=Path(self.load().get('saved_plan',self.root/'first.plan'))
         checksum=self.gate.short_hash(self.gate.digest(path.read_bytes()))
-        answers=[(b'Type the checksum alone',checksum if confirmation is None else confirmation),
-                 (b'In your own words, what do you approve?',words)]
+        confirmation=checksum if confirmation is None else confirmation
+        # A differing checksum is asked for once more; text that cannot be a
+        # checksum is ignored with a bell, and Enter alone then cancels.
+        answers=[(b'Type the checksum alone',confirmation),(b'That differs from the displayed checksum',confirmation),
+                 (b'\x07',''),(b'In your own words, what do you approve?',words)]
         return terminal(lambda:self.raw('approve',*extra),answers,live=live)
 
 
@@ -201,7 +204,7 @@ def effect(f):
     assert json.loads(approved.read_text())['words']==''
     approved.unlink()
     for answer,words in [('', ''),('0000-0000-0000',''),(checksum,'password=private-fixture-secret')]:
-        status,text=terminal(approve_effect,[(b'Type the checksum alone',answer),(b'Your words, optional',words)])
+        status,text=terminal(approve_effect,[(b'Type the checksum alone',answer),(b'That differs from the displayed checksum',answer),(b'Your words, optional',words)])
         assert status!=0 and not approved.exists() and 'private-fixture-secret' not in text
 
 
@@ -253,9 +256,12 @@ def paths(f):
         def inventory(self,kind):return []
     with patch.object(retire,'API',API):
         before=sum(call[0]=='apply' for call in f.calls)
-        status,text=terminal(lambda:f.raw('retire','--choice',record_path),[(b'Type test-place (shown):','wrong-place')])
+        # A wrong name is ignored with a bell; Enter on incomplete text asks
+        # once more, and a second Enter refuses before any destruction.
+        status,text=terminal(lambda:f.raw('retire','--choice',record_path),[(b'Type exactly "test-place" (shown):','wrong-place'),
+                             (b'\x07',''),(b'then press Enter: ','')])
         assert status!=0 and sum(call[0]=='apply' for call in f.calls)==before,text
-        status,text=terminal(lambda:f.raw('retire','--choice',record_path),[(b'Type test-place (shown):','test-place')])
+        status,text=terminal(lambda:f.raw('retire','--choice',record_path),[(b'Type exactly "test-place" (shown):','test-place')])
         assert status==0 and 'Destruction completed' in text,text
         for value in ('Services > svc:', 'Delete service', 'Machines > test-place',
                       'Remove', 'Settings > Trust credentials', 'Revoke', 'API access tokens'):

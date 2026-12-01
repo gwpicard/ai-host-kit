@@ -50,6 +50,9 @@ class Services:
         self.inventory=[];self.empty_readback=False;self.conflict=False;self.bad_env=False
         self.team_id=0;self.window_closed=False;self.expire_during_claim=False;self.restarts=0;self.claim_active=False;self.restart_failed=False;self.keep_window_closed=False
         self.version='4.7.5'
+        # The docktail pair: the token endpoint answers this status to it.
+        self.pair_status=200;self.exchanges=[];self.pairs={(OAUTH,OAUTH)}
+        self.servers=None;self.destinations=None;self.opened=[]
 
     def handle(self,method,path,token,body):
         self.calls.append((method,path))
@@ -181,7 +184,7 @@ def standins(service):
             except urllib.error.HTTPError as error:
                 raise urllib.error.HTTPError(url,error.code,'Provider reply',error.headers,error) from None
     def inputs(gate,label):
-        if 'type claimed' in label:
+        if 'type exactly "claimed' in label:
             if service.expire_during_claim:service.window_closed=True
             elif service.claim_active:service.closed=True
             return 'claimed test-place'
@@ -218,7 +221,9 @@ def standins(service):
     def terminal(): yield None
     gate=flow.approval_gate()
     try:
-        with patch.object(flow,'approval_gate',return_value=gate),patch.object(gate,'terminal',terminal),patch.object(subprocess,'run',side_effect=ssh),patch.object(urllib.request,'build_opener',return_value=Rewrite()),patch.object(flow,'prompt',side_effect=inputs),patch.object(flow,'time',service.clock,create=True):
+        # Console pages are recorded, never opened in a real browser.
+        with patch.object(__import__('console_pages'),'open_url',side_effect=service.opened.append), \
+             patch.object(flow,'approval_gate',return_value=gate),patch.object(gate,'terminal',terminal),patch.object(subprocess,'run',side_effect=ssh),patch.object(urllib.request,'build_opener',return_value=Rewrite()),patch.object(flow,'prompt',side_effect=inputs),patch.object(flow,'time',service.clock,create=True):
             yield
     finally:server.shutdown();server.server_close();thread.join()
 
@@ -411,9 +416,9 @@ def recover_claim(work):
         svc.rules=[];svc.closed=False
         assert case.recover()[0]!=0 and case.progress.read_bytes()==before
         svc.closed=True
-        with patch.object(flow,'prompt',side_effect=lambda g,label: 'wrong' if 'type claimed' in label else CLOUD if label.startswith('Hetzner') else COOLIFY):
+        with patch.object(flow,'prompt',side_effect=lambda g,label: 'wrong' if 'type exactly "claimed' in label else CLOUD if label.startswith('Hetzner') else COOLIFY):
             assert case.recover()[0]!=0 and case.progress.read_bytes()==before
-        with patch.object(flow,'prompt',side_effect=lambda g,label: 'claimed test-place' if 'type claimed' in label else CLOUD if label.startswith('Hetzner') else 'wrong'):
+        with patch.object(flow,'prompt',side_effect=lambda g,label: 'claimed test-place' if 'type exactly "claimed' in label else CLOUD if label.startswith('Hetzner') else 'wrong'):
             assert case.recover()[0]!=0 and case.progress.read_bytes()==before
         # Recovery approval, lock and journal checks must all precede local writes.
         approved=case.reapproval.read_bytes();case.reapproval.write_text('{}')

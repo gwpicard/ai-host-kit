@@ -263,7 +263,7 @@ def terminal_run(skill, project, destination, piped=False, wrong=False, words='I
         os.execv(sys.executable, [sys.executable, str(skill / 'scripts/approval_gate.py'),
                                  'approve', 'first.plan', str(destination)])
     output = b''
-    sent_confirmation = sent_words = False
+    sent_confirmation = sent_words = sent_again = False
     deadline = time.monotonic() + 15
     status = None
     try:
@@ -276,6 +276,9 @@ def terminal_run(skill, project, destination, piped=False, wrong=False, words='I
                 output += chunk
             if b'Type the checksum alone' in output and not sent_confirmation:
                 os.write(fd, (confirmation + '\n').encode()); sent_confirmation = True
+            # A differing checksum is asked for once more; send the same answer.
+            if b'That differs from the displayed checksum' in output and not sent_again:
+                os.write(fd, (confirmation + '\n').encode()); sent_again = True
             if b'In your own words, what do you approve?' in output and not sent_words:
                 if before_words is not None:
                     before_words()

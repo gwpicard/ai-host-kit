@@ -22,7 +22,7 @@ from check import load_reader
 from node import bootstrap_address, bootstrap, read_node, wait_bootstrap, BootstrapFailed, reopen_claim
 from place import OperationRefused, Refused, PINS, SCOPES, fingerprint, require, token_scopes, tailnet_address, write_record, start_attempt, finish_attempt, mark_dispatch, partial_record, journal_identity, place_lock
 from place import JOURNAL_MESSAGE
-from console_pages import configure as configure_console, show as console_page
+from console_pages import configure as configure_console, show as console_page, claim_pages
 from tailscale_reads import read_token
 import preflight
 import toolchain
@@ -334,6 +334,11 @@ def require_unapplied(state):
 
 def read_require(condition, message):
     if not condition: raise OperationRefused(message)
+
+
+def claim_label(name):
+    """Quote the exact confirmation, so it is not read as the place name alone."""
+    return 'After creating your own account, type exactly "claimed '+name+'"'
 
 
 def check_claim(record, api, confirm):
@@ -742,7 +747,8 @@ def main():
                 try: token_scopes(observed)
                 except ValueError: raise OperationRefused('Coolify reports token abilities outside the required team scopes; the claim stays uncertain.') from None
             else: print('Coolify reports no current-token abilities; check the declared scopes in Coolify.')
-            answer=prompt(gate,'After creating your own account, type claimed '+record['place']['name'])
+            claim_pages(console_context)
+            answer=prompt(gate,claim_label(record['place']['name']))
             check_claim(record,api,lambda name:answer)
             state['done'].append('claim'); state['uncertain']=None; save(progress,state)
             finish_attempt(receipt)
@@ -910,9 +916,8 @@ def main():
                     state['uncertain']=None; save(progress,state)
                     raise OperationRefused(reason)
             check_window()
-            for page in ('claim','two-factor','api-access','team-token'):
-                console_page('coolify.'+page,console_context)
-            claim_answer=prompt(gate,'After creating your own account, type claimed '+record['place']['name'])
+            claim_pages(console_context)
+            claim_answer=prompt(gate,claim_label(record['place']['name']))
             check_window()
             read_require(claim_answer=='claimed '+record['place']['name'], 'The person must confirm their own administrator claim.')
         token=claim_token or prompt(gate,'Coolify token with read, read:sensitive, write and deploy, never root or delete')

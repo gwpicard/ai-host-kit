@@ -27,8 +27,16 @@ def entry(key):
     return json.loads(MAP.read_text())['providers'][provider]['entries'][name]
 
 
+BACKGROUND_NOTE = ('Opened in the background, so this terminal keeps the keyboard. '
+                   'Switch to the browser yourself, then come back here to type.')
+CLAIM_PAGES = ('claim', 'two-factor', 'api-access', 'team-token')
+
+
 def open_url(url):
-    command = ['open', url] if sys.platform == 'darwin' else ['xdg-open', url]
+    # On macOS, -g opens the page without bringing the browser forward, so
+    # keys typed at the following prompt stay in this terminal. xdg-open has
+    # no such option; the printed note tells the person to come back.
+    command = ['open', '-g', url] if sys.platform == 'darwin' else ['xdg-open', url]
     try:
         result = subprocess.run(command, env={'PATH': os.environ.get('PATH', '')},
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10)
@@ -58,6 +66,13 @@ def show(key, context=None, launch=False, required=None):
         else: open_url(url)
 
 
+def claim_pages(context):
+    """Print and open the claim pages before the confirmation prompt."""
+    for page in CLAIM_PAGES:
+        show('coolify.'+page, context, launch=True)
+    print(BACKGROUND_NOTE, flush=True)
+
+
 def configure(gate, record=None, config=None):
     context = {}
     if config: context.update(place=config['place']['name'], canary=config.get('canary_name','<canary>'))
@@ -67,9 +82,8 @@ def configure(gate, record=None, config=None):
             context['address'] = record['infrastructure']['tailnet_ipv4']
         context.setdefault('canary', record['infrastructure'].get('plumbing',{}).get('tailnet_service_name','<canary>'))
     def guide(key):
-        if key == 'CLAIM':
-            for page in ('claim','two-factor','api-access','team-token'):
-                show('coolify.'+page,context,launch=True)
-        if key in SECRET_PAGES: show(SECRET_PAGES[key], context, launch=True)
+        if key in SECRET_PAGES:
+            show(SECRET_PAGES[key], context, launch=True)
+            print(BACKGROUND_NOTE, flush=True)
     gate.CONSOLE_GUIDANCE = guide
     return context

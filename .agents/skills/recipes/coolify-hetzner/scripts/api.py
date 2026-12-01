@@ -44,10 +44,12 @@ def approval_gate():
 
 
 def hidden_value(gate, label):
-    if 'type claimed' in label:
+    # The claim confirmation quotes its exact text; the caller has already
+    # shown the Coolify pages, opened in the background.
+    confirmation=re.fullmatch(r'.*type exactly "(claimed [a-z0-9-]+)"',label)
+    if confirmation:
         with gate.terminal() as tty:
-            if getattr(gate,'CONSOLE_GUIDANCE',None): gate.CONSOLE_GUIDANCE('CLAIM')
-            return gate.typed(tty,label+' (shown): ',expected=label.rsplit('type ',1)[1])
+            return gate.typed(tty,label+' (shown): ',expected=confirmation[1])
     if label == 'State passphrase': key='STATE_PASSPHRASE'
     elif label == 'Hetzner project token': key='HETZNER_PROJECT_TOKEN'
     elif label.startswith('Single-use'): key='TAILSCALE_AUTH_KEY'

@@ -178,7 +178,7 @@ def exercise(work, checks):
 
 
 def cli(work,flow,gate,reader,config,choice,facts,journal_probes=True):
-    from contextlib import contextmanager
+    from contextlib import ExitStack, contextmanager
     folder=work/'cli';folder.mkdir()
     choice_path=folder/'hosting/place-record.json';choice_path.parent.mkdir();choice_path.write_text(json.dumps(choice))
     config_path=folder/'setup.json';config_path.write_text(json.dumps(config))
@@ -217,11 +217,18 @@ def cli(work,flow,gate,reader,config,choice,facts,journal_probes=True):
             if '/servers/' in url:return {'ip':'host.docker.internal','name':'localhost'}
             return {'ports':['tcp:443']}
     writes=[]
-    def prompt(g,label):return 'claimed test-place' if 'type claimed' in label else 'synthetic-only'
+    def prompt(g,label):return 'claimed test-place' if 'type exactly "claimed' in label else 'synthetic-only'
     reuse_results=[]
     @contextmanager
     def terminal():yield None
-    with patch.object(gate,'terminal',terminal),patch.object(flow,'reopen_claim'),patch.object(flow,'API',API),patch.object(flow,'prompt',side_effect=prompt):
+    pair_checks=[]
+    with ExitStack() as stack:
+        # The docktail pair check and console pages have their own tests;
+        # here they must not reach Tailscale or open a browser.
+        if hasattr(flow,'docktail_pair'):stack.enter_context(patch.object(flow,'docktail_pair',side_effect=lambda *a:pair_checks.append(a)))
+        stack.enter_context(patch.object(__import__('console_pages'),'open_url'))
+        stack.enter_context(patch.object(gate,'terminal',terminal));stack.enter_context(patch.object(flow,'reopen_claim'))
+        stack.enter_context(patch.object(flow,'API',API));stack.enter_context(patch.object(flow,'prompt',side_effect=prompt))
         for step in flow.STEPS:
             effect=folder/(step+'.json');approval=folder/(step+'-approval.json')
             assert command('prepare','--step',step,'--effect',str(effect))==0

@@ -732,13 +732,107 @@ def typed(tty, prompt, optional=False, expected=None):
     raise InputRefused('A required hidden value was empty after two prompts. No input was accepted.')
 
 
+BELL = '\a'
+CANCEL_KEYS = ('\x03', '\x04')
+
+
+def raw_mode(tty):
+    """Return the saved and the no-echo, character-at-a-time terminal settings."""
+    old = termios.tcgetattr(tty.fileno())
+    new = old.copy()
+    new[3] &= ~(termios.ECHO | termios.ICANON)
+    new[6] = old[6].copy()
+    new[6][termios.VMIN] = 1
+    new[6][termios.VTIME] = 0
+    return old, new
+
+
+def redraw(tty, shown, answer):
+    """Change the displayed text from shown to answer with backspaces."""
+    common = 0
+    while common < min(len(shown), len(answer)) and shown[common] == answer[common]:
+        common += 1
+    tty.write('\b \b' * (len(shown) - common) + answer[common:])
+    tty.flush()
+
+
+def expected_input(tty, prompt, expected, optional=False):
+    """Accept only text that continues the expected text; ignore the rest with a bell."""
+    # A stray key, or keys typed while a browser had focus, cannot end the
+    # prompt: a read whose text would stop the answer beginning the expected
+    # text is ignored whole, so a wrong paste shows nothing. Enter on an
+    # incomplete answer asks once more; a second one refuses. Ctrl-C or Ctrl-D
+    # cancels. Nothing is accepted until the answer equals the expected text.
+    old, new = raw_mode(tty)
+    decoder = codecs.getincrementaldecoder('utf-8')()
+    answer = ''
+    asked_again = False
+    try:
+        termios.tcsetattr(tty.fileno(), termios.TCSANOW, new)
+        termios.tcflush(tty.fileno(), termios.TCIFLUSH)
+        tty.write(prompt)
+        tty.flush()
+        while True:
+            data = os.read(tty.fileno(), 1024)
+            if not data:
+                raise InputRefused('Cancelled. Nothing was accepted.')
+            try:
+                text = decoder.decode(data)
+            except UnicodeDecodeError:
+                decoder.reset()
+                tty.write(BELL); tty.flush()
+                continue
+            candidate = answer
+            enter = cancel = ignored = False
+            for char in text:
+                if char in ('\r', '\n'):
+                    enter = True
+                    break
+                if char in CANCEL_KEYS:
+                    cancel = True
+                    break
+                if char in ('\x7f', '\b'):
+                    candidate = candidate[:-1]
+                elif ord(char) < 32 or not expected.startswith(candidate + char):
+                    ignored = True
+                    break
+                else:
+                    candidate += char
+            if cancel:
+                raise InputRefused('Cancelled. Nothing was accepted.')
+            if ignored:
+                tty.write(BELL); tty.flush()
+                continue
+            redraw(tty, answer, candidate)
+            answer = candidate
+            if not enter:
+                continue
+            if answer == expected or (optional and answer == ''):
+                break
+            if asked_again:
+                raise InputRefused('The typed text does not match the requested confirmation. Nothing was accepted.')
+            asked_again = True
+            tty.write('\nNot complete. Type exactly "' + expected + '", then press Enter: ' + answer)
+            tty.flush()
+    except KeyboardInterrupt:
+        raise InputRefused('Cancelled. Nothing was accepted.') from None
+    finally:
+        termios.tcflush(tty.fileno(), termios.TCIFLUSH)
+        termios.tcsetattr(tty.fileno(), termios.TCSANOW, old)
+        tty.write('\n')
+        tty.flush()
+    return answer
+
+
 def shown_input(tty, prompt, optional=False, expected=None):
     """Echo shown input as it is typed, without displaying secret-shaped text."""
     # Read without terminal echo, one burst at a time, and display a burst only
     # once the whole answer so far still passes the secret checks. A paste
     # arrives as one burst, so a pasted secret is refused before it is shown.
     # Typed characters that make the answer unsafe erase what was displayed.
-    # With known text, only characters that continue that text are accepted.
+    # Known text has its own forgiving prompt: see expected_input.
+    if expected is not None:
+        return expected_input(tty, prompt, expected, optional)
     old = termios.tcgetattr(tty.fileno())
     new = old.copy()
     new[3] &= ~(termios.ECHO | termios.ICANON)
@@ -773,8 +867,6 @@ def shown_input(tty, prompt, optional=False, expected=None):
                     break
                 else:
                     candidate += char
-            if candidate is not None and expected is not None and not expected.startswith(candidate):
-                raise InputRefused('The typed text does not match the requested confirmation. Nothing was accepted.')
             if candidate is None or len(candidate) > 500 or not (candidate.strip() == '' or safe_words(candidate)):
                 tty.write('\b \b' * len(answer))
                 tty.flush()
@@ -797,35 +889,63 @@ def shown_input(tty, prompt, optional=False, expected=None):
     return answer
 
 
-def checksum_input(tty):
+def checksum_shaped(text):
+    """True when text could begin a displayed checksum such as 1a2b-3c4d-5e6f."""
+    return len(text) <= 14 and all(char in ('-' if index in (4, 9) else '0123456789abcdef')
+                                   for index, char in enumerate(text))
+
+
+def checksum_input(tty, expected=None):
     """Show checksum characters as typed without echoing arbitrary pasted text."""
-    old = termios.tcgetattr(tty.fileno())
-    new = old.copy()
-    new[3] &= ~(termios.ECHO | termios.ICANON)
-    new[6] = old[6].copy()
-    new[6][termios.VMIN] = 1
-    new[6][termios.VTIME] = 0
+    # Each read, such as one key or one paste, is shown only when the answer
+    # still has the checksum's shape; otherwise the whole read is ignored with
+    # a bell, so a pasted secret is never shown and a stray key cannot end the
+    # prompt. Characters are not compared with the checksum as they are typed:
+    # the person must read it. Enter on a complete answer that differs from
+    # the expected checksum asks once more; a second difference is returned for
+    # the caller to refuse. Enter alone, Ctrl-C or Ctrl-D cancels.
+    old, new = raw_mode(tty)
     answer = ''
+    asked_again = False
     try:
         termios.tcsetattr(tty.fileno(), termios.TCSANOW, new)
         termios.tcflush(tty.fileno(), termios.TCIFLUSH)
         tty.write('Type the checksum alone to approve, or Enter to cancel (shown): ')
         tty.flush()
         while True:
-            char = tty.readline(1)
-            if char in ('', '\r', '\n'):
+            data = os.read(tty.fileno(), 1024)
+            text = data.decode('utf-8', errors='replace')
+            if not text:
+                answer = ''
                 break
-            if char in ('\x7f', '\b'):
-                if answer:
-                    answer = answer[:-1]
-                    tty.write('\b \b'); tty.flush()
+            candidate = answer
+            enter = cancel = False
+            for char in text:
+                if char in ('\r', '\n'):
+                    enter = True
+                    break
+                if char in CANCEL_KEYS:
+                    cancel = True
+                    break
+                candidate = candidate[:-1] if char in ('\x7f', '\b') else candidate + char
+            if cancel:
+                answer = ''
+                break
+            if not checksum_shaped(candidate):
+                tty.write(BELL); tty.flush()
                 continue
-            position = len(answer)
-            allowed = '-' if position in (4, 9) else '0123456789abcdef'
-            if position >= 14 or char not in allowed:
-                raise InputRefused('Use only the displayed checksum. Other text may contain a secret and was refused.')
-            answer += char
-            tty.write(char); tty.flush()
+            redraw(tty, answer, candidate)
+            answer = candidate
+            if not enter:
+                continue
+            if not answer or expected is None or answer == expected or asked_again:
+                break
+            asked_again = True
+            tty.write('\nThat differs from the displayed checksum. Type it again, or Enter alone to cancel (shown): ')
+            tty.flush()
+            answer = ''
+    except KeyboardInterrupt:
+        answer = ''
     finally:
         termios.tcflush(tty.fileno(), termios.TCIFLUSH)
         termios.tcsetattr(tty.fileno(), termios.TCSANOW, old)
@@ -843,7 +963,7 @@ def approve(path, destination):
         tty.flush()
         # Discard pre-fed terminal input: confirmation follows the displayed summary.
         termios.tcflush(tty.fileno(), termios.TCIFLUSH)
-        confirmation = checksum_input(tty)
+        confirmation = checksum_input(tty, short_hash(sha))
         if confirmation != short_hash(sha):
             refuse('The typed checksum does not match. Read the summary and run approve again.')
         words = typed(tty, 'In your own words, what do you approve? Optional; Enter skips (shown): ', optional=True)
@@ -918,7 +1038,7 @@ def approve_effect(effect, destination):
         print(effect['effect'])
         print('Effect checksum: ' + short_hash(sha), flush=True)
         termios.tcflush(tty.fileno(), termios.TCIFLUSH)
-        if checksum_input(tty) != short_hash(sha):
+        if checksum_input(tty, short_hash(sha)) != short_hash(sha):
             refuse('The effect confirmation did not match.')
         words = typed(tty, 'Your words, optional; Enter skips (shown): ', optional=True)
         if words != '' and not safe_words(words):
