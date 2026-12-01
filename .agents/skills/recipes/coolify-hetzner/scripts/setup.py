@@ -277,6 +277,36 @@ def record_retirement(state, record, remaining, plan_sha256, partial, now=None):
     return True
 
 
+def restore_choice(state, record, retired_at):
+    """Put the recorded choice draft back after a full retirement, keeping the retired record."""
+    # The record stage replaced the draft with the created record, which keeps
+    # the original choice. Restore only a draft whose fingerprint is the one
+    # progress was prepared with, from this retired place's own record.
+    path=Path(state['choice_path'])
+    try: current=json.loads(path.read_text())
+    except (OSError,ValueError):
+        print('The choice file could not be read, so it was left as it is. Restore the recorded choice before planning again.')
+        return
+    if fingerprint(current)==state.get('choice_sha256'): return
+    infra=current.get('infrastructure') if isinstance(current,dict) else None
+    draft=dict(schema_version=current.get('schema_version'),choice=current.get('choice')) if isinstance(current,dict) else None
+    if (not isinstance(infra,dict) or str(infra.get('server_id'))!=str(record['infrastructure'].get('server_id'))
+            or fingerprint(draft)!=state.get('choice_sha256')):
+        print('The choice file does not hold this retired place\'s record with the recorded choice, so both files were left as they are. Restore the recorded choice yourself, or prepare a new root, before planning again.')
+        return
+    stem=path.stem+'.retired-'+retired_at[:10]
+    kept=path.with_name(stem+path.suffix); number=1
+    while kept.exists() or kept.is_symlink():
+        number+=1; kept=path.with_name(stem+'-'+str(number)+path.suffix)
+    try:
+        write_record(current,kept,lambda value:None)
+        save(path,draft)
+    except (OSError,ValueError):
+        print('The choice draft could not be restored. Check '+path.name+' and '+kept.name+' before planning again.')
+        return
+    print('Restored the choice draft in '+path.name+', so the same place can be planned again. The retired record is kept as '+kept.name+'.')
+
+
 def retirement_reported(state, progress, record, remaining, plan_sha256, partial):
     complete=record_retirement(state,record,remaining,plan_sha256,partial)
     try: save(progress,state)
@@ -285,6 +315,7 @@ def retirement_reported(state, progress, record, remaining, plan_sha256, partial
         return
     if complete:
         print('Progress records this retirement and no longer counts the place as applied. Its outputs and completed stages moved into the retirement entry; receipts and the journal are unchanged. A new create starts again at plan.')
+        restore_choice(state,record,state['retired'][-1]['retired_at'])
     else:
         print('Progress still counts the place as applied, because an owned resource is still listed or an inventory category could not be read. The attempt is noted in progress. Review the Hetzner console; a new create cannot be planned from this progress.')
 

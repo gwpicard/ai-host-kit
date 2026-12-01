@@ -404,9 +404,15 @@ resource, the place still counts as applied. The attempt is added to
 
 `plan` and `approve` refuse a new create while progress counts the place as
 applied, before preflight runs. `bootstrap`, `discover` and later stages refuse
-once retirement has cleared the record and outputs. After a full retirement
-that followed the `record` stage, the choice file holds the retired record, so
-`plan` refuses until the recorded choice is restored or a new root is prepared.
+once retirement has cleared the record and outputs. After the `record` stage,
+the choice file holds the created record, which keeps the original choice.
+When a full retirement completes, the kit rebuilds the choice draft from that
+record and restores it only when its fingerprint matches the one progress was
+prepared with. It keeps the retired record beside it as
+`place-record.retired-<date>.json`, so the same place can be planned again. If
+the fingerprint or the server differs, both files stay as they are, the
+command says so, and `plan` refuses until the recorded choice is restored or a
+new root is prepared.
 
 ### Progress after an older retirement
 

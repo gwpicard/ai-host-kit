@@ -133,6 +133,7 @@ def completed(work,partial):
     place=Place(work,full=not partial);before=evidence(place);old=place.state()
     status,out,err=place.retire(Cloud(place.record,listed=dict(volumes=[{'id':901}])),partial)
     assert status==0,out+err
+    retired=out
     state=place.state()
     assert state['applied'] is False and 'outputs' not in state and state['done']==[] and state['uncertain'] is None,state
     for key in ('record','recovery_record','server_uuid','destination_uuid','project_uuid','docktail_uuid',
@@ -161,11 +162,41 @@ def completed(work,partial):
         assert status==0 and len(calls)==1,text
         assert place.state()['saved_plan_kind']=='create'
     else:
-        # The record stage replaced the choice; planning refuses before preflight.
+        # This choice file does not hold the recorded draft's fingerprint, so
+        # both files stay as they are and planning refuses before preflight.
+        assert 'both files were left as they are' in retired,retired
+        assert json.loads(place.choice.read_text())==place.record
+        assert not list(place.choice.parent.glob('place-record.retired-*'))
         with patch.object(flow.preflight,'run',side_effect=AssertionError('Preflight ran for a replaced choice')):
             status,text,calls=planned(place)
         assert status!=0 and not calls and 'choice file differs' in text,text
     print('Passed: completed '+('partial' if partial else 'full')+' retirement leaves a clean progress with its evidence')
+
+
+def again(work):
+    """Full create, record, retire, then plan the same place again."""
+    place=Place(work,full=True)
+    choice=dict(host='coolify-hetzner',proven=False,answers={},accepted_shortfalls=[])
+    draft=dict(schema_version='1.0',choice=choice)
+    place.choice.write_text(json.dumps(draft))
+    # Bootstrap copies the draft's choice into the place record.
+    state=place.state();state['choice_sha256']=fingerprint(draft);state['record']=dict(state['record'],choice=choice)
+    place.progress.write_text(json.dumps(state))
+    # The record stage replaces the draft with the created record.
+    created=flow.record_created(state,flow.load_reader())
+    assert json.loads(place.choice.read_text())==created and created['choice']==draft['choice']
+    place.record=created
+    status,out,err=place.retire(Cloud(created),False)
+    assert status==0,out+err
+    assert json.loads(place.choice.read_text())==draft,'The recorded choice draft was not restored'
+    kept=list(place.choice.parent.glob('place-record.retired-*.json'))
+    assert len(kept)==1 and json.loads(kept[0].read_text())==created,kept
+    assert kept[0].name=='place-record.retired-'+place.state()['retired'][-1]['retired_at'][:10]+'.json'
+    assert oct(kept[0].stat().st_mode&0o777)=='0o600'
+    assert 'Restored the choice draft' in out,out
+    status,text,calls=planned(place)
+    assert status==0 and len(calls)==1,text
+    print('Passed: a full retirement restores the recorded choice, so the same place can be planned again')
 
 
 def partial(work):completed(work,True)
@@ -213,7 +244,7 @@ def applied(work):
 
 
 def main():
-    cases=dict(partial=partial,full=full,incomplete=incomplete,applied=applied)
+    cases=dict(partial=partial,full=full,again=again,incomplete=incomplete,applied=applied)
     previous=Path.cwd()
     try:
         with tempfile.TemporaryDirectory(prefix='place-retirement-') as tmp:
