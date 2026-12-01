@@ -110,6 +110,8 @@ under `permissions` in the person's Claude Code settings, replacing
 }
 ```
 
+Use the local `secrets-status` command for a set or blank inventory. It accepts the same protected file as the Place commands and prints only supported names, their status and their uses.
+
 For a custom path, use that exact path in the rule. A Read deny rule does not
 stop arbitrary shell code from reading a file; it is not operating-system
 isolation. These tests do not exercise Claude Code's permission engine.

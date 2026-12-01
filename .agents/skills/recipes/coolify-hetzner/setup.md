@@ -64,6 +64,13 @@ for the Claude Code deny rule and the limits of that boundary.
 
 ### Check the protected values
 
+Use `setup.py secrets-status --config setup.json` before provisioning, or
+`setup.py secrets-status --progress "$PROGRESS"` after preparing the root.
+It lists each supported name, whether it is set or blank, and the commands
+that use it. A stored reference counts as set. This reads the protected file
+locally using its normal permission checks. It makes no provider or password
+manager calls. Use this command for the inventory and keep the file closed.
+
 After permission for provider reads, `check-secrets` tests each value in the
 protected file that a read can test, and reports one line per value: a public
 ID part where one exists, the HTTP status and passed, failed or not checked.

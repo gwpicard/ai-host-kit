@@ -17,6 +17,29 @@ DOCKTAIL_UNREACHABLE = ('Tailscale could not be reached to test the docktail cre
                         'Nothing was sent to Coolify and no attempt was recorded. Retry later.')
 
 
+# Only kit-owned names reach the display. An optional password-manager
+# reference counts as set without resolving it or contacting any provider.
+INPUT_USES = {
+    'STATE_PASSPHRASE': 'init, plan, summary, approve, apply, plan-destroy, retire',
+    'STORAGE_ACCESS_KEY': 'preflight and encrypted state commands',
+    'STORAGE_SECRET_KEY': 'preflight and encrypted state commands',
+    'HETZNER_PROJECT_TOKEN': 'preflight, plan, apply, plan-destroy, retire, lane',
+    'TAILSCALE_AUTH_KEY': 'plan',
+    'COOLIFY_TEAM_TOKEN': 'discover, Coolify stages, check, lane',
+    'TAILSCALE_READ_CLIENT_ID': 'preflight, plan, registration and record reads',
+    'TAILSCALE_READ_CLIENT_SECRET': 'preflight, plan, registration and record reads',
+    'TAILSCALE_API_TOKEN': 'fallback for Tailscale reads',
+    'TAILSCALE_OAUTH_CLIENT_ID': 'preflight and docktail OAuth stages',
+    'TAILSCALE_OAUTH_CLIENT_SECRET': 'preflight and docktail OAuth stages',
+}
+
+
+def report_presence(gate):
+    for name, uses in INPUT_USES.items():
+        status = 'set' if gate.SECRET_VALUES.get(name) else 'blank'
+        print(f'{name}: {status} ({uses})')
+
+
 def stored(gate, key):
     """Return a value from the protected file, resolving op:// references, or None."""
     if not getattr(gate, 'SECRET_VALUES', {}).get(key): return None

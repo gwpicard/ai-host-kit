@@ -272,6 +272,18 @@ def exercise(work):
     assert command('root','--config',settings,'--choice',choice_path,'--directory',root)[0]==0
     state=json.loads(progress.read_text());state.update(record=record,done=['claim'])
     flow.save(progress,state)
+    before = progress.read_bytes()
+    presence = protected(work/'presence.env', {
+        'COOLIFY_TEAM_TOKEN': 'op://private-fixture/place/read',
+        'STATE_PASSPHRASE': '',
+        'PRIVATE_FIXTURE_ALIAS': 'fixture-secret-must-stay-hidden',
+    })
+    with patch.object(gate, 'secret', side_effect=AssertionError('presence resolved a value')):
+        status, text = command('secrets-status', '--secrets', presence)
+    assert status == 0 and 'COOLIFY_TEAM_TOKEN: set (' in text and 'STATE_PASSPHRASE: blank (' in text
+    assert all(value not in text for value in ('private-fixture', 'PRIVATE_FIXTURE_ALIAS', 'fixture-secret'))
+    assert command('secrets-status', '--config', settings)[0] == 0
+    assert command('secrets-status')[0] == 0 and progress.read_bytes() == before
     requests=[]
     class API:
         def __init__(self, r, cloud, coolify=None):
@@ -297,6 +309,7 @@ def exercise(work):
         directory=work/'directory.env';directory.mkdir()
         malformed=protected(work/'malformed.env',{'BAD KEY':'synthetic-private'})
         for path in (in_repo,untracked,permissive,link,directory,malformed):
+            assert command('secrets-status','--secrets',path)[0]!=0
             before=len(requests)
             assert command('discover','--secrets',path,'--server-uuid','server-one','--destination-uuid','destination-one')[0]!=0
             assert len(requests)==before

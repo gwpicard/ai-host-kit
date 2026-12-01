@@ -29,8 +29,10 @@ on Hetzner place, the experimental empty-Place path has offline checks but no
 real-run proof. Keep it off the proven menu. If the person wants to create that
 place, follow the sibling host-fit recipe's `setup.md` and `scripts/setup.py`
 from the private place repository. Use the installed sibling paths, including
-in plugins. Prepare the root and non-secret settings for review. Obtain
-permission for provider reads, show the saved-plan summary and let the person
+in plugins. Prepare the root and non-secret settings for review. Read
+the local set or blank list with `setup.py secrets-status` when checking which
+inputs the person still needs. Never open, grep or source the protected file.
+Obtain permission for provider reads, show the saved-plan summary and let the person
 run approval themselves. Never answer a hidden prompt or manufacture approval.
 
 Continue only through the approved saved apply, bootstrap reads, the person's
