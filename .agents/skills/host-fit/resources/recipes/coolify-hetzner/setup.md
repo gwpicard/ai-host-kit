@@ -252,7 +252,37 @@ created place, not invented in advance.
    status; command output is withheld. The kit passes only `PATH` and `HOME`
    to the Tailscale command, which needs `HOME` on macOS.
 
-5. Prepare and approve the first-administrator effect. The person runs the
+5. From here, the recommended route is the guided command. It runs every
+   remaining stage in order: the administrator claim, discovery of the
+   localhost server and its destination, then `project` through `record`. For
+   each stage it prepares the effect, shows it and waits for the person to
+   type its checksum in their own foreground terminal, then runs that stage
+   once, with the same checks, receipts and locks as the manual commands. It
+   refuses to start without a foreground terminal and never approves for the
+   person. The steps below say what each stage does and when to act in Coolify
+   or a console.
+
+   ```sh
+   python3 "$SETUP" guide --progress "$PROGRESS"
+   ```
+
+   It stops at the first refusal, failure or uncertain result. For an
+   uncertain result it prints the exact reviewed recovery commands and never
+   retries the write. Running it again continues from progress: a stage that
+   was prepared but not approved is prepared again, and an approval that no
+   attempt used is used as it is. Effect and approval files go in the current
+   folder, or in `--stage-files`, as `<stage>-effect.json` and
+   `<stage>-approval.json`. A path holding a spent effect is kept as evidence,
+   and the next numbered name, such as `claim-2-effect.json`, is used.
+   Discovery reads Coolify's server list. It needs exactly one server named
+   `localhost` with a loopback address or `host.docker.internal`, and exactly
+   one destination on it, the standalone Docker destination `coolify`;
+   otherwise it stops and asks for
+   `--server-uuid` and `--destination-uuid`, read in Coolify. Pass `--secrets`
+   when the protected file is not at its recorded path. The manual commands
+   below remain available for any single stage.
+
+6. Prepare and approve the first-administrator effect. The person runs the
    approval command, then the run command. The runner reads the Hetzner project
    token, resolves any stored Coolify token and checks the closed firewall
    before recording an attempt. Under
@@ -278,7 +308,7 @@ created place, not invented in advance.
    python3 "$SETUP" run --progress "$PROGRESS" --step claim --effect "$PLACE/claim-effect.json" --approval "$PLACE/claim-approval.json"
    ```
 
-6. Read the localhost server and Docker destination identities in Coolify.
+7. Read the localhost server and Docker destination identities in Coolify.
    Use map entry `coolify.destination` before collecting either identifier.
    After permission for reads, select them here. The API read-back refuses a
    server unless its name is `localhost` and its address is `127.0.0.1`,
@@ -289,7 +319,7 @@ created place, not invented in advance.
    python3 "$SETUP" discover --progress "$PROGRESS" --server-uuid "$SERVER_UUID" --destination-uuid "$DESTINATION_UUID"
    ```
 
-7. The following helper prepares one effect, lets the person approve it in
+8. The following helper prepares one effect, lets the person approve it in
    their foreground terminal, then performs that one stage. The person calls
    it separately for each line below. Do not run a loop or approve on their
    behalf. Each run reads the Coolify token from the file or prompts if it is missing. The API has no current-token
@@ -311,6 +341,12 @@ created place, not invented in advance.
    stage start-register
    stage record
    ```
+
+   A refused or cancelled approval writes no approval file. Running the
+   helper again prepares the same stage at the same path: `prepare` replaces
+   an effect that has no approval beside it and no attempt receipt. It refuses,
+   and names the reason, when an approval for that effect is in the same
+   folder or the effect has an attempt receipt, which recovery needs.
 
    `project` creates only the infrastructure project. `docktail` creates its
    unmodified container definition with Docker and Tailscale socket access.
@@ -353,13 +389,13 @@ created place, not invented in advance.
    credential. It points to `check-secrets` and to the read-only map entry
    `coolify.docktail-logs`, where a 401 or 403 from Tailscale shows.
 
-8. After permission for reads, run the place checks and review every row.
+9. After permission for reads, run the place checks and review every row.
 
    ```sh
    python3 "$RECIPE/scripts/check.py" --record "$PLACE/hosting/place-record.json"
    ```
 
-9. A public-lane test has a separate effect approval naming the selected ports.
+10. A public-lane test has a separate effect approval naming the selected ports.
    Preparation reads and shows the current firewall rules. Approval binds those
    rules, the requested ports, the receipt generation and one attempt. Keep
    `hosting/place-attempts/` and `hosting/place-attempts-generation.json`:

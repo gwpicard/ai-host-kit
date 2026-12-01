@@ -13,6 +13,7 @@
     "reads": [
       "GET /api/v1/version",
       "GET /api/v1/team",
+      "GET /api/v1/servers",
       "GET /api/v1/servers/{uuid}",
       "GET /api/v1/servers/{uuid}/destinations",
       "GET /api/v1/services/{uuid}/envs",

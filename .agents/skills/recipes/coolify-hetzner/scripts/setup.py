@@ -440,6 +440,47 @@ def wait_canary(definition, reachable, name, limit=300, interval=5):
         time.sleep(min(interval,remaining))
 
 
+def replaceable_effect(path, journal, gate):
+    """Return True when an existing effect file may be replaced; refuse when it is evidence."""
+    # A refused or cancelled approval writes no approval file, so the stage can
+    # be prepared again at the same path. An attempt receipt, kept under the
+    # effect's fingerprint in the journal, means the effect was spent: it is
+    # recovery evidence. An approval record for it in the same folder means the
+    # person approved it, so it is kept for them to run or review.
+    path=Path(path)
+    if not path.exists() and not path.is_symlink(): return False
+    read_require(path.is_file() and not path.is_symlink(), 'The effect path exists and is not a regular file. Choose a new --effect path.')
+    try: existing=json.loads(path.read_text())
+    except (OSError,ValueError): existing=None
+    read_require(isinstance(existing,dict) and isinstance(existing.get('effect'),str),
+                 'The file at the effect path is not a kit effect, so it was not replaced. Keep it, and choose a new --effect path.')
+    read_require(not (Path(journal)/(fingerprint(existing)+'.json')).exists(),
+                 'An attempt receipt exists for the effect at this path, so it was not replaced. Keep it as evidence for recovery, and choose a new --effect path.')
+    try: checksum=gate.effect_sha(existing)
+    except ValueError: return True  # approve-effect refuses such an effect, so no approval can exist.
+    for candidate in path.parent.iterdir():
+        if candidate==path or candidate.suffix!='.json' or candidate.is_symlink() or not candidate.is_file(): continue
+        try:
+            if candidate.stat().st_size>1024*1024: continue
+            approval=json.loads(candidate.read_text())
+        except (OSError,ValueError): continue
+        read_require(not (isinstance(approval,dict) and approval.get('effect_sha256')==checksum),
+                     'An approval is recorded for the effect at this path, so it was not replaced. Run the stage with that approval, or move both files aside first.')
+    return True
+
+
+def replace_effect(effect, path):
+    """Replace an unapproved, unspent effect file atomically with owner-only access."""
+    path=Path(path)
+    descriptor,name=tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(descriptor,'w') as out:
+            json.dump(effect,out,indent=2); out.write('\n'); out.flush(); os.fsync(out.fileno())
+        os.replace(name,path)
+    finally:
+        if os.path.exists(name): os.unlink(name)
+
+
 def recovery_context(state, step, original, reader):
     read_require(step in STEPS and state.get('uncertain') in (None,step),
             'Recovery must name the current uncertain stage.')
@@ -638,9 +679,170 @@ def prune_plans(gate, folder, current):
         print('Deleted the listed superseded plans and identity sidecars. Approval records and receipts were kept.')
 
 
-def main():
+GUIDE_TERMINAL=('The guide needs your foreground terminal, because you approve each stage by typing its checksum. '
+                'Run it yourself in your terminal, without a pipe or redirected input or output. Nothing was prepared or sent.')
+GUIDE_BOOTSTRAP='The guide starts after bootstrap. Run init, plan, approve, apply and bootstrap first. Nothing was prepared or sent.'
+GUIDE_APPLY=('Progress records an uncertain apply. Inspect the Hetzner console before anything else; see "If a stage fails" in setup.md. '
+             'Nothing was prepared or sent.')
+GUIDE_SERVERS=('Coolify does not list exactly one server named localhost with a loopback address or host.docker.internal. '
+               'Read the server and destination in Coolify, then run guide again with --server-uuid and --destination-uuid. Nothing was recorded.')
+GUIDE_DESTINATIONS=('Coolify does not list exactly one destination on the localhost server, a standalone Docker destination named coolify. '
+                    'Read it in Coolify, then run guide again with --server-uuid and --destination-uuid. Nothing was recorded.')
+LOOPBACK=('127.0.0.1','localhost','host.docker.internal')
+IDENTITY=re.compile(r'[A-Za-z0-9-]{1,64}')
+
+
+def stage_paths(folder, step):
+    """Yield numbered effect and approval paths for one stage, oldest first."""
+    for number in range(1,1000):
+        stem=step if number==1 else step+'-'+str(number)
+        yield folder/(stem+'-effect.json'), folder/(stem+'-approval.json')
+
+
+def guide_paths(folder, step, state, journal, gate):
+    """Choose where this stage's effect and approval go; True when an unused approval exists."""
+    # Paths holding evidence are skipped, never replaced: an effect with a
+    # receipt, or an approval for some other effect. An unused approval for
+    # the current effect is the person's own decision and is used as it is.
+    try: current=effect_for(state,step)
+    except ValueError: current=None
+    for effect,approval in stage_paths(folder,step):
+        has_effect=effect.exists() or effect.is_symlink(); has_approval=approval.exists() or approval.is_symlink()
+        if not has_effect and not has_approval: return effect,approval,False
+        if not has_effect: continue
+        try: existing=json.loads(effect.read_text())
+        except (OSError,ValueError): continue
+        if (journal/(fingerprint(existing)+'.json')).exists(): continue
+        if not has_approval: return effect,approval,False
+        if current is not None and existing==current:
+            try: gate.match_effect(current,approval)
+            except ValueError: continue
+            return effect,approval,True
+    raise OperationRefused('No free numbered path is left for this stage. Choose another --stage-files folder.')
+
+
+def uncertain_effect(folder, step, journal):
+    """Find the effect whose receipt is still uncertain for this stage."""
+    for effect,approval in stage_paths(folder,step):
+        if not effect.is_file(): 
+            if not approval.exists(): return None
+            continue
+        try: receipt=json.loads((journal/(fingerprint(json.loads(effect.read_text()))+'.json')).read_text())
+        except (OSError,ValueError): continue
+        if isinstance(receipt,dict) and receipt.get('status')=='uncertain': return effect
+    return None
+
+
+def recovery_commands(step, effect, folder, common, gate):
+    """Print the reviewed recovery commands for an uncertain stage, without running them."""
+    setup=shlex.quote(str(Path(__file__).resolve())); approve=shlex.quote(str(Path(gate.__file__).resolve()))
+    abandon=step not in ('claim','oauth-id','oauth-secret')
+    recovery=folder/(step+'-recovery.json'); number=1
+    while recovery.exists():
+        number+=1; recovery=folder/(step+'-recovery-'+str(number)+'.json')
+    approval=recovery.with_name(recovery.stem+'-approval.json')
+    original=shlex.quote(str(effect)) if effect else '<the effect file of the uncertain attempt>'
+    flags=(' --abandon' if abandon else '')+' '+' '.join(shlex.quote(str(part)) for part in common)+' --step '+step
+    print('python3 '+setup+' prepare-recovery'+flags+' --attempt-effect '+original+' --effect '+shlex.quote(str(recovery)))
+    print('python3 '+approve+' approve-effect '+shlex.quote(str(recovery))+' '+shlex.quote(str(approval)))
+    print('python3 '+setup+' recover'+flags+' --attempt-effect '+original+' --effect '+shlex.quote(str(recovery))+' --approval '+shlex.quote(str(approval)))
+    if abandon:
+        print('Abandonment needs proof that no write happened. Without it, recovery refuses and the stage stays uncertain; see "Reviewed stage recovery" in setup.md.')
+
+
+def guide_discover(args, state, gate, common):
+    """Select the localhost server and its destination, reading Coolify only, then record them."""
+    server,destination=args.server_uuid,args.destination_uuid
+    if not (server and destination):
+        gate.configure_secrets(args.secrets or state['config'].get('secrets'),state['config']['place']['name'])
+        token=prompt(gate,'Coolify scoped token')
+        api=API(state['record'],'',token)
+        servers=api.request('GET',api.coolify_url('servers'),token)
+        local=[item for item in servers if isinstance(item,dict) and item.get('name')=='localhost' and item.get('ip') in LOOPBACK
+               and isinstance(item.get('uuid'),str) and IDENTITY.fullmatch(item['uuid'])] if isinstance(servers,list) else []
+        if len(local)!=1: raise OperationRefused(GUIDE_SERVERS)
+        server=local[0]['uuid']
+        from urllib.parse import quote
+        destinations=api.request('GET',api.coolify_url('servers/'+quote(server,safe='')+'/destinations'),token)
+        if not (isinstance(destinations,list) and len(destinations)==1 and isinstance(destinations[0],dict)
+                and destinations[0].get('name')=='coolify' and destinations[0].get('type')=='standalone'
+                and isinstance(destinations[0].get('uuid'),str)
+                and IDENTITY.fullmatch(destinations[0]['uuid'])): raise OperationRefused(GUIDE_DESTINATIONS)
+        destination=destinations[0]['uuid']
+        print('Coolify lists one localhost server, '+server+', with one destination named coolify, '+destination+'.')
+    return main(['discover','--server-uuid',server,'--destination-uuid',destination,*common])
+
+
+def guide(args, reader, gate):
+    """Run the remaining place stages in order. The person approves each one in this terminal."""
+    # Each stage runs through the same prepare, approve-effect and run steps
+    # as the manual commands, with every check and receipt. The guide never
+    # approves: approve_effect reads the checksum the person types. It stops at
+    # the first refusal, failure or uncertain result and never retries a write.
+    from api import report_refusal
+    progress=Path(args.progress).resolve()
+    folder=Path(args.stage_files or Path.cwd()).resolve()
+    common=['--progress',str(progress)]+(['--secrets',args.secrets] if args.secrets else [])
+    try:
+        try:
+            with gate.terminal(): pass
+        except gate.InputRefused: raise OperationRefused(GUIDE_TERMINAL) from None
+        state=reader.read_json(progress)
+        journal=Path(state['choice_path']).parent/'place-attempts'
+        if state.get('uncertain')=='apply': raise OperationRefused(GUIDE_APPLY)
+        if state.get('uncertain') in STEPS:
+            step=state['uncertain']
+            print('Stopped before any stage: '+step+' has an uncertain result. Do not run it again. Inspect it, then use reviewed recovery:')
+            recovery_commands(step,uncertain_effect(folder,step,journal),folder,common,gate)
+            return 1
+        read_require(state.get('applied') is True and state.get('record') is not None, GUIDE_BOOTSTRAP)
+        remaining=[step for step in STEPS if step not in state['done']]
+        if not remaining:
+            print('Every place stage is complete. Run check.py next to read the place.'); return 0
+        print('Remaining stages: '+', '.join(remaining)+'. Each one shows its effect; you approve it by typing its checksum, or press Enter alone to stop.')
+        print('Effect and approval files go in '+str(folder)+'.')
+        for index,step in enumerate(remaining,1):
+            state=reader.read_json(progress)
+            if step!='claim' and not ('server_uuid' in state and 'destination_uuid' in state):
+                print('\nReading the localhost server and its Docker destination in Coolify.')
+                if guide_discover(args,state,gate,common)!=0:
+                    print('Guide stopped at server discovery. Nothing was written to Coolify. Fix the reason above, then run guide again.'); return 1
+                state=reader.read_json(progress)
+            effect,approval,unused=guide_paths(folder,step,state,journal,gate)
+            print('\nStage '+str(index)+' of '+str(len(remaining))+': '+step+'.')
+            if unused:
+                print('Using your earlier approval in '+approval.name+'; no attempt has used it.')
+            else:
+                if main(['prepare','--step',step,'--effect',str(effect),*common])!=0:
+                    print('Guide stopped before approval. Nothing was sent. Fix the reason above, then run guide again.'); return 1
+                try:
+                    gate.approve_effect(reader.read_json(effect),str(approval))
+                except gate.GateRefused as error:
+                    print(str(error))
+                    print('Guide stopped before '+step+'. No approval was recorded and nothing was sent. Run guide again to continue.')
+                    return 1
+            status=main(['run','--step',step,'--effect',str(effect),'--approval',str(approval),*common])
+            state=reader.read_json(progress)
+            if status==0 and step in state['done'] and not state.get('uncertain'): continue
+            if state.get('uncertain'):
+                print('Guide stopped: '+state['uncertain']+' has an uncertain result. Do not run it again. Inspect it, then use reviewed recovery:')
+                recovery_commands(state['uncertain'],effect,folder,common,gate)
+            elif (journal/(fingerprint(reader.read_json(effect))+'.json')).exists():
+                print('Guide stopped at '+step+'. Its approval was used; the reason is above. Run guide again to prepare a fresh effect and approve it.')
+            else:
+                print('Guide stopped at '+step+' before any attempt was recorded, so your approval is unused. Fix the reason above, then run guide again; it uses that approval.')
+            return 1
+        print('\nEvery place stage is complete. Run check.py next to read the place.')
+        return 0
+    except (OSError,ValueError,KeyError,TypeError) as error:
+        report_refusal(error,gate)
+        print('Guide stopped. Any stage it ran printed its own result above; run guide again after fixing the reason.',file=sys.stderr)
+        return 1
+
+
+def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['root','init','plan','summary','approve','apply','bootstrap','prepare','run','candidate','discover','plan-destroy','retire','prepare-recovery','recover','prune-plans','preflight','install-tools','console','check-secrets'])
+    parser.add_argument('command',choices=['root','init','plan','summary','approve','apply','bootstrap','prepare','run','candidate','discover','plan-destroy','retire','prepare-recovery','recover','prune-plans','preflight','install-tools','console','guide','check-secrets'])
     parser.add_argument('--page'); parser.add_argument('--tools-home')
     parser.add_argument('--partial',action='store_true')
     parser.add_argument('--abandon',action='store_true')
@@ -651,7 +853,8 @@ def main():
     parser.add_argument('--plan'); parser.add_argument('--approval'); parser.add_argument('--effect')
     parser.add_argument('--step',choices=STEPS); parser.add_argument('--address')
     parser.add_argument('--server-uuid'); parser.add_argument('--destination-uuid'); parser.add_argument('--canary-url')
-    args=parser.parse_args(); locks=ExitStack(); state=None; gate=None; previous_directory=Path.cwd()
+    parser.add_argument('--stage-files')
+    args=parser.parse_args(argv); locks=ExitStack(); state=None; gate=None; previous_directory=Path.cwd()
     if args.secrets: args.secrets=str(Path(args.secrets).expanduser().absolute())
     for field in ('plan','approval','effect','choice','attempt_effect'):
         value=getattr(args,field)
@@ -673,6 +876,9 @@ def main():
             config=reader.read_json(args.config)
             if args.secrets: config['secrets']=args.secrets
             prepare_root(config,args.choice,args.directory,args.progress,reader,gate); return 0
+        if args.command=='guide':
+            # Each stage takes its own locks; the guide only reads progress.
+            return guide(args,reader,gate)
         progress=Path(args.progress).resolve()
         locks.enter_context(progress_lock(progress))
         state=reader.read_json(progress)
@@ -768,7 +974,11 @@ def main():
         if args.command=='prepare':
             require(args.step and args.effect, 'Name the stage and new effect path.')
             effect=effect_for(state,args.step)
-            write_record(effect,args.effect,lambda value:None); print('Prepared the effect. Run approve-effect to review it and decide.')
+            if replaceable_effect(args.effect,Path(state['choice_path']).parent/'place-attempts',gate):
+                replace_effect(effect,args.effect)
+                print('Replaced the earlier effect at this path. It had no recorded approval beside it and no attempt receipt.')
+            else: write_record(effect,args.effect,lambda value:None)
+            print('Prepared the effect. Run approve-effect to review it and decide.')
             if args.step=='claim': print('After approval, run this stage. It records the attempt before restarting Coolify, then guides you through the claim.')
             return 0
         if args.command=='retire':

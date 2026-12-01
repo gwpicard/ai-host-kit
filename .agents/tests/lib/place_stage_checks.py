@@ -74,9 +74,10 @@ class Services:
             return (302,{},dict(Location='/login')) if self.closed else (200,'<form>Register</form>', {})
         if path=='/api/v1/team':return 200,dict(id=self.team_id),{}
         if path=='/api/v1/version':return 200,self.version,{'Content-Type':'text/html; charset=UTF-8'}
+        if path=='/api/v1/servers':return 200,self.servers if self.servers is not None else [self.server],{}
         if path=='/api/v1/servers/server-one':return 200,self.server,{}
         if path=='/api/v1/servers/server-one/destinations':
-            return 200,[dict(uuid='destination-one',name='coolify',server_id=0)],{}
+            return 200,self.destinations if self.destinations is not None else [dict(uuid='destination-one',name='coolify',network='coolify',type='standalone',server_uuid='server-one')],{}
         if path.startswith('/tailscale/'):
             if self.never or self.started is None or self.clock.now-self.started<30:return 404,{},{}
             return 200,dict(ports=self.ports),{}
