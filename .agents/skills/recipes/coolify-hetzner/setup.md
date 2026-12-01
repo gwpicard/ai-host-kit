@@ -32,7 +32,7 @@ group or other permissions. The kit checks these conditions before reading it.
 The [console page map](console-pages.json) owns URLs, menu paths, buttons,
 fields and one-time value warnings, keyed by provider and checked version.
 Before collecting any console value, run the relevant entry through
-`python3 "$RECIPE/scripts/setup.py" console --page provider.entry`.
+`python3 "$RECIPE/scripts/setup.py" console --page provider.entry`. Add `--no-open` to print the same dated entry when a browser tool will navigate or the person will follow the steps manually.
 It prints the entry and opens its URL with the system opener. On macOS the
 page opens in the background, so the terminal keeps the keyboard; switch to
 the browser yourself, then come back to type. Coolify entries
