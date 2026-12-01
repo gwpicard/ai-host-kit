@@ -88,6 +88,11 @@ class Reads:
             if self.bucket_error:raise self.bucket_error
             return Reply()
         assert method=='GET' and request.data is None
+        if url.startswith('https://api.hetzner.cloud/'):
+            # Preflight tests a project token in the protected file with one read.
+            assert url=='https://api.hetzner.cloud/v1/locations?per_page=1'
+            assert request.get_header('Authorization')=='Bearer synthetic-cloud'
+            return Reply(json.dumps(dict(locations=[])).encode())
         assert request.get_header('Authorization')=='Bearer synthetic-bearer'
         assert request.get_header('Accept')=='application/json'
         route=url.removeprefix('https://api.tailscale.com/api/v2/tailnet/-/')

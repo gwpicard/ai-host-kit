@@ -33,7 +33,9 @@ The [console page map](console-pages.json) owns URLs, menu paths, buttons,
 fields and one-time value warnings, keyed by provider and checked version.
 Before collecting any console value, run the relevant entry through
 `python3 "$RECIPE/scripts/setup.py" console --page provider.entry`.
-It prints the entry and opens its URL with the system opener. Coolify entries
+It prints the entry and opens its URL with the system opener. On macOS the
+page opens in the background, so the terminal keeps the keyboard; switch to
+the browser yourself, then come back to type. Coolify entries
 also take `--address` with the checked tailnet IPv4 address and `--config`
 with the non-secret setup settings. Missing-value prompts do the same.
 The template names the entry for each value. Use plain `KEY=value` lines and full-line comments. There is
@@ -60,15 +62,44 @@ for it, the command names the missing value and stops; it does not ask for
 approval. See the [approval limits](https://github.com/gwpicard/ai-host-kit/blob/main/docs/PROMISES.md#protected-place-secrets)
 for the Claude Code deny rule and the limits of that boundary.
 
+### Check the protected values
+
+After permission for provider reads, `check-secrets` tests each value in the
+protected file that a read can test, and reports one line per value: a public
+ID part where one exists, the HTTP status and passed, failed or not checked.
+It never prints a value or a reply body, never prompts, and changes nothing.
+
+```sh
+python3 "$RECIPE/scripts/setup.py" check-secrets --progress "$PROGRESS"
+```
+
+| Value | Test |
+|---|---|
+| Tailscale read credential | Token exchange for the read scopes preflight uses |
+| docktail credential | Token exchange naming no scope, as docktail 1.8.6 does, so Tailscale grants the credential's own scopes. The token is discarded unused. |
+| Tailscale auth key | Its key ID only. A key cannot be tested without spending it. |
+| Coolify team token | `GET /api/v1/team` over the tailnet, once bootstrap has recorded the address |
+| Hetzner project token | `GET /v1/locations` |
+
+The command exits with status 1 when a test fails. A value missing from the
+file is reported as not checked.
+
 ### Prompt visibility
 
 This table owns prompt visibility for the Place flow. Shown input appears as
 it is typed, and backspace corrects it. Each burst of input, such as a paste,
 is checked for secret-shaped text before it is displayed; text that fails is
 refused, and anything already displayed is erased. Confirmations with known
-text, such as the place name and `claimed <place-name>`, accept only the
-characters of that text. The check can reject harmless text and cannot detect
-every secret. Each prompt names its visibility.
+text, such as the place name and `claimed <place-name>`, quote that text
+exactly. A key that cannot continue it is ignored with a bell, and typing
+continues; a paste is taken whole only when it continues the text, so a wrong
+paste shows nothing. Enter on incomplete text asks once more, and a second
+Enter refuses. The approval checksum works the same way for characters that
+cannot be part of a checksum. A complete checksum that differs is asked for
+once more; a second difference refuses. Enter alone, Ctrl-C or Ctrl-D cancels
+either prompt. A refused or cancelled prompt records no approval and spends
+none. The check can reject harmless text and cannot detect every secret. Each
+prompt names its visibility.
 
 | Input | Visibility |
 |---|---|
@@ -154,7 +185,9 @@ created place, not invented in advance.
    Preflight tells apart a storage timeout or provider error, which needs a
    retry, from a refused key pair or a missing bucket. It also tells apart a
    Tailscale read credential that was never supplied, one the token endpoint
-   rejected, and a read that failed for lack of scope. Adding a narrow grant
+   rejected, and a read that failed for lack of scope. When the protected file
+   holds the docktail credential or the project token, preflight also tests
+   them as `check-secrets` does and refuses planning if either fails. Adding a narrow grant
    does not cancel an existing broad grant. The person reviews and approves
    each policy change in the console. Bucket reachability does not prove
    versioning, retention, object-write permissions or lock behaviour.
@@ -219,7 +252,39 @@ created place, not invented in advance.
    status; command output is withheld. The kit passes only `PATH` and `HOME`
    to the Tailscale command, which needs `HOME` on macOS.
 
-5. Prepare and approve the first-administrator effect. The person runs the
+5. From here, the recommended route is the guided command. It runs every
+   remaining stage in order: the administrator claim, discovery of the
+   localhost server and its destination, then `project` through `record`. For
+   each stage it prepares the effect, shows it and waits for the person to
+   type its checksum in their own foreground terminal, then runs that stage
+   once, with the same checks, receipts and locks as the manual commands. It
+   refuses to start without a foreground terminal and never approves for the
+   person. The steps below say what each stage does and when to act in Coolify
+   or a console.
+
+   ```sh
+   python3 "$SETUP" guide --progress "$PROGRESS"
+   ```
+
+   It stops at the first refusal, failure or uncertain result. For an
+   uncertain result it prints the exact reviewed recovery commands and never
+   retries the write. Running it again continues from progress: a stage that
+   was prepared but not approved is prepared again. An approval that no
+   attempt used is shown with its time and words, and is used only after the
+   person types its checksum again: an approval file is plain JSON that any
+   program able to write the folder could create. Effect and approval files
+   go in the current folder, or in `--stage-files`, as `<stage>-effect.json` and
+   `<stage>-approval.json`. A path holding a spent effect is kept as evidence,
+   and the next numbered name, such as `claim-2-effect.json`, is used.
+   Discovery reads Coolify's server list. It needs exactly one server named
+   `localhost` with a loopback address or `host.docker.internal`, and exactly
+   one destination on it, the standalone Docker destination `coolify`;
+   otherwise it stops and asks for
+   `--server-uuid` and `--destination-uuid`, read in Coolify. Pass `--secrets`
+   when the protected file is not at its recorded path. The manual commands
+   below remain available for any single stage.
+
+6. Prepare and approve the first-administrator effect. The person runs the
    approval command, then the run command. The runner reads the Hetzner project
    token, resolves any stored Coolify token and checks the closed firewall
    before recording an attempt. Under
@@ -229,10 +294,12 @@ created place, not invented in advance.
    is public. The password goes only into Coolify.
 
    Follow map entries `coolify.claim`, `coolify.two-factor`,
-   `coolify.api-access` and `coolify.team-token`, printed by the runner.
-   The run command asks for the shown confirmation `claimed <place-name>` and
-   that token. It requires registration to redirect to this instance's login
-   page and the authenticated team read to succeed. A closed setup window is
+   `coolify.api-access` and `coolify.team-token`. The runner prints them and
+   opens them in the background before its prompt, so the terminal keeps the
+   keyboard. The run command then asks the person to type exactly
+   `claimed <place-name>`, quoted in the prompt, and asks for that token. It
+   requires registration to redirect to this instance's login page and the
+   authenticated team read to succeed. A closed setup window is
    reported as not claimed, with its consumed receipt retained. Prepare a new
    effect and obtain fresh approval to restart and reopen the window. An HTTP
    429 is not a completed claim; inspect it before reviewed recovery.
@@ -243,7 +310,7 @@ created place, not invented in advance.
    python3 "$SETUP" run --progress "$PROGRESS" --step claim --effect "$PLACE/claim-effect.json" --approval "$PLACE/claim-approval.json"
    ```
 
-6. Read the localhost server and Docker destination identities in Coolify.
+7. Read the localhost server and Docker destination identities in Coolify.
    Use map entry `coolify.destination` before collecting either identifier.
    After permission for reads, select them here. The API read-back refuses a
    server unless its name is `localhost` and its address is `127.0.0.1`,
@@ -254,7 +321,7 @@ created place, not invented in advance.
    python3 "$SETUP" discover --progress "$PROGRESS" --server-uuid "$SERVER_UUID" --destination-uuid "$DESTINATION_UUID"
    ```
 
-7. The following helper prepares one effect, lets the person approve it in
+8. The following helper prepares one effect, lets the person approve it in
    their foreground terminal, then performs that one stage. The person calls
    it separately for each line below. Do not run a loop or approve on their
    behalf. Each run reads the Coolify token from the file or prompts if it is missing. The API has no current-token
@@ -276,6 +343,12 @@ created place, not invented in advance.
    stage start-register
    stage record
    ```
+
+   A refused or cancelled approval writes no approval file. Running the
+   helper again prepares the same stage at the same path: `prepare` replaces
+   an effect that has no approval beside it and no attempt receipt. It refuses,
+   and names the reason, when an approval for that effect is in the same
+   folder or the effect has an attempt receipt, which recovery needs.
 
    `project` creates only the infrastructure project. `docktail` creates its
    unmodified container definition with Docker and Tailscale socket access.
@@ -303,6 +376,9 @@ created place, not invented in advance.
    the separate Tailscale read credential and refuse different write-once service ports.
    Map entries `tailscale.docktail-credential` and `coolify.docktail-variables`
    own credential creation and any separately approved manual variable entry.
+   Both OAuth stages first exchange the whole docktail pair with Tailscale, as
+   docktail does. If Tailscale rejects it, the stage stops before any Coolify
+   read or write and before recording an attempt, so its approval stays unused.
    `record` waits up to five minutes, with progress, for reconciliation and a
    certificate under the existing policy. If policy needs changing, stop for
    a separate specific approval. It requires the control-plane TCP 443
@@ -310,15 +386,18 @@ created place, not invented in advance.
    unchanged choice draft. It preserves the choice and records plumbing IDs.
    All read-only checks and record validation run before consuming approval or
    marking this local write uncertain. A failed readiness check leaves both
-   progress and the choice unchanged.
+   progress and the choice unchanged. If the canary definition never appears,
+   the timeout names a likely cause: docktail may lack a working Tailscale
+   credential. It points to `check-secrets` and to the read-only map entry
+   `coolify.docktail-logs`, where a 401 or 403 from Tailscale shows.
 
-8. After permission for reads, run the place checks and review every row.
+9. After permission for reads, run the place checks and review every row.
 
    ```sh
    python3 "$RECIPE/scripts/check.py" --record "$PLACE/hosting/place-record.json"
    ```
 
-9. A public-lane test has a separate effect approval naming the selected ports.
+10. A public-lane test has a separate effect approval naming the selected ports.
    Preparation reads and shows the current firewall rules. Approval binds those
    rules, the requested ports, the receipt generation and one attempt. Keep
    `hosting/place-attempts/` and `hosting/place-attempts-generation.json`:
@@ -404,9 +483,15 @@ resource, the place still counts as applied. The attempt is added to
 
 `plan` and `approve` refuse a new create while progress counts the place as
 applied, before preflight runs. `bootstrap`, `discover` and later stages refuse
-once retirement has cleared the record and outputs. After a full retirement
-that followed the `record` stage, the choice file holds the retired record, so
-`plan` refuses until the recorded choice is restored or a new root is prepared.
+once retirement has cleared the record and outputs. After the `record` stage,
+the choice file holds the created record, which keeps the original choice.
+When a full retirement completes, the kit rebuilds the choice draft from that
+record and restores it only when its fingerprint matches the one progress was
+prepared with. It keeps the retired record beside it as
+`place-record.retired-<date>.json`, so the same place can be planned again. If
+the fingerprint or the server differs, both files stay as they are, the
+command says so, and `plan` refuses until the recorded choice is restored or a
+new root is prepared.
 
 ### Progress after an older retirement
 

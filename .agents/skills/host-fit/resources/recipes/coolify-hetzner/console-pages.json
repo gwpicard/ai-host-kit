@@ -183,6 +183,14 @@
           "field": "Server UUID and destination UUID",
           "shown_once": false,
           "note": "Read existing identities only. Do not create a server or destination."
+        },
+        "docktail-logs": {
+          "url": "http://{address}:8000/",
+          "menu_path": "Projects > {place}-infrastructure > production > {place}-docktail > Logs",
+          "button": "Logs",
+          "field": "docktail container output",
+          "shown_once": false,
+          "note": "Read only. Look for HTTP 401 or 403 from the Tailscale API: 401 means Tailscale rejected the docktail credential; 403 means it lacks a scope or tag. Do not copy log lines into chat or notes."
         }
       }
     }

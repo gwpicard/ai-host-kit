@@ -98,7 +98,10 @@ Enter alone cancels without creating a record. The person's own words are
 optional and are displayed as typed, each burst of input only after checks
 for secret-shaped text. Both answers
 come from the controlling terminal. Only checksum characters are displayed
-during confirmation; arbitrary pasted text is refused. The [Place setup guide](../host-fit/resources/recipes/coolify-hetzner/setup.md#prompt-visibility)
+during confirmation: a key or paste that cannot be part of a checksum is
+ignored with a bell and never shown, and typing continues. A complete
+checksum that differs is asked for once more, and a second difference is
+refused. Ctrl-C or Ctrl-D also cancels. The [Place setup guide](../host-fit/resources/recipes/coolify-hetzner/setup.md#prompt-visibility)
 owns prompt visibility. Pipes,
 redirected standard input or output, a wrong checksum and unsafe record text
 are refused. A record is created with owner-only permissions and never

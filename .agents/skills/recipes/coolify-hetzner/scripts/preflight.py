@@ -117,9 +117,21 @@ def run(config, gate):
         failure('The Tailscale token exchange returned a reply the kit could not read. Retry, then check the read credential if it repeats.', 'tailscale.read-credential')
     if token is not None:
         tailscale_reads(config, token, failure)
+    stored_values(gate, failure)
     if failures:
         raise OperationRefused('Preflight refused planning. No plan was saved and no policy or bucket was changed.')
     print('Preflight passed. Policy and console changes remain yours and need their own approval.')
+
+
+def stored_values(gate, failure):
+    """Test the docktail pair and the project token when the protected file holds them."""
+    # Values missing from the file are not asked for here; plan and the OAuth
+    # stages ask for them later. The auth key is not tested: that would spend it.
+    from secret_checks import preflight_rows
+    try:
+        preflight_rows(gate, failure)
+    except (Refused, getattr(gate, 'GateRefused', gate.InputRefused)) as error:
+        failure(str(error))
 
 
 def tailscale_reads(config, token, failure):

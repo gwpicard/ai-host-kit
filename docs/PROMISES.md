@@ -114,11 +114,16 @@ For a custom path, use that exact path in the rule. A Read deny rule does not
 stop arbitrary shell code from reading a file; it is not operating-system
 isolation. These tests do not exercise Claude Code's permission engine.
 
-`init`, `plan`, `plan-destroy`, `summary`, `bootstrap`, `discover` and `check.py`
-need no terminal when the file supplies every required value. Provider reads
-still need their agreed permission. `approve`, `approve-effect`, the claim
-confirmation and the typed retirement name still refuse a missing foreground
-terminal. Terminal approval still does not prove a human, for the reasons above.
+`init`, `plan`, `plan-destroy`, `summary`, `bootstrap`, `discover`,
+`check-secrets` and `check.py` need no terminal when the file supplies every
+required value. Provider reads still need their agreed permission. `approve`,
+`approve-effect`, `guide`, the claim confirmation and the typed retirement
+name still refuse a missing foreground terminal. `guide` runs the same stage
+commands and asks the person for each checksum; it adds no way to approve
+without them. An earlier unused approval is shown with its time and words and
+used only after the person types its checksum again, because an approval file
+does not prove who wrote it. Terminal approval still does not prove a human,
+for the reasons above.
 
 Inputs are collected before a stage records an attempt, marks uncertainty or
 spends approval. A local input failure leaves these unchanged. For the manual
@@ -140,8 +145,10 @@ generated root validates with the pinned provider. The complete setup command
 sequence uses stand-ins and synthetic approvals. `place-stages.sh` runs every
 Coolify stage through the kit's own REST transport against a loopback stand-in
 that follows the Coolify 4.7.5 controllers for those routes, including their
-refused fields and the variable flags they drop. Tests remove the
-corresponding guards in throwaway copies.
+refused fields and the variable flags they drop. `place-guided.sh` runs the
+guided command, `check-secrets` and the docktail pair check against the same
+stand-ins; synthetic approvals stand in for the person's typed checksum. Tests
+remove the corresponding guards in throwaway copies.
 
 These checks do not prove who claimed a real administrator, real tailnet
 policy, token abilities unavailable through the pinned API, that a real
