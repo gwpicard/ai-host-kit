@@ -172,6 +172,8 @@ def rehearsal(build, output):
              "reader = load_reader(); assert reader.read_json(reader.ROOT / reader.SCHEMAS['place-record']); "
              "gate = approval_gate(); assert (gate.RESOURCES / 'encryption.tf').is_file()",
              scripts], project)
+        run('tool-health-runtime-' + folder.parent.name,
+            [sys.executable, '-B', '-I', folder / 'check-live/scripts/tool_health.py', '--help'], project)
     if lock_before is not None:
         lock_after = json.loads(lock.read_text())['skills']
         require(all(lock_after.get(name) == data for name, data in lock_before.items()),
