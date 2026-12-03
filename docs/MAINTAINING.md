@@ -332,6 +332,8 @@ local file operations and the host-fit script. The fixture instructions forbid
 provider calls; the harness is not a host isolation mechanism. It does not load
 project or provider credentials into the child environment.
 
+For a Codex run, add `--provider codex` to the same command. It resumes the same Codex thread between turns, uses the project workspace sandbox with shell network access disabled, and ignores user configuration and command rules. Use the same activated Python environment for the project checks.
+
 Each case leaves its transcript, expected outcomes and project files. Review
 meaning and outcomes: the suggested host, trade-off, questions actually asked,
 every need shown, recorded answers and wishes, and a single shortfall notice
