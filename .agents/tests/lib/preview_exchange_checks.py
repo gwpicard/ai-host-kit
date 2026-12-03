@@ -11,7 +11,7 @@ from unittest.mock import patch
 from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0,str(ROOT/'.agents/skills/go-live/scripts'))
+sys.path.insert(0,sys.argv[2] if len(sys.argv)>2 else str(ROOT/'.agents/skills/go-live/scripts'))
 import local_preview
 import release_check
 import pull_request
@@ -153,6 +153,50 @@ with tempfile.TemporaryDirectory() as work:
         exchange = prepare('release',migration=True)
         assert release_check.check(root,exchange,None,6)[1] == 'held'
         no_reads.assert_not_called()
+    import runtime_check
+    record.update(deploys_on_merge=False,recipe='coolify-hetzner')
+    (hosting/'host-record.json').write_text(json.dumps(record))
+    host_hash = hashlib.sha256((hosting/'host-record.json').read_bytes()).hexdigest()
+    place = root/'place.json'
+    deployment = root/'deployment.json'
+    saved = dict(state='verified',place=record['place'],service=tool,origin=record['address'],uuid='web12',
+                 image_id='sha256:'+'1'*64,commit=commit,verified_utc='2025-01-01T10:00:00Z',
+                 checks=dict(health=dict(status='ok',commit=commit,database='ok',jobs='ok')))
+    deployment.write_text(json.dumps(saved))
+    local_place = dict(place=dict(name=record['place']))
+    committed = json.loads((hosting/'handover.json').read_text())
+    def observe_manual(runtime,health,expect, *, revision=commit, migration=False):
+        exchange = prepare('release',revision,migration)
+        with patch.object(runtime_check.migrate.pg,'current_place',return_value=(local_place,None)), \
+             patch.object(runtime_check.migrate,'committed_inputs',return_value=(committed,{})), \
+             patch.object(runtime_check,'inspect',return_value=(runtime,'read containers')) as containers, \
+             patch.object(release_check.tool_request,'observe',return_value=(health,'read health',commit if health==0 else None)) as route:
+            code, status = release_check.check(root,exchange,None,place=place,deployment=deployment)
+            assert status == expect
+            if runtime != 0 or expect == 'held' or revision != commit:
+                route.assert_not_called()
+            if expect == 'passed':
+                assert containers.call_args.kwargs == {'allowed_states':('verified',)}
+                assert containers.call_args.args[0].image_id == saved['image_id']
+            if len(sys.argv)>1:
+                result=subprocess.run(['node',sys.argv[1],'read-release',str(root),exchange],capture_output=True,text=True)
+                assert result.returncode == code and json.loads(result.stdout)['read']=='usable',result.stdout
+            return exchange
+    success=observe_manual(0,0,'passed')
+    evidence=json.loads((root/success/'evidence.json').read_text())
+    assert evidence['receipt_sha256']==hashlib.sha256(deployment.read_bytes()).hexdigest()
+    assert evidence['image_id']==saved['image_id'] and record['address'] not in json.dumps(evidence)
+    for runtime, health, expect in ((1,0,'failed'),(2,0,'could-not-check'),(0,1,'failed'),(0,2,'could-not-check')):
+        observe_manual(runtime,health,expect)
+    observe_manual(0,0,'failed',revision='b'*40)
+    observe_manual(0,0,'held',migration=True)
+    deployment.write_text(json.dumps(dict(saved,state='start_requested')))
+    observe_manual(0,0,'could-not-check')
+    deployment.write_text(json.dumps(saved))
+    record['deploys_on_merge']=True
+    (hosting/'host-record.json').write_text(json.dumps(record))
+    host_hash=hashlib.sha256((hosting/'host-record.json').read_bytes()).hexdigest()
+    observe_manual(0,0,'held')
     (hosting/'host-record.json').unlink()
     host_hash = None
     for how in (None,14):
