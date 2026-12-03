@@ -57,6 +57,27 @@ mismatched target returns `failed`. Build Kit reads that same invocation within 
 minutes. Keep the files together for review and remove them when no longer
 needed. The exchange uses trusted local files and grants no provider access.
 
+For a local preview, the go-live skill's `scripts/local_preview.py start`
+takes the Build Kit exchange, an application image ID and a PostgreSQL image
+ID. It matches the branch tip, commit and archive digest, provisions a new
+database on an internal Docker network, runs and verifies the committed
+migration ledger, then checks the web process on a loopback port. A supported
+worker uses the same private database. Credentials are generated for this
+preview. The recipe supports PostgreSQL-only tools and declines external file,
+mail and sign-in dependencies. It starts with empty data. Testing an upgrade
+against an existing database snapshot needs a separate rehearsal.
+
+Run `local_preview.py close` with the same project and exchange when the
+branch closes. It removes the labelled containers and network and records the
+closure. Closing also works after interruption or expiry. The merge process
+or a person must invoke it. A same-user process with Docker access has
+administrative access to the preview.
+
+The go-live skill's `scripts/release_check.py` compares a release request with
+a recent preview for that tool, commit and migration. It records a held
+release when a rehearsal fails, is unavailable or still needs approval to
+deploy. The check makes no production change.
+
 `config` declares names, kinds, phases and sources, never values. Secret names
 must use `phase: runtime`. Each declaration permits only `name`, `kind`,
 `phase`, `source` and optional `description`, with their defined types and forms. Every other field
