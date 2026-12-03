@@ -30,3 +30,48 @@ assert outcome([dict(config,executions=[dict(run,database_name='other')])])==2
 later_failure=dict(run,created_at=now.isoformat(),s3_uploaded=False)
 assert outcome([dict(config,executions=[run,later_failure])])==1
 print('Passed verification of the database, destination, freshness and latest transfer outcome, including a failed upload with a successful local dump.')
+
+connection = dict(uuid='my-store', type='s3', region='fsn1', endpoint='https://fsn1.your-objectstorage.com',
+                  bucket='example-backups', skip_tls_verification=False, secret='must-never-print')
+backend = {'bucket': 'example-state'}
+assert checks.destination(connection, 'my-store', 'example-backups', backend) == (connection['endpoint'], 'fsn1')
+for changes in [dict(type='sftp'),dict(uuid='different'),dict(bucket='another-bucket'),
+                dict(endpoint='https://example.net'),dict(skip_tls_verification=True),dict(region='nbg1')]:
+    try:
+        checks.destination(dict(connection, **changes), 'my-store', 'example-backups', backend)
+    except checks.pg.Refused as exc:
+        assert 'must-never-print' not in str(exc)
+    else:
+        raise AssertionError(changes)
+try:
+    checks.destination(connection,'my-store','example-backups',{'bucket':'example-backups'})
+except checks.pg.Refused:
+    pass
+else:
+    raise AssertionError('state bucket was accepted')
+
+client = checks.files.S3(connection['endpoint'],'fsn1',('dummy-key','dummy-secret'))
+def bucket_check(location, version, status=200):
+    called = []
+    def send(request):
+        assert request.get_method() == 'GET'
+        base = connection['endpoint'] + '/example-backups?'
+        assert request.full_url in [base+'location=',base+'versioning=']
+        called.append(request.full_url.removeprefix(base))
+        return status, {}, location if called[-1] == 'location=' else version
+    checks.versioning(client, 'example-backups', 'fsn1', send)
+    assert called == ['location=', 'versioning=']
+
+location = b'<LocationConstraint>fsn1</LocationConstraint>'
+enabled = b'<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>'
+bucket_check(location, enabled)
+for wrong in [b'<VersioningConfiguration/>', enabled.replace(b'Enabled',b'Suspended'),
+              enabled.replace(b'</Status>',b'</Status><Status>Suspended</Status>'),
+              enabled.replace(b'http://s3.amazonaws.com/doc/2006-03-01/',b'http://example.test/')]:
+    try:
+        bucket_check(location,wrong)
+    except checks.pg.Refused:
+        pass
+    else:
+        raise AssertionError(wrong)
+print('Passed same-destination, TLS, separate state, region and enabled bucket versioning checks.')
