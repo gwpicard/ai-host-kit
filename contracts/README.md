@@ -41,7 +41,14 @@ The schema's `$defs/request` and `$defs/response` describe separate request and
 result documents. Results are transient and stay outside both handover and host
 records. The result schema checks shape and contradictory combinations. A caller
 must also bind a result to its validated request using its action and, for previews
-and releases, commit and migration flag. Host Kit has no result reader yet.
+and releases, commit and migration flag. For health, Build Kit creates a fresh invocation under
+`.agents/tmp/host-requests/` in the tool project. It records the tool request,
+its SHA-256, the creation time and any expected running commit.
+`check-live/scripts/health_request.py` matches the tool against both hosting
+records, reads the HTTPS health route, writes sanitised evidence and then
+publishes the local response. Build Kit reads that same invocation within five
+minutes. Keep the files together for review and remove them when no longer
+needed. The exchange uses trusted local files and grants no provider access.
 
 `config` declares names, kinds, phases and sources, never values. Secret names
 must use `phase: runtime`. Each declaration permits only `name`, `kind`,

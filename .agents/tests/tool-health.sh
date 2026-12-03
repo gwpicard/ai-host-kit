@@ -3,4 +3,5 @@
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P)
 export PYTHONDONTWRITEBYTECODE=1
-exec python3 "$ROOT/.agents/tests/lib/tool_health_checks.py"
+python3 "$ROOT/.agents/tests/lib/tool_health_checks.py"
+exec python3 "$ROOT/.agents/tests/lib/health_request_checks.py"
