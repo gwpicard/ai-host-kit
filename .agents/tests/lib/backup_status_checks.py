@@ -4,7 +4,8 @@ from pathlib import Path
 import sys
 
 ROOT=Path(__file__).resolve().parents[3]
-sys.path.insert(0,str(ROOT/'.agents/skills/check-live/scripts'))
+skills = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT/'.agents/skills'
+sys.path.insert(0, str(skills/'check-live/scripts'))
 import backup_status as checks
 
 now=datetime.now(timezone.utc)

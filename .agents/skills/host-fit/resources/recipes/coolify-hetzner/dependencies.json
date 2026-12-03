@@ -22,7 +22,9 @@
       "GET /api/v1/projects/{uuid}/{environment_uuid}",
       "GET /api/v1/databases/{uuid}",
       "GET /api/v1/projects",
-      "GET /api/v1/services"
+      "GET /api/v1/services",
+      "GET /api/v1/databases/{uuid}/backups",
+      "GET /api/v1/s3-storages/{uuid}"
     ],
     "compose_encoding": "base64",
     "checked_against": "Coolify v4.7.5 routes/api.php and its Api controllers"
