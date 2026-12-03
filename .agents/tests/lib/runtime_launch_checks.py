@@ -66,6 +66,7 @@ secret_keys = {
 setting_keys = "PORT HOSTNAME NODE_ENV JOBS_MODE FILES_ADAPTER FILES_LINK_SECONDS FILES_S3_BUCKET FILES_S3_REGION FILES_S3_ENDPOINT FILES_S3_FORCE_PATH_STYLE SMTP_HOST SMTP_PORT SMTP_SECURE MAIL_FROM AUTH_BASE_URL SMTP_FROM STAFF_PROVIDER STAFF_CLIENT_ID STAFF_ISSUER GOOGLE_WORKSPACE_DOMAIN MICROSOFT_TENANT_ID SOURCE_COMMIT".split()
 tool = dict(
     tool={"name": "demo"},
+    health={"path": "/api/health", "checks": ["database", "worker"], "commit_env": "SOURCE_COMMIT"},
     jobs={"runner": "worker"},
     postgres={"sign_in": {"present": True}},
     processes={"web": {"port": 3000}},
@@ -353,6 +354,7 @@ with tempfile.TemporaryDirectory() as work:
         mock(pg, "hidden_value", return_value="synthetic-scoped-token")
         mock(service, "tail_service", side_effect=lambda a, n: {"ports": ["tcp:443"]} if api.online else None)
         checked = mock(service.runtime_check, "inspect", return_value=(0, "passed"))
+        health_read = mock(service.tool_health, "observe", return_value=(0, "passed", commit))
         deployment = repo / "demo-deployment.json"
         cli(service)
         assert not api.writes and not deployment.exists()
@@ -439,9 +441,27 @@ with tempfile.TemporaryDirectory() as work:
         ):
             cli(service, "check")
         assert json.loads(deployment.read_text())["state"] == "starting"
+        with (
+            patch.object(service.tool_health, "observe", return_value=(0, "wrong target", "f" * 40)),
+            test.assertRaises(pg.Refused),
+        ):
+            cli(service, "check")
+        assert "verified_utc" not in json.loads(deployment.read_text())
         cli(service, "check")
+        first_verified = deployment.read_bytes()
         cli(service, "check")
+        assert deployment.read_bytes() == first_verified
+        health_read.assert_called_with({"health_address": "https://demo-app.demo.ts.net/api/health"}, commit)
         final = json.loads(deployment.read_text())
+        sys.path.insert(0, str(Path(service.__file__).resolve().parents[2] / "change-live" / "scripts"))
+        import rollback_readiness
+
+        actual, at = rollback_readiness.receipt(
+            deployment,
+            place,
+            {"tool": "demo", "place": "test-place", "recipe": "coolify-hetzner", "address": final["origin"]},
+        )
+        assert actual["checks"]["health"]["commit"] == commit and at.tzinfo is not None
         assert final["state"] == "verified" and final["commit"] == commit and final["image_id"] == image
         assert checked.call_args.args[0].deployment == deployment
         assert api.writes == ["create", "start"] and len(transmissions) == 2

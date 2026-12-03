@@ -2,6 +2,7 @@
 
 import argparse
 import copy
+from datetime import datetime, timezone
 import sys
 import tarfile
 import subprocess
@@ -13,6 +14,7 @@ import runtime_check
 import runtime_settings as settings
 from runtime_settings import pg
 from tailscale_reads import read_token
+import tool_health
 
 
 def compose(packet, tag):
@@ -142,6 +144,13 @@ def select(args):
         "Reconcile the verified protected runtime settings first.",
     )
     tool, _ = settings.db_stage.migrate.committed_inputs(args.repo, args.commit)
+    health = tool.get("health", {})
+    pg.require(
+        health.get("path") == "/api/health"
+        and health.get("commit_env") == "SOURCE_COMMIT"
+        and set(health.get("checks", [])) == {"database", "worker"},
+        "The private template must declare its commit, database and worker health endpoint.",
+    )
     _, api, db_body = pg.load_target(args, tool)
     require_private_server(api, place)
     target = packet["db_packet"]["migration"]
@@ -290,9 +299,32 @@ def main():
             args.deployment = path
             code, _ = runtime_check.inspect(args, allowed_states=("starting", "start_requested", "verified"))
             pg.require(code == 0, "The selected role containers did not pass their read-only runtime check.")
-            if receipt["state"] != "verified":
-                pg.save(path, dict(receipt, state="verified"))
-        print("Verified the reviewed service, web and worker containers, and registered tailnet port.")
+            code, _, observed = tool_health.observe(
+                {"health_address": receipt["origin"] + "/api/health"}, args.commit
+            )
+            pg.require(
+                code == 0 and observed == args.commit,
+                "The private HTTPS health endpoint did not verify the selected commit, database and worker.",
+            )
+            health = dict(status="ok", commit=observed, database="ok", jobs="ok")
+            if (
+                receipt["state"] != "verified"
+                or receipt.get("checks", {}).get("health") != health
+                or not receipt.get("verified_utc")
+            ):
+                checks = dict(receipt.get("checks", {}), health=health)
+                pg.save(
+                    path,
+                    dict(
+                        receipt,
+                        state="verified",
+                        checks=checks,
+                        verified_utc=datetime.now(timezone.utc).isoformat(),
+                    ),
+                )
+        print(
+            "Verified the reviewed service, role containers, private route and HTTPS health for this commit, database and worker."
+        )
         return
     start = args.stage in ("plan-start", "start")
     reviewed = effect(place, body, binding, start)
