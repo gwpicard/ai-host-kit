@@ -40,8 +40,9 @@ def identity(value):
     return value
 
 
-def load_target(args):
-    tool = host_fit.handover(args.handover)
+def load_target(args, tool=None):
+    if tool is None:
+        tool = host_fit.handover(args.handover)
     pg = tool.get('postgres')
     require(pg and pg['min_major'] <= 17 and not pg['extensions'],
             'This recipe provisions PostgreSQL 17 with no additional extensions.')
