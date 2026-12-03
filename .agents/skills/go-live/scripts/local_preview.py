@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import stat
 import sys
 import tempfile
 import time
@@ -295,10 +296,51 @@ def close(project, exchange, *, if_finished=False):
         os.close(lock)
 
 
+def watch(project, exchange):
+    # A filesystem lock disappears with the process. A restarted watcher
+    # resumes the same invocation, and a second watcher exits immediately.
+    root = project.resolve(strict=True)
+    if not re.fullmatch(re.escape(tool_request.PREFIX)+tool_request.UUID, exchange):
+        raise ValueError('Select a prepared preview.')
+    folder = root/exchange
+    tracking = folder/'pull-request.json'
+    if tracking.resolve(strict=True) != tracking or not tracking.is_file():
+        raise ValueError('Select a tracked local pull request preview.')
+    flags = os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW | os.O_NONBLOCK
+    with os.fdopen(os.open(folder/'watch.lock',flags,0o600),'r+') as lock:
+        if not stat.S_ISREG(os.fstat(lock.fileno()).st_mode):
+            raise ValueError('The preview watcher lock must be a regular file.')
+        try:
+            fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return
+        while not (folder/'closed.json').exists():
+            try:
+                if close(root,exchange,if_finished=True):
+                    return
+            except (OSError,ValueError,KeyError,subprocess.SubprocessError):
+                if not folder.exists():
+                    # The review worktree was removed while this watcher held
+                    # the original identity. Its labelled local services can
+                    # still be retired without the exchange files.
+                    try:
+                        Preview(root,folder).close()
+                        return
+                    except (OSError,ValueError,subprocess.SubprocessError):
+                        pass
+            time.sleep(60)
+
+
+def start_watcher(project, exchange):
+    subprocess.Popen([sys.executable,str(Path(__file__).resolve()),'watch','--project',str(project.resolve()),
+                      '--exchange',exchange],stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
+                     stderr=subprocess.DEVNULL,start_new_session=True)
+
+
 if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=['start','close','close-if-finished'])
+    parser.add_argument('stage', choices=['start','close','close-if-finished','watch'])
     parser.add_argument('--project',required=True,type=Path)
     parser.add_argument('--exchange',required=True)
     parser.add_argument('--pull-request',type=int)
@@ -306,11 +348,19 @@ if __name__ == '__main__':
     parser.add_argument('--database-image')
     args = parser.parse_args()
     try:
-        if args.stage != 'start':
+        if args.stage == 'watch':
+            watch(args.project,args.exchange)
+        elif args.stage != 'start':
             closed = close(args.project,args.exchange,if_finished=args.stage=='close-if-finished')
             print('Closed the local preview.' if closed else 'The pull request is still open at this commit.')
         else:
             code, summary = run(args.project,args.exchange,args.image,args.database_image,args.pull_request)
+            if code == 0 and args.pull_request is not None:
+                try:
+                    start_watcher(args.project,args.exchange)
+                except OSError:
+                    close(args.project,args.exchange)
+                    raise
             print(summary)
             sys.exit(code)
     except (ValueError, KeyError, OSError, subprocess.SubprocessError):

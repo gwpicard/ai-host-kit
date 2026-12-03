@@ -92,6 +92,16 @@ with tempfile.TemporaryDirectory() as work:
             with patch.object(local_preview,'pull_state',return_value=('example/demo',dict(state,state=status))):
                 assert local_preview.close(root,tracked,if_finished=True)
         assert (folder/'closed.json').is_file()
+    watched=prepare('preview')
+    (root/watched/'pull-request.json').write_text('{}')
+    with patch.object(local_preview,'close',side_effect=[OSError('temporarily unavailable'),False,True]) as poll, \
+         patch.object(local_preview.time,'sleep') as sleep:
+        local_preview.watch(root,watched)
+        assert poll.call_count == 3 and sleep.call_count == 2 and sleep.call_args.args == (60,)
+    (root/watched/'closed.json').write_text('{"closed":true}')
+    with patch.object(local_preview,'close') as poll:
+        local_preview.watch(root,watched)
+        poll.assert_not_called()
     interrupted = prepare('preview')
     details = dict(branch='work/preview', running_commit=commit,loopback_port=32450,migrations=1)
     with patch.object(local_preview,'local_run',return_value=('passed','passed',details)), \
