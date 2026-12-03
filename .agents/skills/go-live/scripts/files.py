@@ -94,7 +94,7 @@ def object_key(plan):
 
 def effect(target, plan, cleanup_only):
     key = object_key(plan)
-    summary = (f"Check the private {target['declared']} files for {target['tool']} on {target['place']}. "
+    summary = (f"Check file access for {target['tool']} on {target['place']}, using its declared bucket {target['declared']}. "
                f"Use the dedicated app key for {target['bucket']} in {target['region']}. ")
     if cleanup_only:
         summary += f"Remove only {key} if its saved test bytes and current entity tag match."
