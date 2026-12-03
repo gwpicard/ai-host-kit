@@ -1,5 +1,6 @@
 """Plan, run or check the first migration of a Build Kit PostgreSQL tool."""
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 import os
@@ -107,7 +108,7 @@ def review(place, target):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=['plan','apply','check'])
+    parser.add_argument('stage', choices=['plan','apply','check','reconcile'])
     parser.add_argument('--repo', required=True, type=Path)
     parser.add_argument('--commit', required=True)
     parser.add_argument('--image-id', required=True)
@@ -119,10 +120,14 @@ def main():
     if (args.stage == 'apply') != bool(args.approval):
         parser.error('apply requires a new --approval file')
     place, target, path = select(args)
-    if args.stage == 'check':
-        receipt = pg.host_fit.rv.read_json(path)
-        pg.require(receipt.get('target') == target, 'Select the original migration receipt, source and image.')
-        evidence = remote('check', place, target)
+    if args.stage in ('check', 'reconcile'):
+        with pg.place_lock(place) if args.stage == 'reconcile' else nullcontext():
+            receipt = pg.host_fit.rv.read_json(path)
+            pg.require(receipt.get('target') == target and receipt.get('state') in ('attempted','verified'),
+                       'Select the original migration receipt, source and image.')
+            evidence = remote('check', place, target)
+            if args.stage == 'reconcile' and receipt['state'] == 'attempted':
+                pg.save(path, dict(receipt, state='verified', verification=evidence))
     else:
         pg.require(not os.path.lexists(path), 'An attempt exists. Run check and inspect it before any retry.')
         remote('plan', place, target)

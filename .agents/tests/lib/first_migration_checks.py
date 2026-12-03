@@ -106,6 +106,17 @@ with tempfile.TemporaryDirectory() as work:
         with test.assertRaises(stage.pg.Refused):
             cli('apply')
         cli('check')
+        assert json.loads(receipt.read_text())['state'] == 'attempted'
+        def incomplete(mode, place, target):
+            if mode == 'check':
+                raise stage.pg.Refused('missing queues')
+            return remote(mode,place,target)
+        with patch.object(stage,'remote',incomplete):
+            with test.assertRaises(stage.pg.Refused):
+                cli('reconcile')
+        assert json.loads(receipt.read_text())['state'] == 'attempted'
+        cli('reconcile')
+        assert json.loads(receipt.read_text())['state'] == 'verified'
         assert calls.count('apply') == 1
 
     # A changed attachment stops the remote operation before opening the credential store.
