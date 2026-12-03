@@ -9,7 +9,8 @@
       "POST /api/v1/services",
       "POST /api/v1/services/{uuid}/envs",
       "PATCH /api/v1/services/{uuid}/envs",
-      "POST /api/v1/services/{uuid}/start"
+      "POST /api/v1/services/{uuid}/start",
+      "POST /api/v1/databases/{uuid}/backups"
     ],
     "reads": [
       "GET /api/v1/version",

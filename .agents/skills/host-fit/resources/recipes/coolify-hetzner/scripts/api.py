@@ -21,6 +21,9 @@ SERVICE_VARIABLE_FIELDS = frozenset({'key', 'value', 'is_literal', 'is_multiline
 COOLIFY_WRITES = {
     ('POST', 'databases/postgresql'): frozenset({'name', 'image', 'postgres_db', 'is_public', 'instant_deploy',
                                                 'server_uuid', 'destination_uuid', 'project_uuid', 'environment_uuid'}),
+    ('POST', 'databases/{uuid}/backups'): frozenset({'enabled', 'save_s3', 'dump_all', 'frequency', 'databases_to_backup',
+        's3_storage_uuids', 'disable_local_backup', 'database_backup_retention_amount_s3',
+        'database_backup_retention_days_s3', 'database_backup_retention_max_storage_s3'}),
     ('POST', 'projects'): frozenset({'name', 'description'}),
     ('POST', 'services'): frozenset({'name', 'description', 'project_uuid', 'environment_name', 'environment_uuid',
                                      'server_uuid', 'destination_uuid', 'instant_deploy', 'docker_compose_raw',
@@ -123,6 +126,11 @@ class API:
         if route == 'databases/postgresql':
             require(set(body) == fields and body['is_public'] is False and body['instant_deploy'] is True,
                     'A PostgreSQL request must name the full target and start a private database.')
+        if route == 'databases/{uuid}/backups':
+            require(set(body) == fields and body['save_s3'] is True and body['enabled'] is True
+                    and body['dump_all'] is False and body['disable_local_backup'] is True
+                    and isinstance(body['s3_storage_uuids'], list) and len(body['s3_storage_uuids']) == 1,
+                    'A schedule must name one database and one backup storage destination.')
         if 'docker_compose_raw' in body:
             # The 4.7.5 service route accepts Compose only as base64 text.
             body['docker_compose_raw']=base64.b64encode(body['docker_compose_raw'].encode()).decode()
@@ -134,7 +142,7 @@ class API:
             status=response.status
             raw=response.read(64*1024)
         require(200 <= status < 300, 'Coolify answered the write without success; inspect the place before retrying.')
-        if (method,route) not in (('POST','projects'),('POST','services'),('POST','databases/postgresql')):
+        if (method,route) not in (('POST','projects'),('POST','services'),('POST','databases/postgresql'),('POST','databases/{uuid}/backups')):
             # Variable writes echo the stored value. Discard the reply unread.
             return None
         # Reduce the reply at the boundary: only the new identity leaves here.

@@ -101,6 +101,7 @@ def check_bucket(args, api, tool):
         pg.require(files.send(state.request('HEAD', backend['bucket'], key))[0] == 403,
                    'The backup reader must be refused access to the state bucket and object.')
     versioning(files.S3(endpoint, region, pair), args.backup_bucket, region, files.send)
+    return endpoint, region
 
 
 def check(args):
