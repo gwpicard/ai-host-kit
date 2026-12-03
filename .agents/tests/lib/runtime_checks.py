@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import shlex
 import subprocess
@@ -10,7 +11,7 @@ import tempfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / '.agents/skills/go-live/scripts'))
+sys.path.insert(0, str(Path(os.environ.get('TEST_INSTALLED_HOST_SKILLS', ROOT/'.agents/skills'))/'go-live/scripts'))
 import runtime_check as check
 
 CURL = """#!/bin/sh
@@ -46,12 +47,22 @@ case "$4" in
     if [ "$FAULT" = wrong-worker ] && [ "$role" = worker ]; then observed=old; fi
     printf '/%s-abc123|%s|%s|%s|%s|["/bin/sh","/run/kit/start"]|["%s"]|%s|%s|false|false|%s\n' "$role" "$observed" "$IMAGE_TAG" "$state" "$user" "$role" "$role" "$published" "$mount" ;;
   '{{len .Mounts}}')
-    if [ "$FAULT" = extra-mount ]; then echo 3; else echo 2; fi ;;
+    count=1
+    [ -z "$DB_ROOT" ] || count=$((count+1))
+    [ -z "$OVERLAY" ] || count=$((count+1))
+    [ "$FAULT" != extra-mount ] || count=$((count+1))
+    echo "$count" ;;
+  *'/run/kit/start'*'.Source'*)
+    [ "$FAULT" != stale-launcher ] || OVERLAY=/stale
+    printf 'bind|%s/%s/start|false\n' "$OVERLAY" "$role" ;;
   *'/run/kit-database'*'.Source'*)
     if [ "$FAULT" = cross-role ]; then echo 'bind|/root/.ai-host-kit-db123-runtime-db/other|false'
     else printf 'bind|/root/.ai-host-kit-db123-runtime-db/%s|false\n' "$role"; fi ;;
   *'/run/kit'*'.Source'*)
-    printf 'bind|/root/.ai-host-kit-db123-runtime-app/%s|false\n' "$role" ;;
+    if [ -n "$LEGACY" ]; then
+        [ "$FAULT" != wrong-legacy ] || LEGACY=/opt/other
+        printf 'bind|%s/%s|false\n' "$LEGACY" "$role"
+    else printf 'bind|/root/.ai-host-kit-db123-runtime-app/%s|false\n' "$role"; fi ;;
   '{{.HostConfig.NetworkMode}}')
     if [ "$FAULT" = host-network ]; then echo host; else echo coolify; fi ;;
   *docktail.service.enable*)
@@ -106,7 +117,7 @@ with tempfile.TemporaryDirectory() as work:
         assert cmd[:2] == ['sh', '-c']
         result = subprocess.run(cmd, check=True, capture_output=True, timeout=timeout, env={
             'PATH':work+':/usr/bin:/bin', 'FAULT':mode, 'IMAGE_TAG':f'ai-host-kit/{name}:{commit}',
-            'IMAGE_ID':image, 'WEB':'a'*64, 'WORKER':'b'*64, 'MARKER':str(repo/'replaced')})
+            'DB_ROOT':cmd[-3], 'LEGACY':cmd[-2], 'OVERLAY':cmd[-1], 'IMAGE_ID':image, 'WEB':'a'*64, 'WORKER':'b'*64, 'MARKER':str(repo/'replaced')})
         return result.stdout
 
     def run(fault, expected_code):
@@ -129,6 +140,13 @@ with tempfile.TemporaryDirectory() as work:
         run('ok',0)
         run('cross-role',1)
         run('extra-mount',1)
+        for identity in ({'legacy_runtime_root':'/opt/demo'}, {'settings_binding':'bound','database_uuid':'db123'}):
+            path.write_text(json.dumps(dict(receipt,**identity,version_launcher=True)))
+            run('ok',0)
+            run('stale-launcher',1)
+            run('extra-mount',1)
+            if 'legacy_runtime_root' in identity:
+                run('wrong-legacy',1)
         previous_calls = len(calls)
         for key, value, code in [('state', 'creating', 2), ('commit', '0'*40, 1), ('place', 'other', 1),
                                  ('image_id', 'sha256:'+'1'*64, 1), ('uuid','x;exit',2), ('service','other',1),

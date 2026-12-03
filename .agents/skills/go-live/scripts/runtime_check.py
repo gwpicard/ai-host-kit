@@ -18,7 +18,7 @@ from logs_probe import bounded, Unavailable
 # only; an unexpected command, user or label can contain private text.
 REMOTE = r"""
 set -eu
-server=$1 service=$2 tag=$3 image=$4 name=$5 port=$6 db_uuid=$7
+server=$1 service=$2 tag=$3 image=$4 name=$5 port=$6 db_uuid=$7 legacy=$8 overlay=$9
 wrong() { printf '%s\n' mismatch; exit 0; }
 id=$(curl --noproxy '*' -fsS --max-time 3 http://169.254.169.254/hetzner/v1/metadata/instance-id)
 [ "$id" = "$server" ] || wrong
@@ -35,9 +35,22 @@ for role in web worker; do
   [ "$fields" = "$expected" ] || wrong
   network=$(docker container inspect --format '{{.HostConfig.NetworkMode}}' "$cid")
   case "$network" in ""|host|none|container:*) wrong;; esac
-  if [ -n "$db_uuid" ]; then
+  if [ -n "$db_uuid$legacy$overlay" ]; then
     count=$(docker container inspect --format '{{len .Mounts}}' "$cid")
-    [ "$count" = 2 ] || wrong
+    expected_count=1
+    [ -z "$db_uuid" ] || expected_count=$((expected_count+1))
+    [ -z "$overlay" ] || expected_count=$((expected_count+1))
+    [ "$count" = "$expected_count" ] || wrong
+  fi
+  if [ -n "$legacy" ]; then
+    app_mount=$(docker container inspect --format '{{range .Mounts}}{{if eq .Destination "/run/kit"}}{{.Type}}|{{.Source}}|{{.RW}}{{end}}{{end}}' "$cid")
+    [ "$app_mount" = "bind|$legacy/$role|false" ] || wrong
+  fi
+  if [ -n "$overlay" ]; then
+    start_mount=$(docker container inspect --format '{{range .Mounts}}{{if eq .Destination "/run/kit/start"}}{{.Type}}|{{.Source}}|{{.RW}}{{end}}{{end}}' "$cid")
+    [ "$start_mount" = "bind|$overlay/$role/start|false" ] || wrong
+  fi
+  if [ -n "$db_uuid" ]; then
     app_mount=$(docker container inspect --format '{{range .Mounts}}{{if eq .Destination "/run/kit"}}{{.Type}}|{{.Source}}|{{.RW}}{{end}}{{end}}' "$cid")
     db_mount=$(docker container inspect --format '{{range .Mounts}}{{if eq .Destination "/run/kit-database"}}{{.Type}}|{{.Source}}|{{.RW}}{{end}}{{end}}' "$cid")
     [ "$app_mount" = "bind|/root/.ai-host-kit-$db_uuid-runtime-app/$role|false" ] || wrong
@@ -65,16 +78,20 @@ def inspect(args, *, allowed_states=('start_requested', 'verified')):
     receipt = migrate.pg.host_fit.rv.read_json(args.deployment)
     if receipt['state'] not in allowed_states:
         return 2, 'could not check: the deployment receipt has no confirmed start request'
+    return observe_roles(tool, place, receipt, args.commit, args.image_id)
+
+
+def observe_roles(tool, place, receipt, commit, image_id):
     name = tool['tool']['name']
     if (receipt['place'] != place['place']['name'] or receipt['service'] != name
-            or receipt['commit'] != args.commit or receipt['image_id'] != args.image_id
+            or receipt['commit'] != commit or receipt['image_id'] != image_id
             or receipt['access'] != 'private'):
         return 1, 'failed: deployment receipt differs from the selected tool, place, source or image'
     uuid = receipt['uuid']
     server = str(place['infrastructure']['server_id'])
     origin = re.fullmatch(r'https://([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\.[a-z0-9-]+\.ts\.net', receipt['origin'])
     if (not origin or not re.fullmatch(r'[a-z0-9]{1,64}', uuid)
-            or not re.fullmatch(r'[1-9][0-9]*', server) or not re.fullmatch(r'sha256:[a-f0-9]{64}', args.image_id)
+            or not re.fullmatch(r'[1-9][0-9]*', server) or not re.fullmatch(r'sha256:[a-f0-9]{64}', image_id)
             or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,62}', name)):
         return 2, 'could not check: invalid private deployment identity'
     db_uuid = ''
@@ -82,11 +99,15 @@ def inspect(args, *, allowed_states=('start_requested', 'verified')):
         db_uuid = receipt.get('database_uuid')
         if not isinstance(db_uuid,str) or not re.fullmatch('[A-Za-z0-9-]{1,64}',db_uuid):
             return 2, 'could not check: missing database credential mount identity'
+    legacy = receipt.get('legacy_runtime_root','')
+    if legacy and (db_uuid or not re.fullmatch(r'/opt/[a-z0-9][a-z0-9-]{0,80}',legacy)):
+        return 2, 'could not check: invalid legacy runtime directory'
+    overlay = ('/root/.ai-host-kit-'+uuid+'-updates/launchers/'+commit if receipt.get('version_launcher') is True else '')
     address = migrate.pg.tailnet_address(place['infrastructure']['tailnet_ipv4'])
-    image_tag = 'ai-host-kit/' + name + ':' + args.commit
+    image_tag = 'ai-host-kit/' + name + ':' + commit
     port = str(tool['processes']['web']['port'])
     command = shlex.join(['sh', '-c', REMOTE, 'runtime-check', server, uuid,
-                          image_tag, args.image_id, origin[1], port, db_uuid])
+                          image_tag, image_id, origin[1], port, db_uuid, legacy, overlay])
     reply = bounded(['tailscale', 'ssh', 'root@' + address, command], 128, 40, env=migrate.pg.tailscale_env())
     if reply == b'mismatch\n':
         return 1, 'failed: server, image, web or worker configuration differs from the selected deployment'

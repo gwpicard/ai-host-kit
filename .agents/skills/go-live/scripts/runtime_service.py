@@ -17,7 +17,7 @@ from tailscale_reads import read_token
 import tool_health
 
 
-def compose(packet, tag):
+def compose(packet, tag, *, legacy_root=None, launcher_root=None):
     target = packet["db_packet"]["migration"]
     public = packet["profile"]
     base = "/root/.ai-host-kit-" + target["uuid"] + "-runtime-"
@@ -32,8 +32,10 @@ def compose(packet, tag):
                 '    entrypoint: ["/bin/sh", "/run/kit/start"]',
                 f'    command: ["{role}"]',
                 "    volumes:",
-                f"      - {base}app/{role}:/run/kit:ro",
-                f"      - {base}db/{role}:/run/kit-database:ro",
+                *([f"      - {legacy_root}/{role}:/run/kit:ro"] if legacy_root else [
+                    f"      - {base}app/{role}:/run/kit:ro",
+                    f"      - {base}db/{role}:/run/kit-database:ro"]),
+                *([f"      - {launcher_root}/{role}/start:/run/kit/start:ro"] if launcher_root else []),
                 "    labels:",
                 '      traefik.enable: "false"',
             ]
@@ -92,7 +94,7 @@ def environment(api, body):
     return data
 
 
-def matches_service(api, env, body, uuid, tag):
+def matches_service(api, env, body, uuid, tag, *, alternate_tag=None):
     rows = [row for row in env["services"] if row["name"] == body["name"]]
     pg.require(
         len(rows) == 1 and rows[0]["uuid"] == uuid,
@@ -118,7 +120,7 @@ def matches_service(api, env, body, uuid, tag):
         and len(apps) == 2
         and {a["name"] for a in apps} == {"web", "worker"}
         and all(
-            a["image"] == tag
+            (a["image"] == tag or (alternate_tag is not None and a["image"] == alternate_tag))
             and not any(a.get(k) for k in ("fqdn", "ports", "url", "is_removed_from_compose"))
             for a in apps
         )
