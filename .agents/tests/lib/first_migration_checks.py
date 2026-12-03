@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT/'.agents/skills/go-live/scripts'))
 import migrate as stage
 import migration_node as node
+import runtime_plan
 
 test = TestCase()
 with tempfile.TemporaryDirectory() as work:
@@ -21,6 +22,8 @@ with tempfile.TemporaryDirectory() as work:
     doc = json.loads((ROOT/'.agents/tests/fixtures/contracts/handover/valid.json').read_text())
     doc['postgres']['sign_in'].update(owner='tool_owner', runtime_role='tool_auth', migration='db/migrations/sign_in.sql')
     doc['config'].append(dict(name='MIGRATION_DATABASE_URL',kind='secret',phase='runtime',source='host'))
+    doc['config'].append(dict(name='BUILD_ONLY', kind='setting', phase='build', source='host'))
+    doc['config'][0]['description'] = 'Description intentionally absent from inventory'
     (repo/'hosting').mkdir()
     (repo/'hosting/handover.json').write_text(json.dumps(doc))
     (repo/'Dockerfile').write_text('FROM scratch\n')
@@ -56,6 +59,20 @@ with tempfile.TemporaryDirectory() as work:
             args.extend(['--approval',str(approval)])
         with patch.object(sys,'argv',args), redirect_stdout(io.StringIO()):
             stage.main()
+
+    def first_runtime(image='a'*64):
+        args = ['runtime_plan.py', '--repo', work, '--commit', revision, '--place', str(repo/'place.json'),
+                '--image-id', 'sha256:'+image, '--database-receipt', str(db_receipt)]
+        with patch.object(sys, 'argv', args), redirect_stdout(io.StringIO()) as output:
+            runtime_plan.main()
+        return json.loads(output.getvalue())
+
+    with test.assertRaises(stage.pg.Refused):
+        runtime_plan.runtime_config(dict(doc, access='public'))
+    with test.assertRaises(stage.pg.Refused):
+        runtime_plan.runtime_config(dict(doc, config=doc['config'] + [doc['config'][0]]))
+    with test.assertRaises(stage.pg.Refused):
+        runtime_plan.runtime_config(dict(doc, processes=dict(doc['processes'], worker=None)))
 
     def remote(mode, place, target):
         assert target['hashes'] and target['database'] == 'demo' and target['uuid'] == 'db'
@@ -94,7 +111,33 @@ with tempfile.TemporaryDirectory() as work:
         cli('check')
         with test.assertRaises(stage.pg.Refused):
             cli('check',image='b'*64)
+        before = receipt.read_bytes()
+        first_call = len(calls)
+        plan = first_runtime()
+        assert first_runtime() == plan and receipt.read_bytes() == before
+        assert calls[first_call:] == ['identify', 'check', 'identify', 'check']
+        assert plan['web'] == {'command': 'web', 'container_port': 3000} and plan['worker'] == {'command': 'worker'}
+        assert plan['commit'] == revision and plan['image_id'] == 'sha256:' + 'a'*64
+        assert plan['server'] == '123' and plan['database_uuid'] == 'db' and plan['migration_check'] == evidence
+        rows = plan['runtime_config_declarations']
+        assert rows == sorted([{k:e[k] for k in ('name','kind','source')} for e in doc['config']
+                               if e['phase'] == 'runtime' and e['name'] != 'MIGRATION_DATABASE_URL'],
+                              key=lambda row: row['name'])
+        assert plan['migration_only_config'] == [dict(name='MIGRATION_DATABASE_URL', kind='secret', source='host')]
+        assert 'Description intentionally absent' not in json.dumps(plan) and 'BUILD_ONLY' not in json.dumps(plan)
+        with test.assertRaises(stage.pg.Refused):
+            first_runtime(image='b'*64)
+        with patch.dict(place['infrastructure'], server_id=456), test.assertRaises(stage.pg.Refused):
+            first_runtime()
+        def drifted_database(mode, place, target):
+            if mode == 'check':
+                raise stage.pg.Refused('Migration ledger changed')
+            return remote(mode, place, target)
+        with patch.object(stage, 'remote', drifted_database), test.assertRaises(stage.pg.Refused):
+            first_runtime()
         receipt.unlink()
+        with test.assertRaises(ValueError):
+            first_runtime()
         def dropped(mode, place, target):
             if mode == 'apply':
                 raise TimeoutError
@@ -103,6 +146,8 @@ with tempfile.TemporaryDirectory() as work:
             with test.assertRaises(TimeoutError):
                 cli('apply')
         assert json.loads(receipt.read_text())['state'] == 'attempted'
+        with test.assertRaises(stage.pg.Refused):
+            first_runtime()
         with test.assertRaises(stage.pg.Refused):
             cli('apply')
         cli('check')

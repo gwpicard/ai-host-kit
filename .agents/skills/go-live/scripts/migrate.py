@@ -49,7 +49,11 @@ def committed_inputs(repo, commit):
 
 
 def select(args):
-    tool, target = committed_inputs(args.repo, args.commit)
+    return select_target(args, *committed_inputs(args.repo, args.commit))
+
+
+def select_target(args, tool, source):
+    target = source.copy()
     pg.require(re.fullmatch(r'sha256:[0-9a-f]{64}', args.image_id), 'Supply the full verified Docker image ID.')
     place, api, body = pg.load_target(args, tool)
     database_receipt = args.database_receipt or args.place.with_name(body['name']+'.json')
