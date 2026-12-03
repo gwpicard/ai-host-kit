@@ -1,0 +1,20 @@
+name: cross-kit compatibility
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  cross-kit-contract:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check both readers against the pinned Build Kit
+        run: |
+          python3 -m venv "$RUNNER_TEMP/contract-checks"
+          "$RUNNER_TEMP/contract-checks/bin/python" -m pip install -r .agents/tools/schema-requirements.txt
+          "$RUNNER_TEMP/contract-checks/bin/python" .agents/tools/check-cross-kit.py

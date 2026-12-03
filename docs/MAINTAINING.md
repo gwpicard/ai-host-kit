@@ -259,9 +259,10 @@ entry at that copy, so it also tests the tracked files rather than `stable`.
 ## Adopt an upstream handover commit
 
 Read the [pin format](../contracts/ai-build-kit/README.md). Fetch AI Build Kit's
-named branch and the candidate commit in a temporary repository. Confirm the
-commit is reachable from that branch, inspect `hosting/handover.schema.json`
-at the commit, and record its Git blob and SHA-256. A release tag is not needed.
+release tag in a temporary repository. Resolve the tag to its exact commit,
+inspect `hosting/handover.schema.json`
+at the commit and record its Git blob and SHA-256. The current pre-release pin
+is a commit on main. Replace it when Build Kit publishes the handover.
 Copy the file byte for byte into `contracts/ai-build-kit/handover.schema.json`
 and save the six-field `upstream.json` pin beside it. Never edit the schema to
 make Host Kit's checks pass.
@@ -276,6 +277,11 @@ checker requires the pin in `HEAD`; an unsaved pin cannot produce a pass.
 Report a failed or unavailable real check as such. Finish with the saved-tree
 rehearsal. Review the commit, blob, hash, fixture and rule changes and all check
 results in the pull request before adopting the commit.
+
+The compatibility workflow runs `python3 .agents/tools/check-cross-kit.py` on
+pull requests and main. It uses that same pin to read the Build Kit template
+handover, check Build Kit's request/result cases, and run its reader on Host
+Kit's records. An unavailable dependency leaves the check incomplete.
 
 ## Local host choice and replays
 
