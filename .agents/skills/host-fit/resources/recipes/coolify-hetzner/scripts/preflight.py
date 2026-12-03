@@ -1,7 +1,6 @@
 """Read prerequisites before saving a plan. Never change policy or storage."""
 from datetime import datetime, timezone
 import hashlib
-import hmac
 import json
 import os
 from pathlib import Path
@@ -9,6 +8,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from api import API
+from s3_signing import signature
 from check import NoRedirect
 from console_pages import show, entry
 from place import OperationRefused, Refused
@@ -30,14 +30,10 @@ def bucket_read(gate, settings):
     signed = 'host;x-amz-content-sha256;x-amz-date'
     canonical = 'HEAD\n'+path+'\n\n'+headers+'\n'+signed+'\n'+payload
     scope = day+'/'+backend['region']+'/s3/aws4_request'
-    message = 'AWS4-HMAC-SHA256\n'+stamp+'\n'+scope+'\n'+hashlib.sha256(canonical.encode()).hexdigest()
-    key = ('AWS4'+private).encode()
-    for value in (day, backend['region'], 's3', 'aws4_request'):
-        key = hmac.new(key, value.encode(), hashlib.sha256).digest()
-    signature = hmac.new(key, message.encode(), hashlib.sha256).hexdigest()
+    digest = signature(private, backend['region'], stamp, canonical)
     request = urllib.request.Request(backend['endpoint']+path, method='HEAD', headers={
         'x-amz-content-sha256':payload, 'x-amz-date':stamp,
-        'Authorization':'AWS4-HMAC-SHA256 Credential='+access+'/'+scope+', SignedHeaders='+signed+', Signature='+signature})
+        'Authorization':'AWS4-HMAC-SHA256 Credential='+access+'/'+scope+', SignedHeaders='+signed+', Signature='+digest})
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     with opener.open(request, timeout=20) as response:
         if response.status != 200: raise OperationRefused('The state bucket did not answer the signed reachability read.')
