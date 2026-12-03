@@ -8,17 +8,17 @@ AI Build Kit owns this published schema. AI Host Kit vendors it unchanged at
 | Field | Content |
 |---|---|
 | `repository` | `https://github.com/gwpicard/ai-build-kit.git`, the only allowed repository. |
-| `ref` | The upstream branch the commit must be reachable from, without `refs/heads/`. |
+| `ref` | A release tag such as `v1.3.0`, or the existing pre-release branch name. A release must point at the exact pinned commit. |
 | `commit` | The full, lower-case 40-character commit ID. |
 | `path` | The file's repository-relative path at that commit. |
 | `blob` | The full, lower-case 40-character Git blob ID. |
 | `sha256` | The lower-case SHA-256 of the file's exact bytes. |
 
 The check reads the pin from `HEAD` and requires the working copy to match it.
-It fetches the commit and named branch into a temporary repository, confirms
-reachability, blob ID and SHA-256, then compares the vendored bytes. It does
-not need a release tag. Fetch or confirmation failures return `2`, "could not
-check". Confirmed upstream bytes differing from the vendored copy return `1`.
+For a release it fetches only the named tag and resolves it to its commit.
+For an earlier branch pin it checks that the pinned commit belongs to the branch.
+Both paths check the blob ID, SHA-256 and vendored bytes. Fetch or confirmation
+failures return exit 2. A difference in the vendored bytes returns exit 1.
 
 The command accepts no pin, file or transport overrides. Tests replace only
 the transport through an internal Python argument; a local repository cannot
