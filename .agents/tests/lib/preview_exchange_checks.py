@@ -153,4 +153,10 @@ with tempfile.TemporaryDirectory() as work:
         exchange = prepare('release',migration=True)
         assert release_check.check(root,exchange,None,6)[1] == 'held'
         no_reads.assert_not_called()
+    (hosting/'host-record.json').unlink()
+    host_hash = None
+    for how in (None,14):
+        exchange=prepare('release',migration=False)
+        assert release_check.check(root,exchange,None,how)[1] == 'held'
+        assert json.loads((root/exchange/'response.json').read_text())['reason'] == 'health-could-not-check'
 print('Preview outcomes and release holds match the tool, target, request and migration evidence.')

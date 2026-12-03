@@ -87,7 +87,7 @@ def check(project, exchange, preview, merged_pr=None):
         result = dict(action='release',status='held',commit=request['commit'],migration=request['migration'],
                       running_commit=None,reason=reason,evidence=ref,rehearsal=dict(status=rehearsal,evidence=ref))
         details = dict(reason=reason, deploys_on_merge=record['deploys_on_merge'] if record else None)
-        if merged_pr is not None and record is None and rehearsal == 'not-needed':
+        if record is None and rehearsal == 'not-needed':
             result['reason'] = details['reason'] = 'health-could-not-check'
         if merged_pr is not None and record is not None and rehearsal == 'not-needed':
             observation = merged_release(root,request,record,merged_pr)

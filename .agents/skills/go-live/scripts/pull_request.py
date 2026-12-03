@@ -12,8 +12,9 @@ def pull_state(root, number):
     if type(number) is not int or number < 1:
         raise ValueError('Select a positive pull request number.')
     origin = output(['git','-C',str(root),'remote','get-url','origin'])
-    match = re.fullmatch(r'(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?', origin)
-    if not match:
+    match = re.fullmatch(r'(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)'
+                         r'([A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+?)(?:\.git)?/?', origin)
+    if not match or match[1].split('/')[1] in ('.','..'):
         raise ValueError('The project origin must name a GitHub repository.')
     repo = match[1]
     result = json.loads(output(['gh','pr','view',str(number),'--repo','github.com/'+repo,
