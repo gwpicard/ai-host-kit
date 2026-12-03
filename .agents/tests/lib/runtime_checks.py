@@ -45,6 +45,13 @@ case "$4" in
     [ "$FAULT" != sensitive ] || user=PRIVATE_INSPECTION_TEXT
     if [ "$FAULT" = wrong-worker ] && [ "$role" = worker ]; then observed=old; fi
     printf '/%s-abc123|%s|%s|%s|%s|["/bin/sh","/run/kit/start"]|["%s"]|%s|%s|false|false|%s\n' "$role" "$observed" "$IMAGE_TAG" "$state" "$user" "$role" "$role" "$published" "$mount" ;;
+  '{{len .Mounts}}')
+    if [ "$FAULT" = extra-mount ]; then echo 3; else echo 2; fi ;;
+  *'/run/kit-database'*'.Source'*)
+    if [ "$FAULT" = cross-role ]; then echo 'bind|/root/.ai-host-kit-db123-runtime-db/other|false'
+    else printf 'bind|/root/.ai-host-kit-db123-runtime-db/%s|false\n' "$role"; fi ;;
+  *'/run/kit'*'.Source'*)
+    printf 'bind|/root/.ai-host-kit-db123-runtime-app/%s|false\n' "$role" ;;
   '{{.HostConfig.NetworkMode}}')
     if [ "$FAULT" = host-network ]; then echo host; else echo coolify; fi ;;
   *docktail.service.enable*)
@@ -118,6 +125,10 @@ with tempfile.TemporaryDirectory() as work:
                       'host-network', 'exposed', 'writable', 'sensitive'):
             run(fault, 1)
         run('error', 2)
+        path.write_text(json.dumps(dict(receipt,settings_binding='binding',database_uuid='db123')))
+        run('ok',0)
+        run('cross-role',1)
+        run('extra-mount',1)
         previous_calls = len(calls)
         for key, value, code in [('state', 'creating', 2), ('commit', '0'*40, 1), ('place', 'other', 1),
                                  ('image_id', 'sha256:'+'1'*64, 1), ('uuid','x;exit',2), ('service','other',1),
