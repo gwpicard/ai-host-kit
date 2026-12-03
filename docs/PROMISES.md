@@ -159,3 +159,11 @@ Hetzner locking or versioning, or either real-run outcome.
 The recipe owns the key-retention warning and approval sequence. A one-off
 key is still a secret while unused and unexpired. No broad hosting promise
 above changes to a guarantee.
+
+A locally exported PostgreSQL dump and a private object can be rehearsed with
+`change-live/scripts/restore_drill.py`. The rehearsal verifies a row and file,
+deletes them in a scratch copy, restores both into separate targets, checks the
+digests and confirms that an anonymous file download is refused. The local
+receipt records elapsed time after cleanup. The input manifest supplies the
+place and tool names. A hosted schedule, provider backup identity and live
+restore evidence still need verification before recording a live address.
