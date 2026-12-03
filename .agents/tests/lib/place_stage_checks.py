@@ -24,7 +24,8 @@ from checks import ROOT
 
 RECIPE=Path(os.environ.get('PLACE_STAGE_RECIPE',ROOT/'.agents/skills/recipes/coolify-hetzner'))
 sys.path.insert(0,str(RECIPE/'scripts'))
-import setup as flow
+from place_fixture_locks import load_setup
+flow = load_setup()
 import api as transport
 import node
 from place import fingerprint, journal_identity, place_lock

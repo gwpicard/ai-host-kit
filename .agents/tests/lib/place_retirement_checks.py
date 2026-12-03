@@ -16,7 +16,8 @@ import approval_gate_checks as fixtures
 RECIPE=ROOT/'.agents/skills/recipes/coolify-hetzner'
 FIXTURE=ROOT/'.agents/tests/fixtures/place'
 sys.path.insert(0,str(RECIPE/'scripts'))
-import setup as flow
+from place_fixture_locks import load_setup
+flow = load_setup()
 import retire as cli
 from place import fingerprint
 

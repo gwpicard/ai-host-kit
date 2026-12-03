@@ -22,7 +22,8 @@ SOURCE=Path(os.environ.get('GUIDANCE_SOURCE_ROOT',ROOT))
 RECIPE=SOURCE/'.agents/skills/recipes/coolify-hetzner'
 plans.SKILL=SOURCE/'.agents/skills/setup-hosting'
 sys.path.insert(0,str(RECIPE/'scripts'))
-import setup as flow
+from place_fixture_locks import load_setup
+flow = load_setup()
 import node
 import lane
 import retire

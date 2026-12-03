@@ -7,10 +7,12 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 from unittest.mock import patch
 from checks import ROOT, run
 import approval_gate_checks as checks
+from place_fixture_locks import isolate
 
 RECIPE = ROOT / '.agents/skills/recipes/coolify-hetzner'
 FIXTURE = ROOT / '.agents/tests/fixtures/place'
@@ -20,7 +22,42 @@ def load(path):
     spec = importlib.util.spec_from_file_location('place_ops', path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    isolate(module)
     return module
+
+
+def process_lock_scope(work):
+    # A peer for the same provider must contend; an independent provider with
+    # identical synthetic IDs must be able to run at the same time.
+    shared = work/'peer-locks'
+    shared.mkdir()
+    record = json.loads((FIXTURE/'place-record.json').read_text())
+    script = """import json,sys
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+import place
+place.PLACE_LOCK_PARENT=Path(sys.argv[2])
+with place.place_lock(json.loads(sys.argv[3])):
+    print('locked', flush=True)
+    sys.stdin.buffer.read(1)
+"""
+    ops = load(RECIPE/'scripts/place.py')
+    args = [sys.executable,'-Bc',script,str(RECIPE/'scripts'),str(shared),json.dumps(record)]
+    with subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE) as peer:
+        try:
+            assert peer.stdout.readline() == b'locked\n'
+            with patch.object(ops,'PLACE_LOCK_PARENT',shared):
+                try:
+                    with ops.place_lock(record):
+                        raise AssertionError('The same provider lock allowed a concurrent writer.')
+                except ops.OperationRefused as exc:
+                    assert 'Another operation' in str(exc)
+            with ops.place_lock(record):
+                pass
+        finally:
+            peer.communicate(input=b'x',timeout=10)
+        assert peer.returncode == 0
+    print('Verified same-provider lock contention and independent rehearsal lock scopes.')
 
 
 def refused(call):
@@ -359,6 +396,10 @@ def main():
         assert bundled.is_file() and bundled.read_bytes()==(RECIPE/relative).read_bytes(),relative
     with tempfile.TemporaryDirectory(prefix='ai-host-kit-place-checks-') as temporary:
         work=Path(temporary)
+        sys.path.insert(0,str(RECIPE/'scripts'))
+        import place
+        isolate(place)
+        process_lock_scope(work)
         with checks.directory(work):
             outcomes(load(RECIPE/'scripts/place.py'),checks.load(),work)
         with checks.directory(work):

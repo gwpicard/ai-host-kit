@@ -21,7 +21,8 @@ import zipfile
 from checks import ROOT
 SOURCE=Path(os.environ.get('PREREQUISITE_SOURCE_ROOT',ROOT))
 sys.path.insert(0,str(SOURCE/'.agents/skills/recipes/coolify-hetzner/scripts'))
-import setup as flow
+from place_fixture_locks import load_setup
+flow = load_setup()
 # These modules provide fixture pins, read replies and patch targets. On an
 # older source tree they are absent, so find the current fixture helpers only
 # after importing its command. Never attach them to that command.
