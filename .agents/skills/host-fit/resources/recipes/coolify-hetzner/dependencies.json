@@ -4,6 +4,7 @@
   "coolify_api": {
     "access": "REST over the tailnet to port 8000 with the person's team token; no proxy, no redirect",
     "writes": [
+      "POST /api/v1/databases/postgresql",
       "POST /api/v1/projects",
       "POST /api/v1/services",
       "POST /api/v1/services/{uuid}/envs",
@@ -17,6 +18,9 @@
       "GET /api/v1/servers/{uuid}",
       "GET /api/v1/servers/{uuid}/destinations",
       "GET /api/v1/services/{uuid}/envs",
+      "GET /api/v1/projects/{uuid}",
+      "GET /api/v1/projects/{uuid}/{environment_uuid}",
+      "GET /api/v1/databases/{uuid}",
       "GET /api/v1/projects",
       "GET /api/v1/services"
     ],

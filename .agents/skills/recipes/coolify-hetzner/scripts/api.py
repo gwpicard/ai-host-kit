@@ -19,6 +19,8 @@ KIT_VERSION = '0.0.1'
 # action_deploy at v4.7.5.
 SERVICE_VARIABLE_FIELDS = frozenset({'key', 'value', 'is_literal', 'is_multiline', 'is_shown_once', 'comment'})
 COOLIFY_WRITES = {
+    ('POST', 'databases/postgresql'): frozenset({'name', 'image', 'postgres_db', 'is_public', 'instant_deploy',
+                                                'server_uuid', 'destination_uuid', 'project_uuid', 'environment_uuid'}),
     ('POST', 'projects'): frozenset({'name', 'description'}),
     ('POST', 'services'): frozenset({'name', 'description', 'project_uuid', 'environment_name', 'environment_uuid',
                                      'server_uuid', 'destination_uuid', 'instant_deploy', 'docker_compose_raw',
@@ -118,6 +120,9 @@ class API:
                 'The request names a field that Coolify 4.7.5 ignores or refuses on this route; nothing was sent.')
         require(('{uuid}' in route) == (uuid is not None) and (uuid is None or (isinstance(uuid,str) and bool(uuid))),
                 'A Coolify write needs exactly the resource identity its route names; nothing was sent.')
+        if route == 'databases/postgresql':
+            require(set(body) == fields and body['is_public'] is False and body['instant_deploy'] is True,
+                    'A PostgreSQL request must name the full target and start a private database.')
         if 'docker_compose_raw' in body:
             # The 4.7.5 service route accepts Compose only as base64 text.
             body['docker_compose_raw']=base64.b64encode(body['docker_compose_raw'].encode()).decode()
@@ -129,7 +134,7 @@ class API:
             status=response.status
             raw=response.read(64*1024)
         require(200 <= status < 300, 'Coolify answered the write without success; inspect the place before retrying.')
-        if (method,route) not in (('POST','projects'),('POST','services')):
+        if (method,route) not in (('POST','projects'),('POST','services'),('POST','databases/postgresql')):
             # Variable writes echo the stored value. Discard the reply unread.
             return None
         # Reduce the reply at the boundary: only the new identity leaves here.
