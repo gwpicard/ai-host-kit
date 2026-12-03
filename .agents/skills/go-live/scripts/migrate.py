@@ -79,11 +79,18 @@ def remote(stage, place, target):
                    42:'The database contains user objects or a requested role already exists.',
                    43:'This server already has a credential directory for the database.',
                    45:'Database roles, ownership or runtime grants differ from the plan.',
-                   46:'Applied SQL checksums or declared queues differ from the plan.'}
+                   46:'Applied SQL checksums or declared queues differ from the plan.',
+                   47:'The runtime credential directory, its contents or its recorded attempt differs.'}
         raise pg.Refused(reasons.get(reply.returncode, 'The remote migration did not finish.')
                          + ' Inspect the database and any receipt before retrying.')
     result = json.loads(reply.stdout)
-    if stage == 'identify':
+    if stage in ('credentials-observe', 'credentials-write'):
+        pg.require(isinstance(result, dict) and set(result) == {'state','present'}
+                   and result['state'] in ('absent','partial','verified') and isinstance(result['present'], list)
+                   and all(v in ('web','web/settings','worker','worker/settings') for v in result['present'])
+                   and result['present'] == sorted(set(result['present'])),
+                   'The host returned an unexpected role credential status.')
+    elif stage == 'identify':
         pg.require(isinstance(result, dict) and set(result) == {'container','network'} and all(
             isinstance(v, str) and re.fullmatch('[0-9a-f]{64}', v) for v in result.values()),
             'The server did not identify a database container and bridge network.')

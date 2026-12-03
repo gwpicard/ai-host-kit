@@ -30,7 +30,7 @@ def runtime_config(handover):
     return sorted(declarations, key=lambda row: row['name'])
 
 
-def inspect(args):
+def verified_target(args):
     tool, source = migrate.committed_inputs(args.repo, args.commit)
     config = runtime_config(tool)
     place, target, receipt_path = migrate.select_target(args, tool, source)
@@ -38,6 +38,11 @@ def inspect(args):
     migrate.pg.require(receipt.get('state') == 'verified' and receipt.get('target') == target,
                        'A verified first migration for this exact source, image, database and place is required.')
     evidence = migrate.remote('check', place, target)
+    return tool, config, place, target, evidence
+
+
+def inspect(args):
+    tool, config, place, target, evidence = verified_target(args)
     return {
         'scope': 'first deployment preparation',
         'tool': tool['tool']['name'],

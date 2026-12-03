@@ -1,5 +1,7 @@
 """Remote half of migrate.py. Its only output is the verified counts or a preflight result."""
 import base64
+import contextlib
+import fcntl
 import hashlib
 import hmac
 import ipaddress
@@ -183,13 +185,114 @@ class Database:
         return dict(migrations=len(ledger), roles=len(self.roles), queues=len(queues))
 
 
+def credential_file(path, expected, group, mode, write=False):
+    if write:
+        fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'wb') as stream:
+            stream.write(expected)
+            os.fchown(stream.fileno(), -1, group)
+            os.fchmod(stream.fileno(), mode)
+            stream.flush()
+            os.fsync(stream.fileno())
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(fd, 'rb') as stream:
+        info = os.fstat(fd)
+        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and info.st_uid == os.geteuid()
+                and info.st_gid == group and stat.S_IMODE(info.st_mode) == mode
+                and stream.read(len(expected) + 1) == expected, 47)
+
+
+def checked_directory(path, mode, group=None):
+    info = path.lstat()
+    require(stat.S_ISDIR(info.st_mode) and info.st_uid == os.geteuid() and stat.S_IMODE(info.st_mode) == mode
+            and (group is None or group == info.st_gid), 47)
+
+
+def role_credentials(stage, db, store, packet, group=1000):
+    # The migration store is private, stable and already exists. The lock also
+    # serialises operators arriving from different copies of the local receipt.
+    directory = store.with_name('.ai-host-kit-' + db.uuid + '-runtime-db')
+    roles = packet['roles']
+    expected_roles = {'web':['DATABASE_URL'], 'worker':['DATABASE_URL']}
+    if db.plan['auth']:
+        expected_roles['web'].append('AUTH_DATABASE_URL')
+    require(roles == expected_roles, 47)
+    attempt = packet['attempt']
+    require(attempt is None or re.fullmatch('[0-9a-f]{32}', attempt), 47)
+    def settings(role):
+        entries = []
+        for name in roles[role]:
+            account = 'tool_app' if name == 'DATABASE_URL' else 'tool_auth'
+            password = private_file(store/account)
+            require(re.fullmatch(r'[A-Za-z0-9_-]{32,100}', password), 47)
+            entries.append(f'export {name}=postgresql://{account}:{password}@{db.uuid}:5432/{db.name}\n')
+        return ''.join(entries).encode('ascii')
+
+    expected = {role: settings(role) for role in roles}
+    marker = (db.fingerprint() + '\n' + str(attempt) + '\n').encode('ascii')
+    def observe():
+        if not os.path.lexists(directory):
+            return {'state':'absent', 'present':[]}
+        require(attempt is not None, 47)
+        checked_directory(directory, 0o700)
+        require({p.name for p in directory.iterdir()} <= {'attempt','web','worker'}, 47)
+        credential_file(directory/'attempt', marker, directory.stat().st_gid, 0o600)
+        present = []
+        for role in sorted(roles):
+            folder = directory/role
+            if os.path.lexists(folder):
+                checked_directory(folder, 0o750, group)
+                require({p.name for p in folder.iterdir()} <= {'settings'}, 47)
+                present.append(role)
+                if os.path.lexists(folder/'settings'):
+                    credential_file(folder/'settings', expected[role], group, 0o440)
+                    present.append(role+'/settings')
+        return {'state':'verified' if len(present) == 4 else 'partial', 'present':present}
+
+    with contextlib.ExitStack() as cleanup:
+        fd = os.open(store, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        cleanup.callback(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_NB | (fcntl.LOCK_SH if stage == 'credentials-observe' else fcntl.LOCK_EX))
+        observation = observe()
+        if stage == 'credentials-observe':
+            return observation
+        require(stage == 'credentials-write' and attempt is not None and observation == packet['expected']
+                and observation['state'] in ('absent','partial'), 47)
+        if observation['state'] == 'absent':
+            directory.mkdir(mode=0o700)
+            credential_file(directory/'attempt', marker, directory.stat().st_gid, 0o600, write=True)
+        for role in roles:
+            folder = directory/role
+            if role not in observation['present']:
+                folder.mkdir(mode=0o700)
+                os.chown(folder, -1, group)
+                folder.chmod(0o750)
+            if role+'/settings' not in observation['present']:
+                credential_file(folder/'settings', expected[role], group, 0o440, write=True)
+        for folder in (directory/'web', directory/'worker', directory, directory.parent):
+            descriptor = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+            try:
+                os.fsync(descriptor)
+            finally:
+                os.close(descriptor)
+        return observe()
+
+
 def execute(stage, plan):
+    credentials = stage in ('credentials-observe', 'credentials-write')
+    packet = plan if credentials else None
+    if credentials:
+        plan = packet['migration']
     db = Database(plan)
     attachment, address = db.inspect()
     if stage == 'identify':
         return attachment
     require(attachment == plan['attachment'])
     store = Path('/root') / ('.ai-host-kit-'+db.uuid+'-db')
+    if credentials:
+        require(os.geteuid() == 0, 47)
+        db.verify(store)
+        return role_credentials(stage, db, store, packet)
     if stage == 'check':
         return db.verify(store)
     require(stage in ('plan', 'apply') and not os.path.lexists(store), 43)
