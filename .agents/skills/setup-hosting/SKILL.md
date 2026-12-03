@@ -55,6 +55,19 @@ created empty place to `hosting/place-record.json`. On failure, stop and report
 what may exist and the retirement route from the recipe. Never retry an
 uncertain write. No provider calls are permitted in an offline rehearsal.
 
-Other creation and adoption routes remain unbuilt. Backups, alerts and putting
+For an existing Git-backed Coolify application founded with the earlier
+Supabase recipe, use this skill's `scripts/adopt_coolify.py` from the
+application checkout. It needs the migrated handover, a signed-in Coolify CLI
+context with read access, the project and application identifiers, the HTTPS
+origin and the deployed commit. Run with `--repo`, `--place`, `--context`,
+`--project`, `--application`, `--origin` and `--commit`. It reads the
+production environment, main branch, deployment history and live health.
+Keep the existing Supabase sign-in and data API. Explain the open recovery,
+preview and service gaps. Check any external deployment workflows with the
+owner before confirming what a merge does. To create a first local record
+for review, repeat with `--write-record --confirm-merge-behaviour automatic`
+or `manual` as observed. The command keeps live addresses out of the draft
+while restoration is unverified. Submit that record through the normal
+host-record pull request. Other creation and adoption routes remain unbuilt. Backups, alerts and putting
 a tool live are outside this empty-Place flow. Do not claim them. Checking a
 place belongs to `/check-live`.

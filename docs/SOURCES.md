@@ -110,3 +110,14 @@ base64-encodes `docker_compose_raw` before `POST /services`, which the 4.7.5
 route requires. The 4.7.5 rate limit on these writes, 200 a minute from the
 `api` throttle, is inferred from the code and has not been tested. A
 supervised run on a fresh place still has to confirm the switch end to end.
+
+## Reading an existing Coolify application
+
+The historical Supabase adoption route uses the selected Coolify CLI context
+and its ordinary JSON output. It checks which production environment owns
+the application and reads its Git source, automatic deployment setting and
+deployment history. The CLI keeps sensitive values masked by default.
+[Coolify CLI contexts and formats](https://coolify.io/docs/cli/how-cli-works)
+and [automatic deployments](https://coolify.io/docs/applications/deployments/automatic-deployments)
+describe those controls. The field names and read commands were checked
+against [the CLI source](https://github.com/coollabsio/coolify-cli/tree/7306d7b50439a0b0a6f209d8d99635ab6d7bb3f6).
