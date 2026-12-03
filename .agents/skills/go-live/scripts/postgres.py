@@ -40,18 +40,23 @@ def identity(value):
     return value
 
 
+def current_place(path):
+    place = host_fit.read('place-record', path)
+    require(place.get('phase') == 'place' and host_fit.existing_host(place) == 'coolify-hetzner'
+            and local_state(path) == 'apply recorded locally; current provider state unverified',
+            'Select a current Coolify place with its matching setup journal.')
+    journal = host_fit.rv.read_json(path.with_name('place-progress.json'))
+    require(journal.get('record') == place, 'The place record differs from its setup journal.')
+    return place, journal
+
+
 def load_target(args, tool=None):
     if tool is None:
         tool = host_fit.handover(args.handover)
     pg = tool.get('postgres')
     require(pg and pg['min_major'] <= 17 and not pg['extensions'],
             'This recipe provisions PostgreSQL 17 with no additional extensions.')
-    place = host_fit.read('place-record', args.place)
-    require(place.get('phase') == 'place' and host_fit.existing_host(place) == 'coolify-hetzner'
-            and local_state(args.place) == 'apply recorded locally; current provider state unverified',
-            'Select a current Coolify place with its matching setup journal.')
-    journal = host_fit.rv.read_json(args.place.with_name('place-progress.json'))
-    require(journal.get('record') == place, 'The place record differs from its setup journal.')
+    place, journal = current_place(args.place)
     bootstrap(place)
     gate.configure_secrets(args.secrets, place['place']['name'])
     api = API(place, '', hidden_value(gate, 'Coolify scoped token'))
