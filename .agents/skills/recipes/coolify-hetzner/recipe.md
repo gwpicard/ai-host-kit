@@ -222,7 +222,13 @@ each image has a `tag`, `created_at`, `is_current` and `source`. The write takes
 `commit`, which must identify an available rollback image or a successful
 production deployment, and returns a queued `deployment_uuid`. Tagged routes
 require `read` for the list and `deploy` for rollback. This confirms API facts;
-no application rollback or recovery drill has been performed.
+no application rollback has been performed. The private template runs as a
+Coolify Compose service. Its read-only `change-live/scripts/rollback_readiness.py`
+checks the instance identity, running web and worker image IDs, build labels,
+Git ancestry and matching committed SQL and job declarations across the two
+verified releases. With one release it reports the missing previous target.
+A current image observation does not establish a retention policy, and a
+matching SQL ledger does not establish application compatibility.
 
 
 ## Residency
