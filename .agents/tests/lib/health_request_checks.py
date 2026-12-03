@@ -12,7 +12,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / '.agents/skills/check-live/scripts'))
-import health_request as health
+import tool_request as health
 
 FIXTURES = ROOT / '.agents/tests/fixtures/contracts'
 running = 'a' * 40

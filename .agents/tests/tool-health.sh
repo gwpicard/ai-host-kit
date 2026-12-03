@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
-# tool-health.sh: check portable app health outcomes and the GET sent for a validated host record.
+# tool-health.sh: check portable health and bounded application-log reads for validated hosting records.
 set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd -P)
 export PYTHONDONTWRITEBYTECODE=1
 python3 "$ROOT/.agents/tests/lib/tool_health_checks.py"
-exec python3 "$ROOT/.agents/tests/lib/health_request_checks.py"
+python3 "$ROOT/.agents/tests/lib/health_request_checks.py"
+exec python3 "$ROOT/.agents/tests/lib/logs_request_checks.py"

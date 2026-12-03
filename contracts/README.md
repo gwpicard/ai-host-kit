@@ -41,12 +41,19 @@ The schema's `$defs/request` and `$defs/response` describe separate request and
 result documents. Results are transient and stay outside both handover and host
 records. The result schema checks shape and contradictory combinations. A caller
 must also bind a result to its validated request using its action and, for previews
-and releases, commit and migration flag. For health, Build Kit creates a fresh invocation under
+and releases, commit and migration flag. For health and logs, Build Kit creates a fresh invocation under
 `.agents/tmp/host-requests/` in the tool project. It records the tool request,
-its SHA-256, the creation time and any expected running commit.
+its SHA-256, the host-record SHA-256, the creation time and any expected running commit.
 `check-live/scripts/health_request.py` matches the tool against both hosting
 records, reads the HTTPS health route, writes sanitised evidence and then
-publishes the local response. Build Kit reads that same invocation within five
+publishes the local response. For logs, `check-live/scripts/logs_request.py`
+checks the recorded Coolify place, deployment origin, service and image. It uses
+Tailscale SSH to read recent Docker output for the two recorded service roles.
+The requested interval is 1 to 1,440 minutes. Each role returns up to 32 entries.
+Only UTC timestamps and recognised starter event names leave the node. The
+report counts withheld lines and marks a sample that exceeded the line limit.
+An unavailable source or byte-limit overflow returns `could-not-check`. A
+mismatched target returns `failed`. Build Kit reads that same invocation within five
 minutes. Keep the files together for review and remove them when no longer
 needed. The exchange uses trusted local files and grants no provider access.
 
