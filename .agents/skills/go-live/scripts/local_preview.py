@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'check-live/scripts
 import tool_request
 from tool_health import inspect_observation, MAX_BYTES
 import migrate
+from pull_request import pull_state
 import migration_node as node
 
 # The administrator connects only on the private Unix socket inside this database container.
@@ -27,6 +28,13 @@ initdb -D /tmp/pg/data -U postgres --pwfile=/tmp/pg/admin --auth-local=trust --a
 rm /tmp/pg/admin
 printf '%s\n' 'host postgres tool_owner,tool_app 0.0.0.0/0 scram-sha-256' >> /tmp/pg/data/pg_hba.conf
 exec postgres -D /tmp/pg/data -k /tmp -c listen_addresses='*' -c logging_collector=off
+"""
+# Only this fixed-destination relay joins the port-publishing network. The
+# application and database keep their private network and cannot dial out.
+RELAY = """set -eu
+printf '%s\\n' '#!/bin/sh' 'exec busybox nc "$PREVIEW_WEB" "$PREVIEW_PORT"' > /tmp/forward
+chmod 700 /tmp/forward
+exec busybox nc -lk -p 8080 -e /tmp/forward
 """
 IMAGE = re.compile(r'sha256:[a-f0-9]{64}')
 FULL_ID = re.compile(r'[a-f0-9]{64}')
@@ -53,9 +61,9 @@ class Preview:
     def cmd(self, *args, **kw):
         return output(self.cli + list(args), **kw)
 
-    def start(self, role, *args):
+    def start(self, role, *args, network=None):
         return self.cmd('run','--detach','--pull=never','--name',self.name+'-'+role,'--label',self.label,
-                        '--network',self.name,'--cap-drop=ALL','--security-opt=no-new-privileges',
+                        '--network',network or self.name,'--cap-drop=ALL','--security-opt=no-new-privileges',
                         '--read-only','--log-driver','none','--pids-limit','128','--memory','512m','--cpus','1',*args)
 
     def close(self):
@@ -67,7 +75,7 @@ class Preview:
                 if not FULL_ID.fullmatch(id):
                     raise ValueError('Unexpected Docker resource identity.')
                 name = self.cmd(kind,'inspect','--format','{{.Name}}',id).lstrip('/')
-                owned = {self.name+'-'+role for role in ('db','migrate','web','worker')} if kind == 'container' else {self.name}
+                owned = {self.name+'-'+role for role in ('db','migrate','web','worker','ingress')} if kind == 'container' else {self.name,self.name+'-ingress'}
                 if name not in owned:
                     raise ValueError('The Docker label matches an unexpected resource.')
                 if kind == 'container':
@@ -106,22 +114,25 @@ def env_file(folder, name, values):
 
 def observe(port, path, commit, *, worker_required):
     deadline = time.monotonic() + 30
+    last_status = 2
     while True:
         connection = http.client.HTTPConnection('127.0.0.1',port,timeout=2)
         try:
             connection.request('GET',path)
             response = connection.getresponse()
             body = response.read(MAX_BYTES+1)
+            last_status = 2
             if len(body) <= MAX_BYTES:
                 code, _, running = inspect_observation(response.status,body,commit,worker_required=worker_required)
+                last_status = code
                 if code == 0 or (running is not None and running != commit):
                     return code, running
         except (OSError,http.client.HTTPException):
-            pass
+            last_status = 2
         finally:
             connection.close()
         if time.monotonic() >= deadline:
-            return 1, None
+            return last_status, None
         time.sleep(0.5)
 
 
@@ -185,8 +196,15 @@ def local_run(root, folder, request, handover, image, db_image):
             runtime = env_file(private,'runtime.env',{'DATABASE_URL':url('tool_app'),'SOURCE_COMMIT':commit,'PORT':str(port)})
             if committed['processes'].get('worker'):
                 engine.start('worker','--env-file',runtime,image,'worker')
-            web = engine.start('web','--env-file',runtime,'--publish',f'127.0.0.1::{port}',image,'web')
-            binding = engine.cmd('port',web,f'{port}/tcp')
+            engine.start('web','--env-file',runtime,image,'web')
+            ingress_network = engine.name+'-ingress'
+            engine.cmd('network','create','--label',engine.label,ingress_network)
+            relay = engine.start('ingress','--network',engine.name,
+                                 '--publish','127.0.0.1::8080','--user','65534:65534',
+                                 '--tmpfs','/tmp:rw,exec,mode=1777,size=1m','--env','PREVIEW_WEB='+engine.name+'-web',
+                                 '--env','PREVIEW_PORT='+str(port),'--entrypoint','sh',db_image,'-c',RELAY,
+                                 network=ingress_network)
+            binding = engine.cmd('port',relay,'8080/tcp')
             match = re.fullmatch(r'127\.0\.0\.1:([1-9][0-9]{0,4})',binding)
             if not match:
                 raise ValueError('Docker did not publish the preview on loopback.')
@@ -194,29 +212,13 @@ def local_run(root, folder, request, handover, image, db_image):
             code, running = observe(mapped,committed['health']['path'],commit,
                                     worker_required='worker' in committed['health']['checks'])
             if code:
-                return 'failed', rehearsal, details
+                return ('failed' if code == 1 else 'could-not-check'), rehearsal, details
             details.update(loopback_port=mapped, running_commit=running)
             keep = True
             return 'passed', rehearsal, details
     finally:
         if not keep:
             engine.close()
-
-
-def pull_state(root, number):
-    if type(number) is not int or number < 1:
-        raise ValueError('Select a positive pull request number.')
-    origin = output(['git','-C',str(root),'remote','get-url','origin'])
-    match = re.fullmatch(r'(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?', origin)
-    if not match:
-        raise ValueError('The project origin must name a GitHub repository.')
-    repo = match[1]
-    result = json.loads(output(['gh','pr','view',str(number),'--repo','github.com/'+repo,
-                                '--json','id,number,state,headRefOid,headRefName']))
-    if (result['number'] != number or not re.fullmatch(r'[A-Za-z0-9_=-]{1,128}', result['id'])
-            or result['state'] not in ('OPEN','MERGED','CLOSED')):
-        raise ValueError('Could not identify the pull request.')
-    return repo, result
 
 
 def track_pull(root, folder, request, number):

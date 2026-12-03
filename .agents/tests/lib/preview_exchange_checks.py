@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import sys
 import tempfile
+import subprocess
 import time
 from unittest.mock import patch
 from uuid import uuid4
@@ -13,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(ROOT/'.agents/skills/go-live/scripts'))
 import local_preview
 import release_check
+import pull_request
 
 with tempfile.TemporaryDirectory() as work:
     root = Path(work).resolve()
@@ -65,7 +67,7 @@ with tempfile.TemporaryDirectory() as work:
     from unittest.mock import Mock
     owner = Mock()
     answers = ['git@github.com:example/demo.git',json.dumps(state)]
-    with patch.object(local_preview,'output',side_effect=answers) as cli:
+    with patch.object(pull_request,'output',side_effect=answers) as cli:
         repo, observed = local_preview.pull_state(root,6)
         assert repo == 'example/demo' and observed['id'] == 'PR_local'
         assert cli.call_args.args[0][:6] == ['gh','pr','view','6','--repo','github.com/example/demo']
@@ -104,4 +106,41 @@ with tempfile.TemporaryDirectory() as work:
             raise AssertionError('missing response was reported as published')
         owner.close.assert_called_once_with()
     assert gate('../escape','rehearsal-could-not-check')=='could-not-check'
+    for payload, expected in [(b'not-json',2), (b'{"status":"unhealthy","database":"unavailable"}',1)]:
+        connection = Mock()
+        connection.getresponse.return_value.status = 200
+        connection.getresponse.return_value.read.return_value = payload
+        with patch.object(local_preview.http.client,'HTTPConnection',return_value=connection), \
+             patch.object(local_preview.time,'monotonic',side_effect=[0,31]):
+            assert local_preview.observe(3108,'/health',commit,worker_required=False)[0] == expected
+    record = json.loads((hosting/'host-record.json').read_text())
+    record['deploys_on_merge'] = True
+    (hosting/'host-record.json').write_text(json.dumps(record))
+    host_hash = hashlib.sha256((hosting/'host-record.json').read_bytes()).hexdigest()
+    pull = dict(id='PR_confirmed',state='MERGED',baseRefName='main',mergeCommit={'oid':commit})
+    for code, observed, status in [(0,commit,'passed'),(1,'b'*40,'failed'),(2,None,'could-not-check')]:
+        exchange = prepare('release',migration=False)
+        with patch.object(pull_request,'pull_state',return_value=('example/demo',pull)), \
+             patch.object(pull_request,'output',return_value='main'), \
+             patch.object(release_check.tool_request,'observe',return_value=(code,'checked',observed)):
+            assert release_check.check(root,exchange,None,6) == (code,status)
+        response = json.loads((root/exchange/'response.json').read_text())
+        assert response['status'] == status and response['running_commit'] == observed and 'reason' not in response
+        # The optional released Build reader consumes the actual Host-produced pair.
+        if len(sys.argv) > 1:
+            result = subprocess.run(['node',sys.argv[1],'read-release',str(root),exchange],
+                                                 capture_output=True,text=True)
+            assert result.returncode == code and json.loads(result.stdout)['read'] == 'usable', result.stdout
+    for changes, expected in [(dict(state='OPEN'),'held'),(dict(baseRefName='side'),'could-not-check'),
+                              (dict(mergeCommit={'oid':'b'*40}),'failed')]:
+        exchange = prepare('release',migration=False)
+        with patch.object(pull_request,'pull_state',return_value=('example/demo',dict(pull,**changes))), \
+             patch.object(pull_request,'output',return_value='main'), \
+             patch.object(release_check.tool_request,'observe') as no_reads:
+            assert release_check.check(root,exchange,None,6)[1] == expected
+            no_reads.assert_not_called()
+    with patch.object(pull_request,'pull_state') as no_reads:
+        exchange = prepare('release',migration=True)
+        assert release_check.check(root,exchange,None,6)[1] == 'held'
+        no_reads.assert_not_called()
 print('Preview outcomes and release holds match the tool, target, request and migration evidence.')

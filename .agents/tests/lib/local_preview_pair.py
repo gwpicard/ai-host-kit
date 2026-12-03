@@ -35,12 +35,13 @@ migrate)
   psql -w -X -v ON_ERROR_STOP=1 "$MIGRATION_DATABASE_URL" -c "CREATE SCHEMA private;
     CREATE TABLE private.schema_migrations(name text, checksum text);
     INSERT INTO private.schema_migrations VALUES ('001_records.sql','$digest');" >/dev/null ;;
-web) exec busybox httpd -f -p "$PORT" -h /app/site ;;
+web) exec busybox nc -lk -p "$PORT" -e /app/site/cgi-bin/health ;;
 *) exit 42 ;;
 esac
 '''
 health = '''#!/bin/sh
-printf 'Content-Type: application/json\\r\\n\\r\\n'
+while IFS= read -r line; do [ "$line" = "$(printf '\\r')" ] && break; done
+printf 'HTTP/1.0 200 OK\\r\\nContent-Type: application/json\\r\\n\\r\\n'
 value=$(psql "$DATABASE_URL" -w -X -qAt -c 'SELECT value FROM preview_marker' 2>/dev/null)
 if test "$value" = preview; then
   printf '{"status":"ok","database":"ok","jobs":"ok","commit":"%s"}' "$SOURCE_COMMIT"
@@ -167,6 +168,9 @@ with tempfile.TemporaryDirectory() as work:
         resource='ahk-preview-'+Path(ex).name
         assert cli(docker+['network','inspect','--format','{{.Internal}}',resource])=='true'
         assert cli(docker+['port',resource+'-db'])==''
+        assert cli(docker+['port',resource+'-web'])==''
+        assert cli(docker+['network','inspect','--format','{{len .Containers}}',resource+'-ingress'])=='1'
+        assert cli(docker+['port',resource+'-ingress','8080/tcp']) == '127.0.0.1:'+str(port)
         intact="SELECT value, to_regclass('public.preview_marker') IS NULL FROM control_marker;"
         assert control_sql(intact)=='original|t'
         held(commit,ex,'rehearsal-could-not-check')

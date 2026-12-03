@@ -10,6 +10,8 @@ import time
 sys.dont_write_bytecode = True
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'check-live/scripts'))
 import tool_request
+import pull_request
+import subprocess
 
 
 def rehearsed(root, exchange, request, host_hash):
@@ -47,7 +49,35 @@ def rehearsed(root, exchange, request, host_hash):
     return 'could-not-check'
 
 
-def check(project, exchange, preview):
+def merged_release(root, request, record, number):
+    # A configured automatic deployment needs no second provider write. Read
+    # GitHub's actual merge commit and default branch before checking the tool.
+    if not record or record['deploys_on_merge'] is not True:
+        return None
+    status, running, pull_id = 'could-not-check', None, None
+    try:
+        repo, pull = pull_request.pull_state(root,number)
+        default = pull_request.output(['gh','repo','view','github.com/'+repo,'--json','defaultBranchRef','--jq','.defaultBranchRef.name'])
+        if pull['state'] != 'MERGED':
+            return None
+        if not default or pull['baseRefName'] != default or not pull.get('mergeCommit'):
+            return status, running, pull_id
+        merge_commit = pull['mergeCommit']['oid']
+        if not re.fullmatch(r'[a-f0-9]{40}',merge_commit):
+            return status, running, pull_id
+        if merge_commit != request['commit']:
+            return 'failed', None, None
+        pull_id = pull['id']
+        code, _, running = tool_request.observe(record,request['commit'])
+        status = ('passed','failed','could-not-check')[code]
+    except (OSError,ValueError,TypeError,KeyError,subprocess.SubprocessError):
+        pass
+    return status, running, pull_id
+
+
+def check(project, exchange, preview, merged_pr=None):
+    if merged_pr is not None and (type(merged_pr) is not int or merged_pr < 1):
+        raise ValueError('Select a positive merged pull request number.')
     def operation(root, folder, request, handover, record):
         current = folder/'invocation.json'
         host_hash = tool_request.host_fit.rv.read_json(current)['host_record_sha256']
@@ -57,6 +87,16 @@ def check(project, exchange, preview):
         result = dict(action='release',status='held',commit=request['commit'],migration=request['migration'],
                       running_commit=None,reason=reason,evidence=ref,rehearsal=dict(status=rehearsal,evidence=ref))
         details = dict(reason=reason, deploys_on_merge=record['deploys_on_merge'] if record else None)
+        if merged_pr is not None and record is None and rehearsal == 'not-needed':
+            result['reason'] = details['reason'] = 'health-could-not-check'
+        if merged_pr is not None and record is not None and rehearsal == 'not-needed':
+            observation = merged_release(root,request,record,merged_pr)
+            if observation is not None:
+                status, running, pull_id = observation
+                result.update(status=status,running_commit=running)
+                del result['reason']
+                details = dict(mode='observed-after-merge',deploys_on_merge=True,
+                               pull_request=merged_pr,pull_id=pull_id,running_commit=running)
         return result, details
     return tool_request.answer(project,exchange,action='release',operation=operation)
 
@@ -66,9 +106,10 @@ if __name__ == '__main__':
     parser.add_argument('--project',required=True,type=Path)
     parser.add_argument('--exchange',required=True)
     parser.add_argument('--preview')
+    parser.add_argument('--merged-pull-request',type=int)
     args = parser.parse_args()
     try:
-        code, message = check(args.project,args.exchange,args.preview)
+        code, message = check(args.project,args.exchange,args.preview,args.merged_pull_request)
         print(message)
         sys.exit(code)
     except (ValueError,KeyError,OSError,TypeError):
