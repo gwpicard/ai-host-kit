@@ -32,7 +32,7 @@ def publish(path, value):
             temporary.unlink(missing_ok=True)
 
 
-def answer(project, exchange, *, action='health', place=None, deployment=None):
+def answer(project, exchange, *, action='health', place=None, deployment=None, operation=None):
     root = project.resolve(strict=True)
     if not re.fullmatch(re.escape(PREFIX) + UUID, exchange):
         raise ValueError('Select the project-relative exchange prepared for this check.')
@@ -63,7 +63,7 @@ def answer(project, exchange, *, action='health', place=None, deployment=None):
         definition = {'$schema': schema['$schema'], '$defs': schema['$defs'], '$ref': '#/$defs/' + kind}
         return validator(definition, format_checker=formats).is_valid(value)
 
-    if (not accepts('request', request) or request['action'] != action or action not in ('health', 'logs')
+    if (not accepts('request', request) or request['action'] != action or action not in ('health', 'logs', 'preview', 'release')
             or request['handover'] != 'hosting/handover.json'):
         raise ValueError('Select the prepared request for this action and project handover.')
     handover_path = root / request['handover']
@@ -92,6 +92,22 @@ def answer(project, exchange, *, action='health', place=None, deployment=None):
                 record = host_fit.checked('host-record', json.loads(record_bytes, object_pairs_hook=unique))
             except ValueError:
                 pass
+        if action in ('preview', 'release'):
+            if expected != request['commit'] or (record is not None and record['tool'] != request['tool']):
+                raise ValueError('The operation no longer matches the requested tool and commit.')
+            if operation is None:
+                raise ValueError('Select the Host Kit operation for this exchange.')
+            result, details = operation(root, folder, request, handover, record)
+            checked = time.time_ns() // 1_000_000
+            if not 0 <= checked - created <= WINDOW_MS or not accepts('response', result):
+                raise ValueError('The operation expired or returned an invalid response. Inspect and close its resources.')
+            evidence = dict(id=folder.name, tool=request['tool'], request_sha256=request_hash,
+                            expected_commit=expected, host_record_sha256=record_hash, checked_ms=checked,
+                            status=result['status'], commit=request['commit'], migration=request['migration'],
+                            rehearsal=result['rehearsal']['status'], **details)
+            publish(folder / 'evidence.json', evidence)
+            publish(folder / 'response.json', result)
+            return {'passed':0, 'failed':1, 'could-not-check':2, 'held':3}[result['status']], result['status']
         log_report = None
         if record is None:
             code, summary, running = 2, 'could not check: unable to validate the host record', None

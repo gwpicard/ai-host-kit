@@ -24,7 +24,7 @@ def unique(pairs):
     return result
 
 
-def inspect_observation(status, body, expected):
+def inspect_observation(status, body, expected, *, worker_required=True):
     if status not in (200, 503):
         return 2, f'could not check: health endpoint returned HTTP {status}', None
     try:
@@ -38,6 +38,8 @@ def inspect_observation(status, body, expected):
     commit = data.get('commit')
     database = database if database in ('ok', 'unavailable') else 'unknown'
     worker = worker if worker in ('ok', 'stale') else 'unknown'
+    if not worker_required and 'jobs' not in data:
+        worker = 'not-requested'
     commit = commit if isinstance(commit, str) and COMMIT.fullmatch(commit) else 'unknown'
     observed_commit = commit if commit != 'unknown' else None
     details = f'database {database}, worker heartbeat {worker}, commit {commit}'
