@@ -169,7 +169,7 @@ with tempfile.TemporaryDirectory() as work:
         assert cli(docker+['port',resource+'-db'])==''
         intact="SELECT value, to_regclass('public.preview_marker') IS NULL FROM control_marker;"
         assert control_sql(intact)=='original|t'
-        held(commit,ex,'awaiting-approval')
+        held(commit,ex,'rehearsal-could-not-check')
         second=prepare('preview',commit,'feature/preview')
         assert json.loads(cli(['node',args.reader,root/second/'request.json',root/ex/'response.json'],1))['read']=='refused'
         close(ex)

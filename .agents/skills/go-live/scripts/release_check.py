@@ -40,9 +40,8 @@ def rehearsed(root, exchange, request, host_hash):
             return 'could-not-check'
         if evidence['rehearsal'] == 'failed' and result['status'] == 'failed':
             return 'failed'
-        if (evidence['rehearsal'] == 'passed' and type(evidence['migrations']) is int and evidence['migrations'] > 0
-                and result['status'] == 'passed' and evidence['running_commit'] == request['commit']):
-            return 'passed'
+        # The local preview starts from an empty database. A passing preview
+        # can never substantiate a release rehearsal on a copy of the live data.
     except (OSError,ValueError,TypeError,KeyError):
         pass
     return 'could-not-check'

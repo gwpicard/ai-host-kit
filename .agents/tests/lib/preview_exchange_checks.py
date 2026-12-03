@@ -43,14 +43,14 @@ with tempfile.TemporaryDirectory() as work:
         result=json.loads((root/release/'response.json').read_text())
         assert result['status']=='held' and result['reason']==reason and result['running_commit'] is None
         return result['rehearsal']['status']
-    for code, status, rehearsal, reason in [(0,'passed','passed','awaiting-approval'),(1,'failed','failed','rehearsal-failed'),
+    for code, status, rehearsal, reason in [(0,'passed','passed','rehearsal-could-not-check'),(1,'failed','failed','rehearsal-failed'),
         (2,'could-not-check','could-not-check','rehearsal-could-not-check')]:
         exchange=prepare('preview')
         details=dict(branch='work/preview',running_commit=commit if code==0 else None,
                      loopback_port=32000 if code==0 else None,migrations=1 if code==0 else None)
         with patch.object(local_preview,'local_run',return_value=(status,rehearsal,details)):
             assert local_preview.run(root,exchange,'unused','unused')==(code,status)
-        assert gate(exchange,reason)==rehearsal
+        assert gate(exchange,reason)==('could-not-check' if code==0 else rehearsal)
         if code==0:
             assert gate(exchange,'rehearsal-could-not-check','b'*40)=='could-not-check'
             assert gate(exchange,'awaiting-approval',migration=False)=='not-needed'
@@ -59,5 +59,49 @@ with tempfile.TemporaryDirectory() as work:
             evidence['id']=str(uuid4())
             path.write_text(json.dumps(evidence))
             assert gate(exchange,'rehearsal-could-not-check')=='could-not-check'
+    tracked = prepare('preview')
+    folder = root/tracked
+    state = dict(id='PR_local',number=6,state='OPEN',headRefOid=commit,headRefName='work/preview')
+    from unittest.mock import Mock
+    owner = Mock()
+    answers = ['git@github.com:example/demo.git',json.dumps(state)]
+    with patch.object(local_preview,'output',side_effect=answers) as cli:
+        repo, observed = local_preview.pull_state(root,6)
+        assert repo == 'example/demo' and observed['id'] == 'PR_local'
+        assert cli.call_args.args[0][:6] == ['gh','pr','view','6','--repo','github.com/example/demo']
+    request = json.loads((folder/'request.json').read_text())
+    with patch.object(local_preview,'pull_state',return_value=('example/demo',state)), patch.object(local_preview,'Preview',return_value=owner):
+        local_preview.track_pull(root,folder,request,6)
+        assert not local_preview.close(root,tracked,if_finished=True)
+        owner.close.assert_not_called()
+        for change in (dict(id='PR_other'),dict(state='OPEN',headRefOid='b'*40)):
+            with patch.object(local_preview,'pull_state',return_value=('example/demo',dict(state,**change))):
+                if 'id' in change:
+                    try:
+                        local_preview.close(root,tracked,if_finished=True)
+                    except ValueError:
+                        pass
+                    else:
+                        raise AssertionError('unrelated pull request removed a preview')
+                    owner.close.assert_not_called()
+                else:
+                    assert local_preview.close(root,tracked,if_finished=True)
+        for status in ('CLOSED','MERGED'):
+            with patch.object(local_preview,'pull_state',return_value=('example/demo',dict(state,state=status))):
+                assert local_preview.close(root,tracked,if_finished=True)
+        assert (folder/'closed.json').is_file()
+    interrupted = prepare('preview')
+    details = dict(branch='work/preview', running_commit=commit,loopback_port=32450,migrations=1)
+    with patch.object(local_preview,'local_run',return_value=('passed','passed',details)), \
+         patch.object(local_preview.tool_request,'publish',side_effect=OSError('evidence disk unavailable')), \
+         patch.object(local_preview,'Preview',return_value=owner):
+        owner.reset_mock()
+        try:
+            local_preview.run(root,interrupted,'unused','unused')
+        except OSError:
+            pass
+        else:
+            raise AssertionError('missing response was reported as published')
+        owner.close.assert_called_once_with()
     assert gate('../escape','rehearsal-could-not-check')=='could-not-check'
 print('Preview outcomes and release holds match the tool, target, request and migration evidence.')

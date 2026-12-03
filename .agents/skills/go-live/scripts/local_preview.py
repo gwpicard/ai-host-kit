@@ -203,11 +203,38 @@ def local_run(root, folder, request, handover, image, db_image):
             engine.close()
 
 
-def run(project, exchange, image, db_image):
+def pull_state(root, number):
+    if type(number) is not int or number < 1:
+        raise ValueError('Select a positive pull request number.')
+    origin = output(['git','-C',str(root),'remote','get-url','origin'])
+    match = re.fullmatch(r'(?:https://github\.com/|git@github\.com:)([\w.-]+/[\w.-]+?)(?:\.git)?', origin)
+    if not match:
+        raise ValueError('The project origin must name a GitHub repository.')
+    repo = match[1]
+    result = json.loads(output(['gh','pr','view',str(number),'--repo','github.com/'+repo,
+                                '--json','id,number,state,headRefOid,headRefName']))
+    if (result['number'] != number or not re.fullmatch(r'[A-Za-z0-9_=-]{1,128}', result['id'])
+            or result['state'] not in ('OPEN','MERGED','CLOSED')):
+        raise ValueError('Could not identify the pull request.')
+    return repo, result
+
+
+def track_pull(root, folder, request, number):
+    repo, pull = pull_state(root,number)
+    if pull['state'] != 'OPEN' or pull['headRefOid'] != request['commit'] or pull['headRefName'] != request['branch']:
+        raise ValueError('The open pull request does not match the preview branch and commit.')
+    tool_request.publish(folder/'pull-request.json',dict(id=pull['id'],number=number,repo=repo,commit=request['commit']))
+
+
+def run(project, exchange, image, db_image, pull_number=None):
+    retained = None
     def operation(root, folder, request, handover, record):
+        nonlocal retained
         details = dict(branch=request['branch'], loopback_port=None, running_commit=None, migrations=None)
         rehearsal = 'could-not-check' if request['migration'] else 'not-needed'
         try:
+            if pull_number is not None:
+                track_pull(root,folder,request,pull_number)
             status, rehearsal, details = local_run(root,folder,request,handover,image,db_image)
         except WrongTarget:
             status = 'failed'
@@ -217,30 +244,51 @@ def run(project, exchange, image, db_image):
         result = dict(action='preview',status=status,commit=request['commit'],migration=request['migration'],
                       evidence=ref,rehearsal=dict(status=rehearsal,evidence=ref))
         if status == 'passed':
+            retained = (root, folder)
             result['location'] = ref
         return result, details
-    return tool_request.answer(project,exchange,action='preview',operation=operation)
+    try:
+        return tool_request.answer(project,exchange,action='preview',operation=operation)
+    except BaseException:
+        if retained is not None:
+            Preview(*retained).close()
+        raise
 
 
-def close(project, exchange):
+def close(project, exchange, *, if_finished=False):
     root = project.resolve(strict=True)
     if not re.fullmatch(re.escape(tool_request.PREFIX)+tool_request.UUID,exchange):
         raise ValueError('Select a prepared preview.')
     folder = root/exchange
     if folder.resolve(strict=True) != folder:
         raise ValueError('The exchange is redirected.')
-    with (folder/'invocation.json').open() as source:
-        invocation = json.load(source)
-    raw = (folder/'request.json').read_bytes()
-    if (invocation['id'] != folder.name or invocation['request_sha256'] != hashlib.sha256(raw).hexdigest()
-            or json.loads(raw)['action'] != 'preview'):
-        raise ValueError('The exchange is not a matching preview.')
     lock = os.open(folder,os.O_RDONLY)
     try:
         fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
+        for name in ('invocation.json','request.json'):
+            path = folder / name
+            if path.resolve(strict=True) != path:
+                raise ValueError('The preview files are redirected.')
+        invocation = tool_request.host_fit.rv.read_json(folder/'invocation.json')
+        raw = (folder/'request.json').read_bytes()
+        request = json.loads(raw)
+        if (invocation['id'] != folder.name or invocation['request_sha256'] != hashlib.sha256(raw).hexdigest()
+                or request['action'] != 'preview'):
+            raise ValueError('The exchange is not a matching preview.')
+        if if_finished:
+            path = folder/'pull-request.json'
+            if path.resolve(strict=True) != path:
+                raise ValueError('Select the original pull request binding.')
+            tracked = tool_request.host_fit.rv.read_json(path)
+            repo, pull = pull_state(root,tracked['number'])
+            if repo != tracked['repo'] or pull['id'] != tracked['id'] or tracked['commit'] != request['commit']:
+                raise ValueError('The pull request identity has changed.')
+            if pull['state'] == 'OPEN' and pull['headRefOid'] == tracked['commit']:
+                return False
         Preview(root,folder).close()
         if not (folder/'closed.json').exists():
             tool_request.publish(folder/'closed.json',{'id':folder.name,'closed':True})
+        return True
     finally:
         os.close(lock)
 
@@ -248,18 +296,19 @@ def close(project, exchange):
 if __name__ == '__main__':
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=['start','close'])
+    parser.add_argument('stage', choices=['start','close','close-if-finished'])
     parser.add_argument('--project',required=True,type=Path)
     parser.add_argument('--exchange',required=True)
+    parser.add_argument('--pull-request',type=int)
     parser.add_argument('--image')
     parser.add_argument('--database-image')
     args = parser.parse_args()
     try:
-        if args.stage == 'close':
-            close(args.project,args.exchange)
-            print('Closed the local preview.')
+        if args.stage != 'start':
+            closed = close(args.project,args.exchange,if_finished=args.stage=='close-if-finished')
+            print('Closed the local preview.' if closed else 'The pull request is still open at this commit.')
         else:
-            code, summary = run(args.project,args.exchange,args.image,args.database_image)
+            code, summary = run(args.project,args.exchange,args.image,args.database_image,args.pull_request)
             print(summary)
             sys.exit(code)
     except (ValueError, KeyError, OSError, subprocess.SubprocessError):
