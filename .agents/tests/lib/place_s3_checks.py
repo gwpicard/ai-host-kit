@@ -169,7 +169,8 @@ def partial_cli(p, checks, gate, creds):
  from place_checks import RECIPE, FIXTURE, resources
  sys.path.insert(0,str(RECIPE/'scripts'))
  try:
-  import setup as flow
+  from place_fixture_locks import load_setup
+  flow = load_setup()
   import retire as retirement
   record=json.loads((FIXTURE/'place-record.json').read_text())
   owned=resources(record)

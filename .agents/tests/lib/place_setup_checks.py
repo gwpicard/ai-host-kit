@@ -15,7 +15,8 @@ def exercise(work, checks):
     from place_checks import RECIPE, FIXTURE, load, refused, StandIn
     sys.path.insert(0,str(RECIPE/'scripts'))
     try:
-        import setup as flow
+        from place_fixture_locks import load_setup
+        flow = load_setup()
         import node
         gate=checks.load(); reader=flow.load_reader()
         record=json.loads((FIXTURE/'place-record.json').read_text())

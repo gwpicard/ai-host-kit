@@ -13,6 +13,10 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / '.agents/skills/go-live/scripts'))
 import postgres as stage
+import place as place_module
+from place_fixture_locks import isolate
+
+isolate(place_module)
 
 test = TestCase()
 place = {'place': {'name':'test'}, 'infrastructure': {'server_id':123, 'tailnet_ipv4':'100.64.0.1'}}
