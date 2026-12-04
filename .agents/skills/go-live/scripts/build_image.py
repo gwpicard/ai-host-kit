@@ -104,7 +104,7 @@ def build_effect(place_path, tool, commit, context):
                "Send the committed Git archive to this server and run its Dockerfile with network access. "
                "The build can download dependencies, contact external services and retain image layers on the server. "
                "Anyone with Docker administration on this server can inspect the resulting image and cache. "
-               "The application stays stopped and the existing access rules are preserved.")
+               "Starting, stopping or redeploying an application and changing its access rules require separate operations.")
     return place, image, dict(action='tool-build-image', place_sha256=fingerprint(place),
                               plan_sha256=context, effect=summary)
 
