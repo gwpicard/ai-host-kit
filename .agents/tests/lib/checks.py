@@ -110,6 +110,26 @@ def source_rules(work):
     fake = 'gh' + 'p_' + ('X' * 36)
     output = mutation('README.md', lambda t: t + '\n' + fake + '\n', 'possible secret, value withheld')
     assert fake not in output
+    # Images cannot become a general exception for unreviewed binary or metadata.
+    artwork = tree / 'assets/og.jpg'
+    original_artwork = artwork.read_bytes()
+    for data, reason in (
+            (b'not an image', 'public artwork must be a JPEG image'),
+            (original_artwork[:-2] + b'\n' + fake.encode() + b'\n\xff\xd9',
+             'public artwork differs from its reviewed bytes')):
+        artwork.write_bytes(data)
+        try:
+            output = refused(validator, tree, reason)
+            assert fake not in output
+        finally:
+            artwork.write_bytes(original_artwork)
+    extra = tree / 'assets/unreviewed.jpg'
+    extra.write_bytes(original_artwork)
+    run(['git', 'add', '--', 'assets/unreviewed.jpg'], cwd=tree)
+    try:
+        refused(validator, tree, 'binary source is not declared public artwork')
+    finally:
+        run(['git', 'rm', '-f', '--', 'assets/unreviewed.jpg'], cwd=tree)
     path = tree / '.agents/maintainer-skills/writing-review/LICENSE'
     licence = path.read_bytes()
     path.unlink()
@@ -154,6 +174,8 @@ def release_builder(work):
                 for p in pack.rglob('*') if p.is_file()}
     assert contents(packs[0]) == contents(packs[1]), 'release is not repeatable'
     pack = packs[0]
+    for name in ('assets/og.jpg', 'assets/screenshot.jpg'):
+        assert (pack / name).read_bytes() == (ROOT / name).read_bytes()
     assert (pack / '.ai-host-kit-version').read_text() == 'v0.0.2\n'
     for name in ('LICENSE', 'NOTICES'):
         assert (pack / name).read_bytes() == (ROOT / name).read_bytes()

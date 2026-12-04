@@ -2,6 +2,7 @@
 
 See docs/SOURCES.md. The public manifest is an allowlist, never a directory dump.
 """
+import hashlib
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -14,13 +15,19 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 COMMANDS = {'setup-hosting', 'go-live', 'check-live', 'change-live'}
 BACKGROUNDS = {'host-fit'}
+# Only these reviewed image bytes may bypass UTF-8 source scanning. JPEG's
+# compressed pixels can otherwise look like issue references or source text.
+PUBLIC_IMAGES = {
+    'assets/og.jpg': 'ee25aaf4dfa4845b37ab2d0f37a03740ac15a9b8c46e863bf5e5cdf73f854af6',
+    'assets/screenshot.jpg': '12e743882cf7fb5f7cc52314e2c8e4e2ee576d31f3c9013f73a2beb8bf91a65c',
+}
 ADAPTER_DIRS = ('.claude/commands', '.cursor/commands', '.gemini/commands')
 HOST_FIT_SETUP_SCRIPTS = ('approval_gate.py', 'init-s3.py')
 PUBLIC_FILES = {'README.md', 'LICENSE', 'NOTICES', 'CONTRIBUTING.md', 'SECURITY.md',
                 '.ai-host-kit-version', 'docs/PHILOSOPHY.md', 'docs/PROMISES.md',
                 'docs/SOURCES.md', 'docs/COMPATIBILITY.md',
                 '.claude-plugin/plugin.json', '.claude-plugin/marketplace.json',
-                'agent-plugin/plugin.json', '.claude/settings.json'}
+                'agent-plugin/plugin.json', '.claude/settings.json'} | set(PUBLIC_IMAGES)
 VERSION_RE = r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*)?'
 # Every file that carries the kit version. The canonical Coolify transport and
 # its generated host-fit copy are stamped alike, so the adapter check still matches.
@@ -526,7 +533,19 @@ def validate(args):
             p = ROOT / name
             require(p.is_file() and not p.is_symlink(), f'{name}: tracked source must be a regular file')
             require(not re.search(r'(^|/)(?:\.env(?:\.|$)|.*\.(?:pem|key)$)', name), f'{name}: secret file is tracked')
-            text = p.read_text()
+            data = p.read_bytes()
+            if name in PUBLIC_IMAGES:
+                require(data.startswith(b'\xff\xd8\xff') and data.endswith(b'\xff\xd9'),
+                        f'{name}: public artwork must be a JPEG image')
+                require(len(data) < 1_000_000, f'{name}: public artwork must be smaller than one megabyte')
+                require(hashlib.sha256(data).hexdigest() == PUBLIC_IMAGES[name],
+                        f'{name}: public artwork differs from its reviewed bytes')
+                continue
+            else:
+                try:
+                    text = data.decode('utf-8')
+                except UnicodeDecodeError:
+                    error(f'{name}: binary source is not declared public artwork')
             require(not secret.search(text), f'{name}: possible secret, value withheld')
             require(not references.search(text), f'{name}: issue or pull request number in tracked text')
             if name != '.githooks/commit-msg':
@@ -551,6 +570,8 @@ def validate(args):
         for name in files:
             # Vendored examples remain unchanged outside the release.
             if name.startswith('.agents/maintainer-skills/'):
+                continue
+            if name in PUBLIC_IMAGES:
                 continue
             if Path(name).suffix in ('.md', '.yml', '.yaml', '.toml') or name in packing.values():
                 require(not re.search('[\u2013\u2014]', (ROOT / name).read_text()), f'{name}: em or en dash in prose')
