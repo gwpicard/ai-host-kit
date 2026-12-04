@@ -63,3 +63,33 @@ python3 <change-live-skill>/scripts/restore_app.py \
 Review the complete database restore and the selected app revision in the terminal. The test restores the original row and file, removes them from the first copy and restores a second copy. In that copy it points the row at the scratch bucket and makes new invitation-only identities. The file owner keeps the original UUID. The app establishes fresh email sessions using an in-memory mailbox. The owner must fetch the original bytes, a different signed-in viewer must be refused and an uninvited address must receive no link.
 
 The database, object store and reader share an isolated loopback network. They use fresh local credentials and no published ports. The receipt identifies the handover, deployment, reader build, both exports and source-row observation by their SHA-256 fingerprints. It covers this selected row, file and application revision. It leaves simultaneous snapshot recovery and the hosted sign-in service unverified. The containers are removed at the end. The reader image remains identified in its build receipt for reuse or removal.
+
+## Time a recovery from hosted backups
+
+Start the clock in the private file capture folder before exporting the database or
+file. Supply the same handover, place, database receipt, storage UUID, bucket,
+reader key, protected place settings and declared computer region as for the
+database export. Both selected backups must already be present in storage.
+
+```sh
+python3 scripts/recovery_window.py begin --work "$work" --handover "$handover" \
+  --place "$place" --database-receipt "$database_receipt" --storage-uuid "$storage_uuid" \
+  --backup-bucket "$bucket" --backup-key "$reader_key" --secrets "$place_settings" \
+  --local-region "$region"
+```
+
+Export the selected versions, prepare the restore pair and run the authenticated
+application drill. Save its result as `$work/application-recovery.json`. Run the
+same command again with `finish` in place of `begin` and add
+`--deployment-receipt "$deployment_receipt" --reader-receipt "$reader_receipt"`.
+The finish check reads both retained versions' metadata and verifies anonymous
+access is still refused. A newer scheduled dump may coexist with the selected
+version. Keep the original plan, exports, deployment, location and reader.
+
+The result records the older of the two source recovery points and the elapsed
+time from the initial check through final verification, including transfers,
+operator review and scratch recovery. It also reports the time spent in the
+application drill. If either handover limit was exceeded, the result records
+the measured failure. This exercise covers the selected application row, its
+private file and its access checks. Whole-application recovery to one instant,
+cutover and reopening access require separate evidence.
