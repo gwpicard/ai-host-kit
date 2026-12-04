@@ -1,6 +1,6 @@
 # Create and retire an empty place
 
-This is the experimental Coolify on Hetzner sequence. The [recorded trial](PROVEN.md)
+This is the Coolify on Hetzner sequence. The [recorded trial](PROVEN.md)
 defines which stages have been checked and their limits. Provider writes need
 approval of their specific effect. The complete real-run record determines
 whether the recipe can appear on the proven menu.

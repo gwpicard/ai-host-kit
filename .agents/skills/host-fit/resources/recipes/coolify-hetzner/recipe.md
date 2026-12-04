@@ -10,9 +10,9 @@ Plan terms: Not checked
 Provisioning: tofu/hetzner-server
 Regions: Germany and Finland for this server and object storage pair
 
-This recipe stays off the proven menu until its complete real-run record is
-accepted. [The recorded trial](PROVEN.md) retains the completed stages and the
-pending hosted preview. The conditional declarations in
+A complete recorded run determines this recipe's admission to the proven
+menu. [The recorded trial](PROVEN.md) retains the checked outcomes and their
+limits. The conditional declarations in
 `capabilities.json` cover the measured private template values described below.
 Other requirements remain unknown. Release acceptance targets private
 invited-email access. Google Workspace and Microsoft Entra
@@ -219,8 +219,9 @@ anything else. Keep the encrypted state and its key for recovery.
 ### Release and rollback facts
 
 The pins were checked on 16 November 2026 against Coolify's stable release.
-The kit's REST requests were checked against the Coolify 4.7.5 source, not a
-real Coolify instance. [Sources](https://github.com/gwpicard/ai-host-kit/blob/main/docs/SOURCES.md#coolify-access-route)
+The kit's REST contracts were checked against the Coolify 4.7.5 source.
+The supervised private trial also exercised the selected live operations
+recorded in [the trial](PROVEN.md). [Sources](https://github.com/gwpicard/ai-host-kit/blob/main/docs/SOURCES.md#coolify-access-route)
 records why the kit calls the API directly rather than through an MCP server.
 
 Coolify 4.7.5's tagged OpenAPI documents `GET /applications/{uuid}/rollback-images`
@@ -243,6 +244,21 @@ image and verified the database, worker and existing viewer session.
 [The recorded trial](PROVEN.md) gives that change and its limits.
 A current image observation does not establish a retention policy, and a
 matching SQL ledger does not establish application compatibility.
+
+### Private pull request previews
+
+The sibling go-live skill's `hosted-preview.md` describes the private route:
+an isolated PostgreSQL database, separate role files, a dedicated file bucket,
+and web and worker roles behind an independent password gate. Application
+sign-in remains a separate invited-email check. The recorded trial owns which
+outcomes have been verified; the recipe does not infer a company-directory run.
+
+Closure is supervised. The operator runs `close-if-finished` to check the
+selected revision. The database `watch` command checks only while its process
+is running; no persistent watcher is installed. Service and database retirement
+require their separate approvals and final absence checks. Stopping a preview
+does not remove its retained volume or files. Bucket retention remains a
+separate decision.
 
 
 ## Residency

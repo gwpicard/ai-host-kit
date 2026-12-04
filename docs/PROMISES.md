@@ -139,7 +139,7 @@ synthetic values and transports, with no provider or password-manager account.
 
 ## Offline Place checks
 
-The Coolify on Hetzner recipe remains off the menu. `place.sh` exercises the
+The menu reader admits a recipe only from a complete recorded run. `place.sh` exercises the
 provider-mocked module, one-off key rendering, a local S3 stand-in, named-effect
 approval, claim confirmation and registration read-back, lanes, ownership,
 node reads, sampled ports including 8080, scope declarations, docktail port

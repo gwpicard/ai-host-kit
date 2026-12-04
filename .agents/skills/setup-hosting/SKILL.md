@@ -15,8 +15,9 @@ Do not ask about residency or ask about long work when the handover supplies
 its duration.
 
 Show every fit line and the suggestion with its trade-off and proof status.
-The proven menu is empty today. Let the person choose, including keeping an
-existing place. Follow host-fit's warn-once rule for a shortfall and record
+Read `menu` through host-fit's script and show its current result. For a listed
+recipe, read its recorded run and report its scope and limits. Let the person
+choose, including keeping an existing place. Follow host-fit's warn-once rule for a shortfall and record
 accepted shortfalls with the person's words and date. Write only the local
 place record using `record`; preserve existing infrastructure fields. When
 there is no private place repository yet, save the choice-only
@@ -24,10 +25,11 @@ there is no private place repository yet, save the choice-only
 Tell the person where it is. This records a preference, not approval to create infrastructure.
 Do not create a repository or change the handover. A saved choice alone does not authorise a provider call.
 
-After recording, explain that no infrastructure exists yet. For a chosen Coolify
-on Hetzner place, the experimental empty-Place path has offline checks but no
-real-run proof. Keep it off the proven menu. If the person wants to create that
-place, follow the sibling host-fit recipe's `setup.md` and `scripts/setup.py`
+After recording, explain that a choice-only record creates no infrastructure.
+Preserve any existing place's infrastructure fields. For a chosen Coolify on
+Hetzner place, read the recipe's recorded trial and operating limits. If the
+person wants to create that place, follow the sibling host-fit recipe's
+`setup.md` and `scripts/setup.py`
 from the private place repository. Use the installed sibling paths, including
 in plugins. Prepare the root and non-secret settings for review. Read
 the local set or blank list with `setup.py secrets-status` when checking which
