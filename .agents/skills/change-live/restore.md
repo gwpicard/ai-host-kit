@@ -41,3 +41,25 @@ python3 <change-live-skill>/scripts/restore_pair.py prepare \
 ```
 
 This checks the two exports against the same handover, place, backup bucket and storage registration. It checks the original file revision predates the database execution and that both local files match their receipts. The resulting `restore.json` selects the independently observed row and the original file key for the drill above. The database and object store took their snapshots independently. Recovering a matching row and file demonstrates recovery for that pair. An application read and access refusal need a separate check through the application.
+
+## Test the recovered file through the application
+
+For a tool built from the portable starter, use the same source revision as the verified deployment. The local reader uses the application’s sign-in handler and its server-side file interface. Building it downloads the dependencies named in that revision’s npm lockfile. It retains a Docker image on this computer.
+
+```sh
+python3 <change-live-skill>/scripts/restore_reader.py \
+  --repo <tool-repository> --commit <full-deployed-commit> --receipt <new-private-reader-receipt>
+```
+
+With the paired manifest prepared above, run:
+
+```sh
+python3 <change-live-skill>/scripts/restore_app.py \
+  --work <private-restore-folder> --local-region <computer-region> \
+  --reader-receipt <private-reader-receipt> --deployment-receipt <verified-deployment-receipt> \
+  --approval <private-restore-folder>/application-approval.json --receipt <private-restore-folder>/application-recovery.json
+```
+
+Review the complete database restore and the selected app revision in the terminal. The test restores the original row and file, removes them from the first copy and restores a second copy. In that copy it points the row at the scratch bucket and makes new invitation-only identities. The file owner keeps the original UUID. The app establishes fresh email sessions using an in-memory mailbox. The owner must fetch the original bytes, a different signed-in viewer must be refused and an uninvited address must receive no link.
+
+The database, object store and reader share an isolated loopback network. They use fresh local credentials and no published ports. The receipt covers this selected row, file and application revision. It leaves simultaneous snapshot recovery and the hosted sign-in service unverified. The containers are removed at the end. The reader image remains identified in its build receipt for reuse or removal.

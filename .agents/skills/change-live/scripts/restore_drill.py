@@ -87,21 +87,25 @@ class Scratch:
         require(socket.startswith('unix:///') and Path(socket[7:]).is_socket(), 'The current Docker context needs a local Unix socket.')
         self.cli = ['docker','--host',socket]
         self.owner = secrets.token_hex(16)
+        self.owned_containers = set()
 
     def docker(self, *args, data=None):
         return run([*self.cli, *args], data, self.env)
 
     @contextmanager
-    def container(self, kind, opts, image, *cmd):
+    def container(self, kind, opts, image, *cmd, join=None):
         name = 'host-restore-' + self.owner + '-' + kind
         label = 'ai-host-kit.restore=' + self.owner
+        require(join is None or join in self.owned_containers, 'Only this drill’s isolated container network may be shared.')
+        network = 'none' if join is None else 'container:' + join
         try:
-            self.docker('create','--pull','never','--name',name,'--label',label,'--network','none',
+            self.docker('create','--pull','never','--name',name,'--label',label,'--network',network,
                         '--memory','600m','--pids-limit','160','--cpus','2','--security-opt','no-new-privileges',
                         *opts,image,*cmd)
             identity = self.docker('inspect','--format','{{.Id}}',name).decode().strip()
             require(re.fullmatch('[0-9a-f]{64}',identity), 'Could not identify the new scratch container.')
             self.docker('start',identity)
+            self.owned_containers.add(identity)
             yield identity
         finally:
             # Even a timed-out create may have succeeded. Find only this run's labelled container.
@@ -109,6 +113,7 @@ class Scratch:
             for item in ids:
                 require(re.fullmatch('[0-9a-f]{64}',item), 'Could not identify a scratch container for cleanup.')
                 self.docker('rm','-fv',item)
+                self.owned_containers.discard(item)
 
 
 class LocalServices:
