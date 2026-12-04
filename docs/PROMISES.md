@@ -47,9 +47,10 @@ the hosting promises above.
 
 ## Approval gate limits
 
-The saved-plan gate is built and tested locally. The experimental empty-Place scripts have offline checks only. The broad promises above remain unproven: future
-host scripts, API writes and directory changes must use an approval mechanism
-before they can back those promises.
+The saved-plan gate has local checks. The [recorded private trial](../.agents/skills/host-fit/resources/recipes/coolify-hetzner/PROVEN.md)
+covers supervised provisioning and selected application operations. These
+observations do not establish the broad promises above. Further host scripts,
+API writes and directory changes need their own approval mechanisms and checks.
 
 | Local approval promise | Mechanism and evidence |
 |---|---|

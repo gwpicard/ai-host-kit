@@ -1,8 +1,9 @@
 # Create and retire an empty place
 
-This is the experimental Coolify on Hetzner sequence. It has offline evidence
-only. It is not permission to contact a provider. Keep this recipe off the
-proven menu until the required real runs and later tool outcomes are recorded.
+This is the experimental Coolify on Hetzner sequence. The [recorded trial](PROVEN.md)
+defines which stages have been checked and their limits. Provider writes need
+approval of their specific effect. The complete real-run record determines
+whether the recipe can appear on the proven menu.
 Run it from the person's private place repository, never the kit source.
 
 The person first provides a recorded Coolify on Hetzner choice in
@@ -48,10 +49,9 @@ above. `root` retains that path in progress. Every command accepts `--secrets`
 to override it. `check.py`, `lane.py` and standalone `retire.py` also read the
 path from `--config` (default `setup.json`), then use the place-name default.
 A missing file or blank field falls back to the terminal prompt. Unsafe files
-are refused. File values are never printed. Hidden prompts confirm only the
-length and last four characters, withholding the suffix for four or fewer
-characters. All local inputs are collected before recording an attempt or
-spending approval. An input refusal leaves neither a receipt nor an uncertain
+are refused. File values are never printed. Hidden prompts acknowledge receipt
+without displaying any part of the value. All local inputs are collected
+before recording an attempt or spending approval. An input refusal leaves neither a receipt nor an uncertain
 marker. A write or failed read-back after an attempt still needs inspection.
 
 With all required values in the file, `init`, `plan`, `plan-destroy`, `summary`,
