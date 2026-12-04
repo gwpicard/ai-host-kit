@@ -329,9 +329,10 @@ def stable_prose(name, text):
                 "AI Host Kit has local protections and recipe-specific operating checks.",
             ),
             (
-                "The saved-plan gate is built and tested locally. The experimental empty-Place scripts have offline checks only. The broad promises above remain unproven: future\n"
-                "host scripts, API writes and directory changes must use an approval mechanism\n"
-                "before they can back those promises.",
+                "The saved-plan gate has local checks. The [recorded private trial](../.agents/skills/host-fit/resources/recipes/coolify-hetzner/PROVEN.md)\n"
+                "covers supervised provisioning and selected application operations. These\n"
+                "observations do not establish the broad promises above. Further host scripts,\n"
+                "API writes and directory changes need their own approval mechanisms and checks.",
                 "The saved-plan gate is built and tested locally. The selected recipe's\n"
                 "recorded run owns the evidence for live operations. The broad promises\n"
                 "above remain unproven. Local checks and one hosted trial cannot establish\n"

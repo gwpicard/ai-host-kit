@@ -110,7 +110,7 @@ prompt names its visibility.
 
 | Input | Visibility |
 |---|---|
-| State passphrase, Hetzner project token, storage secret key, one-off Tailscale auth key, Coolify team token, Tailscale API token, read and docktail OAuth secrets | Hidden; length and last four characters only after entry |
+| State passphrase, Hetzner project token, storage secret key, one-off Tailscale auth key, Coolify team token, Tailscale API token, read and docktail OAuth secrets | Hidden; receipt acknowledged without displaying any part of the value |
 | Storage access key, read and docktail OAuth client IDs | Shown identifiers |
 | Place name at retirement, approval checksum and words, `claimed <place-name>` | Shown as typed; foreground terminal required |
 
