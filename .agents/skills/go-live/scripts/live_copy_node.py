@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 import fcntl
 import json
+import ipaddress
 import os
 import subprocess
 import tempfile
@@ -79,6 +80,33 @@ def locked(operation):
         handle.close()
         raise
     return handle
+
+
+def attachment_observed(t):
+    # Older verified receipts predate database_uuid. Match both running role
+    # container addresses to current PostgreSQL connections without reading SQL
+    # text, environment settings, connection URLs or role credentials.
+    live=node.Database(t)
+    attachment,_=live.inspect()
+    if attachment!=t['attachment'] or not re.fullmatch('[a-z0-9]{1,64}',t['active_service']):
+        return False
+    addresses=[]
+    for role in ('web','worker'):
+        container=role+'-'+t['active_service']
+        fmt='{{.Image}} {{.State.Running}} {{index .Config.Labels "com.docker.compose.service"}}'
+        if run(['docker','inspect','--type','container','--format',fmt,container]).split()!=[t['active_image'],'true',role]:
+            return False
+        networks=json.loads(run(['docker','inspect','--type','container','--format','{{json .NetworkSettings.Networks}}',container]))
+        shared=[n['IPAddress'] for n in networks.values() if n['NetworkID']==attachment['network']]
+        if len(shared)!=1:
+            return False
+        addresses.append(str(ipaddress.IPv4Address(shared[0])))
+    if len(set(addresses))!=2:
+        return False
+    values=','.join("'"+address+"'::inet" for address in addresses)
+    query=("SELECT count(DISTINCT client_addr)=2 FROM pg_catalog.pg_stat_activity "
+           "WHERE datname=current_database() AND usename='tool_app' AND client_addr IN ("+values+");")
+    return live.sql(query)=='t'
 
 
 def execute(t, init):

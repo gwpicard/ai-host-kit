@@ -77,21 +77,26 @@ with tempfile.TemporaryDirectory() as work:
         remote.assert_not_called()
         assert not (root/args.exchange/'live-copy-attempt.json').exists()
     # The target includes a confirmed attachment between the current service and
-    # its database; a legacy receipt without this information cannot select it.
+    # its database. Older receipts require an independent connection observation.
     args=prepare()
     root,folder,request,host=release.selected_exchange(args)
     handover=release.pg.host_fit.handover(hosting/'handover.json')
     place={'place':{'name':host['place']}}
     source={'hashes':{'001.sql':'1'*64,'002.sql':'2'*64}}
     target=dict(**source,uuid='database01',image='sha256:'+hashlib.sha256(b'candidate image').hexdigest(),database='db',server='123')
-    active=dict(access='private',database_uuid='database01',commit='b'*40,image_id='sha256:'+'2'*64,origin=host['address'])
+    active=dict(access='private',uuid='service01',database_uuid='database01',commit='b'*40,image_id='sha256:'+'2'*64,origin=host['address'])
     args.deployment=root/'deployment.json'
     from datetime import datetime,timezone
     args.image_id=target['image']
-    for changed, expected in (({},True),({'database_uuid':'unrelated-db'},False),({'origin':'https://other.invalid'},False)):
+    for changed, attached, expected in (({},None,True),({'database_uuid':'unrelated-db'},None,False),
+                    ({'origin':'https://other.invalid'},None,False),({'legacy':True},True,True),({'legacy':True},False,False)):
+        observed=dict(active,**changed)
+        if observed.pop('legacy',None):
+            del observed['database_uuid']
         with patch.object(release.migrate,'committed_inputs',side_effect=[(handover,source),(handover,{'hashes':{'001.sql':'1'*64}})]), \
              patch.object(release.migrate,'select_target',return_value=(place,dict(target),None)), \
-             patch.object(release,'receipt',return_value=(dict(active,**changed),datetime(2025,1,1,tzinfo=timezone.utc))), \
+             patch.object(release,'receipt',return_value=(observed,datetime(2025,1,1,tzinfo=timezone.utc))), \
+             patch.object(release,'remote',return_value={'attached':attached}) as observed_db, \
              patch.object(release.subprocess,'run',return_value=argparse.Namespace(returncode=0)), \
              patch.object(release.runtime_check,'inspect',return_value=(0,'matched')), \
              patch.object(release.tool_request,'observe',return_value=(0,'healthy',active['commit'])):
@@ -102,4 +107,20 @@ with tempfile.TemporaryDirectory() as work:
             else:
                 assert expected and actual==place and len(plan['operation'])==64
                 assert release.pg.gate.effect_sha(effect) and plan['previous_hashes']=={'001.sql':'1'*64}
+            assert observed_db.call_count==int(attached is not None)
+
+    import live_copy_node
+    net='a'*64
+    attached_target=dict(target,active_service='service01',active_image=active['image_id'],attachment={'network':net})
+    topology=lambda ip: json.dumps({'internal':{'NetworkID':net,'IPAddress':ip}})
+    for web,worker,visible,expected in (('172.18.0.2','172.18.0.3','t',True),('172.18.0.2','172.18.0.3','f',False),
+                                        ('172.18.0.2','172.18.0.2','t',False)):
+        answers=[' '.join((active['image_id'],'true','web')),topology(web),' '.join((active['image_id'],'true','worker')),topology(worker)]
+        with patch.object(live_copy_node.node,'Database') as database,patch.object(live_copy_node,'run',side_effect=answers):
+            database.return_value.inspect.return_value=({'network':net},None)
+            database.return_value.sql.return_value=visible
+            assert live_copy_node.attachment_observed(attached_target)==expected
+            if web!=worker:
+                sql=database.return_value.sql.call_args.args[0]
+                assert 'pg_catalog.pg_stat_activity' in sql and web in sql and worker in sql and 'query' not in sql
 print('Fresh-copy rehearsal outputs remain held, bound, and approved for the exact live database and requested revision.')

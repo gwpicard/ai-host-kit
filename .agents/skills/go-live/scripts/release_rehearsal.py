@@ -28,7 +28,9 @@ for name in ('migration_node','live_copy_node'):
     sys.modules[name]=module
     exec(compile(packet[name],name,'exec'),module.__dict__)
 target=packet['target']
-if packet['cleanup']:
+if packet['stage']=='attachment':
+    print(json.dumps({'attached':module.attachment_observed(target)}))
+elif packet['stage']=='cleanup':
     import urllib.request
     metadata=urllib.request.build_opener(urllib.request.ProxyHandler({}))
     with metadata.open('http://169.254.169.254/hetzner/v1/metadata/instance-id',timeout=5) as response:
@@ -41,16 +43,17 @@ else:
 """
 
 
-def remote(place, target, cleanup=False):
+def remote(place, target, *, stage='rehearse'):
     packet = {name:(SCRIPTS/(name+'.py')).read_text() for name in ('migration_node','live_copy_node')}
-    packet.update(target=target,init=local_preview.INIT,cleanup=cleanup)
+    packet.update(target=target,init=local_preview.INIT,stage=stage)
     address=pg.tailnet_address(place['infrastructure']['tailnet_ipv4'])
     reply=subprocess.run(['tailscale','ssh','root@'+address,shlex.join(['python3','-c',RUNNER])],
                          input=json.dumps(packet),capture_output=True,text=True,timeout=235,env=pg.tailscale_env())
     pg.require(reply.returncode==0 and len(reply.stdout)<=128,'Could not verify the rehearsal and its cleanup.')
     result=json.loads(reply.stdout)
-    pg.require(result=={} if cleanup else result in (
-        {'rehearsal':'failed'}, {'rehearsal':'passed','migrations':len(target['hashes'])}),
+    expected={'cleanup':[{}], 'attachment':[{'attached':True}],
+              'rehearse':[{'rehearsal':'failed'},{'rehearsal':'passed','migrations':len(target['hashes'])}]}
+    pg.require(result in expected[stage],
         'The server returned an unexpected rehearsal result.')
     return result
 
@@ -66,7 +69,7 @@ def selection(args,root,folder,request,record):
     place, target, _=migrate.select_target(args,handover,source)
     active, verified=receipt(args.deployment,place,record)
     pg.require(verified.timestamp()<=time.time() and active.get('access')=='private'
-               and active.get('database_uuid')==target['uuid'] and active['commit']!=args.commit
+               and ('database_uuid' not in active or active['database_uuid']==target['uuid']) and active['commit']!=args.commit
                and record.get('health_address')==active['origin']+'/api/health',
                'Use the verified active release whose database is attached to this service.')
     pg.require(subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',active['commit'],args.commit],
@@ -81,6 +84,10 @@ def selection(args,root,folder,request,record):
     pg.require(runtime_check.inspect(running,allowed_states=('verified',))[0]==0 and
                tool_request.observe(record,active['commit'])[0]==0,
                'Current private routing, running containers or database health could not be verified.')
+    if 'database_uuid' not in active:
+        target.update(active_service=active['uuid'],active_image=active['image_id'])
+        pg.require(remote(place,target,stage='attachment')=={'attached':True},
+                   'The existing web and worker connections could not be tied to the selected database.')
     target['operation']=pg.fingerprint([folder.name,request,record,target,active['commit'],active['image_id']])
     target['previous_hashes']=previous['hashes']
     effect=dict(action='tool-rehearse-release',place_sha256=pg.fingerprint(place),plan_sha256=pg.fingerprint(target),
@@ -127,7 +134,7 @@ def run(args):
                    and saved['effect']['plan_sha256']==pg.fingerprint(saved['target']),'The saved rehearsal target differs.')
         pg.gate.match_effect(saved['effect'],args.approval)
         with pg.place_lock(place):
-            remote(place,saved['target'],cleanup=True)
+            remote(place,saved['target'],stage='cleanup')
         return 0
     root,folder,request,record=selected_exchange(args)
     place,target,effect=selection(args,root,folder,request,record)

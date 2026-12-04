@@ -1,7 +1,9 @@
 # Rehearse a release migration
 
 Use this route for a private Coolify service with a verified deployment receipt
-that identifies its database. The source must have the complete ledger from the
+that identifies its database. For an older receipt, Host instead checks that both
+the active web and worker containers are connected to the selected database
+as the application role. This reads connection metadata only. The source must have the complete ledger from the
 currently running release. The candidate must add SQL migrations in a descendant
 commit, with a matching image already built on that server. This recipe handles
 PostgreSQL 17 databases up to 128 MiB.
