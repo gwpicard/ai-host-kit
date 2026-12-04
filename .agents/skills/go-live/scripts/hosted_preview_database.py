@@ -145,6 +145,13 @@ def body_for(plan):
     return dict(plan['binding']['body'], description='Host Kit preview reservation ' + pg.fingerprint(plan))
 
 
+def database_label(binding):
+    # The generated name contains one displayable prefix and one non-secret Git-derived identifier.
+    # Keep both visible without treating a long generated label as a credential in the approval text.
+    suffix = binding['body']['name'].rsplit('-', 1)[1]
+    return f"The database name starts with preview_pr_{binding['pull']}_ and ends with {suffix}."
+
+
 def review(plan):
     binding = plan['binding']
     body = body_for(plan)
@@ -152,9 +159,9 @@ def review(plan):
         action='tool-reserve-preview-database',
         place_sha256=binding['place_sha256'],
         plan_sha256=pg.fingerprint(plan),
-        effect=f"Reserve stopped private PostgreSQL resource {body['name']} for {binding['repository']} "
-        f"pull request {binding['pull']} at {binding['commit']} on {binding['place']}. "
-        f"Coolify environment {body['environment_uuid']} gets database {body['postgres_db']}. "
+        effect=f"Reserve a stopped private PostgreSQL resource for {binding['repository']} "
+        f"pull request {binding['pull']} at {binding['commit'][:12]} on {binding['place']}. "
+        f"Use Coolify environment {body['environment_uuid']}. {database_label(binding)} "
         f"The preview server is {binding['preview_server']}. The recorded live database {binding['live_uuid']} "
         f"on {binding['live_place']} (server {binding['live_server']}) stays separate. Coolify generates its "
         "administrator password. Coolify and server administrators can manage the reservation. "
@@ -195,7 +202,7 @@ def stopped_on_server(place, uuid):
     )
 
 
-def inspect(place, api, plan, receipt):
+def resource(place, api, plan, receipt):
     binding = plan['binding']
     body = body_for(plan)
     marker(place, plan, 'observe')
@@ -216,10 +223,15 @@ def inspect(place, api, plan, receipt):
         and row.get('is_public') is False
         and 'public_port' in row
         and row['public_port'] is None
-        and not row.get('ports_mappings')
-        and str(row.get('status', '')).split(':')[0] in ('stopped', 'exited'),
-        'The preview resource differs from the reviewed private, stopped database.',
+        and not row.get('ports_mappings'),
+        'The preview resource differs from the reviewed private database.',
     )
+    return uuid, row
+
+
+def inspect(place, api, plan, receipt):
+    uuid, row = resource(place, api, plan, receipt)
+    pg.require(str(row.get('status', '')).split(':')[0] in ('stopped', 'exited'), 'The preview database must be stopped.')
     stopped_on_server(place, uuid)
     return uuid
 
@@ -280,9 +292,7 @@ def execute(args):
     print('Verified a separate, stopped preview database. The application has no preview address.')
 
 
-if __name__ == '__main__':
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('stage', choices=('plan', 'reserve', 'check'))
+def arguments(parser):
     for field in ('repo', 'place', 'live-database'):
         parser.add_argument('--' + field, required=True, type=Path)
     parser.add_argument('--pull-request', required=True, type=int)
@@ -292,6 +302,12 @@ if __name__ == '__main__':
     parser.add_argument('--preview-place', type=Path)
     parser.add_argument('--preview-secrets', type=Path)
     parser.add_argument('--approval', type=Path)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('stage', choices=('plan', 'reserve', 'check'))
+    arguments(parser)
     args = parser.parse_args()
     if (args.stage == 'reserve') != bool(args.approval):
         parser.error('Only reserve takes and requires a fresh approval path.')

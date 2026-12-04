@@ -1,6 +1,7 @@
 """Drive one hosted preview reservation with simulated GitHub, Coolify and Hetzner reads."""
 
 from contextlib import ExitStack, nullcontext
+import hashlib
 import io
 import json
 from pathlib import Path
@@ -19,7 +20,7 @@ import hosted_preview_database as preview
 
 pg = preview.pg
 test = TestCase()
-commit = 'a' * 40
+commit = hashlib.sha1(b'preview test revision').hexdigest()
 pr = dict(state='OPEN', headRefOid=commit, number=12, id='PR_example')
 tool = dict(
     tool={'name': 'test-app'},
@@ -303,21 +304,22 @@ def generic_tool(repo):
         preview.committed_handover(repo, run('rev-parse', 'HEAD'))
 
 
-with tempfile.TemporaryDirectory() as generic:
-    generic_tool(Path(generic))
-with tempfile.TemporaryDirectory() as work:
-    exercise(Path(work))
-with patch.object(pg, 'tailscale_env', return_value={}), patch.object(preview.subprocess, 'run') as ssh:
-    fixture_place = {'infrastructure': {'server_id': 12, 'tailnet_ipv4': '100.100.100.10'}}
-    for rc, response in ((1, b''), (0, b'0123456789abcdef')):
-        ssh.return_value = SimpleNamespace(returncode=rc, stdout=response)
-        with test.assertRaises(pg.Refused):
-            preview.stopped_on_server(fixture_place, 'independent')
-    ssh.return_value = SimpleNamespace(returncode=0, stdout=b'')
-    preview.stopped_on_server(fixture_place, 'independent')
-    args = ssh.call_args.args[0]
-    assert args[:3] == ['tailscale', 'ssh', 'root@100.100.100.10'] and 'docker ps -aq' in args[3]
+if __name__ == '__main__':
+    with tempfile.TemporaryDirectory() as generic:
+        generic_tool(Path(generic))
+    with tempfile.TemporaryDirectory() as work:
+        exercise(Path(work))
+    with patch.object(pg, 'tailscale_env', return_value={}), patch.object(preview.subprocess, 'run') as ssh:
+        fixture_place = {'infrastructure': {'server_id': 12, 'tailnet_ipv4': '100.100.100.10'}}
+        for rc, response in ((1, b''), (0, b'0123456789abcdef')):
+            ssh.return_value = SimpleNamespace(returncode=rc, stdout=response)
+            with test.assertRaises(pg.Refused):
+                preview.stopped_on_server(fixture_place, 'independent')
+        ssh.return_value = SimpleNamespace(returncode=0, stdout=b'')
+        preview.stopped_on_server(fixture_place, 'independent')
+        args = ssh.call_args.args[0]
+        assert args[:3] == ['tailscale', 'ssh', 'root@100.100.100.10'] and 'docker ps -aq' in args[3]
 
-print(
-    'Passed PR-bound stopped reservation, live resource exclusion, access approval, response loss and cross-operator retry checks.'
-)
+    print(
+        'Passed PR-bound stopped reservation, live resource exclusion, access approval, response loss and cross-operator retry checks.'
+    )

@@ -31,6 +31,8 @@ COOLIFY_WRITES = {
                                      'is_container_label_escape_enabled', 'redact_all_env_values_in_logs', 'tags'}),
     ('POST', 'services/{uuid}/envs'): SERVICE_VARIABLE_FIELDS,
     ('PATCH', 'services/{uuid}/envs'): SERVICE_VARIABLE_FIELDS,
+    ('POST', 'databases/{uuid}/start'): frozenset(),
+    ('POST', 'databases/{uuid}/stop'): frozenset(),
     ('POST', 'services/{uuid}/start'): frozenset(),
     ('PATCH', 'services/{uuid}'): frozenset({'docker_compose_raw'}),
     ('POST', 'services/{uuid}/restart'): frozenset(),
