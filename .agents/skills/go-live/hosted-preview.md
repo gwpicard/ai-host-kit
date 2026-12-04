@@ -135,8 +135,14 @@ Complete the reservation, start and migration stages above. Then use
 `private_preview_settings.py plan` with the same arguments and `--image-id`,
 plus `--config <private-runtime-profile>`, `--live-files-plan
 <verified-live-file-plan>`, `--gate-password-file <protected-password>` and one
-or more `--runtime-key <protected-file>` arguments. The profile follows
-`runtime_profile.py`, including the separate bucket and recorded SMTP region.
+or more `--runtime-key <protected-file>` arguments. The live file plan must match the actual live place and its original handover.
+By default the original handover is `handover.json` beside the live database
+receipt, and the completed file check is `<live-plan-name>.attempt.json`.
+For older records, supply `--live-handover` and `--live-files-receipt` explicitly.
+A historical checked receipt must identify the same bucket, region, lifetime
+and successful access checks. The new PR handover can differ from the original.
+The profile follows `runtime_profile.py`, including the separate bucket and
+recorded SMTP region.
 Use a new random gate password with at least 24 characters in an owner-only
 file with mode `0600`. Keep it outside source, chat and command arguments.
 The effect names the server, source, image, storage and sign-in scope. Run

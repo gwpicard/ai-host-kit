@@ -76,6 +76,132 @@ def saved_preview(args):
     return place, plan, target, roles, path
 
 
+def live_files_target(args, tool):
+    live_place, journal = pg.current_place(args.place)
+    plan = pg.host_fit.rv.read_json(args.live_files_plan)
+    pg.require(
+        isinstance(plan, dict)
+        and set(plan) == {"target", "marker"}
+        and isinstance(plan["marker"], str)
+        and re.fullmatch(r"[0-9a-f]{64}", plan["marker"]),
+        "Select the original live file plan in its supported format.",
+    )
+    target = plan["target"]
+    fields = {
+        "tool",
+        "place",
+        "place_sha256",
+        "handover_sha256",
+        "credential_sha256",
+        "state",
+        "declared",
+        "bucket",
+        "region",
+        "lifetime",
+    }
+    pg.require(
+        isinstance(target, dict) and set(target) == fields,
+        "The original live file plan has missing or unrecognised target fields.",
+    )
+    pg.require(
+        target["place"] == live_place["place"]["name"]
+        and target["place_sha256"] == pg.fingerprint(live_place),
+        "The original file plan belongs to another live place.",
+    )
+    original_path = getattr(
+        args, "live_handover", None
+    ) or args.live_database.with_name("handover.json")
+    pg.require(
+        original_path.is_file(),
+        "Supply the original live handover with --live-handover.",
+    )
+    original = pg.host_fit.handover(original_path)
+    buckets = [
+        item
+        for item in original.get("files", {}).get("buckets", [])
+        if item["name"] == target["declared"]
+    ]
+    pg.require(
+        original["tool"]["name"] == target["tool"] == tool["tool"]["name"]
+        and target["handover_sha256"] == pg.fingerprint(original)
+        and original.get("files", {}).get("port") == "s3"
+        and len(buckets) == 1
+        and buckets[0]["private"] is True
+        and type(target["lifetime"]) is int
+        and target["lifetime"] == buckets[0]["link_minutes"] * 60,
+        "The live file plan differs from its original handover and declared private file scope.",
+    )
+    backend = pg.gate.s3_settings(journal["config"]["backend"])
+    pg.require(
+        target["state"] == backend
+        and isinstance(target["credential_sha256"], str)
+        and re.fullmatch(r"[0-9a-f]{64}", target["credential_sha256"])
+        and isinstance(target["bucket"], str)
+        and re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", target["bucket"])
+        and ".." not in target["bucket"]
+        and target["bucket"] != backend["bucket"]
+        and isinstance(target["region"], str)
+        and "https://" + target["region"] + ".your-objectstorage.com"
+        in pg.gate.S3_ENDPOINTS,
+        "The live file plan has an unsupported bucket, region or infrastructure-state target.",
+    )
+    result_path = getattr(
+        args, "live_files_receipt", None
+    ) or args.live_files_plan.with_name(args.live_files_plan.name + ".attempt.json")
+    pg.require(
+        result_path.is_file(),
+        "Supply the completed live file check with --live-files-receipt.",
+    )
+    result = pg.host_fit.rv.read_json(result_path)
+    if result.get("state") == "verified":
+        pg.require(
+            result.get("plan_sha256") == pg.fingerprint(plan)
+            and all(
+                result.get(key) is True
+                for key in (
+                    "anonymous_denied",
+                    "signed_bytes_verified",
+                    "expired_denied",
+                    "removed",
+                )
+            ),
+            "The completed live file check does not verify this original plan.",
+        )
+    else:
+        legacy_fields = {
+            "state",
+            "bucket",
+            "region",
+            "object",
+            "content_sha256",
+            "signed_lifetime_seconds",
+            "anonymous_status",
+            "signed_status",
+            "expired_status",
+            "infrastructure_bucket_status",
+            "deleted",
+        }
+        pg.require(
+            set(result) == legacy_fields
+            and result["state"] == "checked"
+            and result["bucket"] == target["bucket"]
+            and result["region"] == target["region"]
+            and result["signed_lifetime_seconds"] == target["lifetime"]
+            and result["anonymous_status"]
+            == result["expired_status"]
+            == result["infrastructure_bucket_status"]
+            == 403
+            and result["signed_status"] == 200
+            and result["deleted"] is True
+            and isinstance(result["object"], str)
+            and 0 < len(result["object"]) <= 1024
+            and isinstance(result["content_sha256"], str)
+            and re.fullmatch(r"[0-9a-f]{64}", result["content_sha256"]),
+            "The historical live file check differs from the original bucket, region or access results.",
+        )
+    return plan
+
+
 def selection(args, *, writing=False, teardown=False):
     place, plan, target, roles, path = (
         saved_preview(args)
@@ -99,12 +225,7 @@ def selection(args, *, writing=False, teardown=False):
         and set(tool["health"].get("checks", [])) == {"database", "worker"},
         "This private preview adapter requires the PostgreSQL template identity and health endpoints on port 3000.",
     )
-    original_files = pg.host_fit.rv.read_json(args.live_files_plan)
-    pg.require(
-        original_files["target"]["tool"] == tool["tool"]["name"]
-        and re.fullmatch(r"[0-9a-f]{64}", original_files["target"]["handover_sha256"]),
-        "Use this tool’s verified live file target before selecting separate preview storage. The preview handover can differ from its live revision.",
-    )
+    original_files = live_files_target(args, tool)
     pg.require(
         profile["staff"] == "none"
         and original_files["target"]["bucket"] != profile["storage"]["bucket"],
@@ -289,6 +410,8 @@ def add_args(parser):
     parser.add_argument("--image-id", required=True)
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--live-files-plan", type=Path, required=True)
+    parser.add_argument("--live-handover", type=Path)
+    parser.add_argument("--live-files-receipt", type=Path)
     parser.add_argument("--gate-password-file", type=Path)
     parser.add_argument("--runtime-key", action="append", type=Path, default=[])
 

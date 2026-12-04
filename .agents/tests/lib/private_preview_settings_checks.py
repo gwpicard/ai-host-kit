@@ -226,6 +226,13 @@ class ProtectedStaging(unittest.TestCase):
                 )
                 stack.enter_context(
                     patch.object(
+                        prepared,
+                        "live_files_target",
+                        return_value=documents[args.live_files_plan],
+                    )
+                )
+                stack.enter_context(
+                    patch.object(
                         prepared.settings,
                         "exchange",
                         side_effect=AssertionError(
@@ -236,6 +243,181 @@ class ProtectedStaging(unittest.TestCase):
                 result = prepared.selection(args, teardown=True)
             self.assertEqual(result[6], {"state": "teardown", "present": []})
             self.assertFalse(args.gate_password_file.exists())
+
+
+class LiveFileBoundary(unittest.TestCase):
+    def setUp(self):
+        import private_preview_settings as prepared
+
+        self.prepared = prepared
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        folder = Path(self.temp.name)
+        self.args = type(
+            "Args",
+            (),
+            dict(
+                place=folder / "live-place.json",
+                preview_place=folder / "different-preview-place.json",
+                live_database=folder / "live-db.json",
+                live_files_plan=folder / "live-files-plan.json",
+                live_handover=folder / "original-handover.json",
+                live_files_receipt=folder / "live-file-result.json",
+            ),
+        )()
+        for path in (self.args.live_handover, self.args.live_files_receipt):
+            path.write_text("{}")
+        self.place = {"place": {"name": "live"}, "infrastructure": {"server_id": 1}}
+        self.backend = {
+            "bucket": "state-bucket",
+            "key": "state",
+            "region": "fsn1",
+            "endpoint": "https://fsn1.your-objectstorage.com",
+            "workspace_key_prefix": "places",
+        }
+        self.original = {
+            "tool": {"name": "fixture"},
+            "files": {
+                "port": "s3",
+                "buckets": [
+                    {"name": "private-files", "private": True, "link_minutes": 1}
+                ],
+            },
+            "sign_in": {"staff_provider": "google"},
+        }
+        self.preview_tool = {
+            "tool": {"name": "fixture"},
+            "sign_in": {"staff_provider": "none"},
+        }
+        self.plan = {
+            "marker": "f" * 64,
+            "target": {
+                "tool": "fixture",
+                "place": "live",
+                "place_sha256": prepared.pg.fingerprint(self.place),
+                "handover_sha256": prepared.pg.fingerprint(self.original),
+                "credential_sha256": "c" * 64,
+                "state": self.backend.copy(),
+                "declared": "private-files",
+                "bucket": "original-live-files",
+                "region": "fsn1",
+                "lifetime": 60,
+            },
+        }
+        self.result = {
+            "state": "verified",
+            "plan_sha256": prepared.pg.fingerprint(self.plan),
+            "anonymous_denied": True,
+            "signed_bytes_verified": True,
+            "expired_denied": True,
+            "removed": True,
+        }
+        from contextlib import ExitStack
+
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.current = stack.enter_context(
+            patch.object(
+                prepared.pg,
+                "current_place",
+                return_value=(self.place, {"config": {"backend": {}}}),
+            )
+        )
+        stack.enter_context(
+            patch.object(prepared.pg.gate, "s3_settings", return_value=self.backend)
+        )
+        stack.enter_context(
+            patch.object(prepared.pg.host_fit, "handover", return_value=self.original)
+        )
+        stack.enter_context(
+            patch.object(
+                prepared.pg.host_fit.rv,
+                "read_json",
+                side_effect=lambda path: (
+                    self.plan if path == self.args.live_files_plan else self.result
+                ),
+            )
+        )
+
+    def read(self):
+        return self.prepared.live_files_target(self.args, self.preview_tool)
+
+    def test_original_live_place_and_old_handover_are_preserved_with_separate_preview_place(
+        self,
+    ):
+        self.assertEqual(self.read(), self.plan)
+        self.current.assert_called_once_with(self.args.place)
+        self.assertNotEqual(
+            self.plan["target"]["handover_sha256"],
+            self.prepared.pg.fingerprint(self.preview_tool),
+        )
+
+    def test_same_tool_plan_from_another_place_is_refused(self):
+        other = {"place": {"name": "live"}, "infrastructure": {"server_id": 999}}
+        self.plan["target"]["place_sha256"] = self.prepared.pg.fingerprint(other)
+        with self.assertRaisesRegex(self.prepared.pg.Refused, "another live place"):
+            self.read()
+
+    def test_declared_scope_lifetime_bucket_region_and_state_are_validated(self):
+        import copy
+
+        original = copy.deepcopy(self.plan)
+        for key, value in [
+            ("declared", "another-scope"),
+            ("lifetime", 59),
+            ("bucket", "../another"),
+            ("region", "unsupported"),
+            ("handover_sha256", "a" * 64),
+            ("state", {**self.backend, "bucket": "different-state"}),
+        ]:
+            self.plan = copy.deepcopy(original)
+            self.plan["target"][key] = value
+            with self.assertRaises(self.prepared.pg.Refused):
+                self.read()
+        self.plan = copy.deepcopy(original)
+        self.plan["target"]["unexpected"] = "extra"
+        with self.assertRaises(self.prepared.pg.Refused):
+            self.read()
+
+    def test_native_completed_check_is_bound_to_the_exact_plan(self):
+        self.result["plan_sha256"] = "a" * 64
+        with self.assertRaisesRegex(self.prepared.pg.Refused, "original plan"):
+            self.read()
+
+    def test_historical_checked_receipt_binds_original_physical_bucket_and_region(self):
+        self.result = {
+            "state": "checked",
+            "bucket": "original-live-files",
+            "region": "fsn1",
+            "object": "synthetic/object",
+            "content_sha256": "d" * 64,
+            "signed_lifetime_seconds": 60,
+            "anonymous_status": 403,
+            "signed_status": 200,
+            "expired_status": 403,
+            "infrastructure_bucket_status": 403,
+            "deleted": True,
+        }
+        self.assertEqual(self.read(), self.plan)
+        for key, value in [
+            ("bucket", "other-place-files"),
+            ("region", "hel1"),
+            ("signed_lifetime_seconds", 61),
+        ]:
+            old = self.result[key]
+            self.result[key] = value
+            with self.assertRaisesRegex(self.prepared.pg.Refused, "historical"):
+                self.read()
+            self.result[key] = old
+
+    def test_native_defaults_select_the_old_handover_and_completed_attempt(self):
+        self.args.live_handover = None
+        self.args.live_files_receipt = None
+        self.args.live_database.with_name("handover.json").write_text("{}")
+        self.args.live_files_plan.with_name(
+            self.args.live_files_plan.name + ".attempt.json"
+        ).write_text("{}")
+        self.assertEqual(self.read(), self.plan)
 
 
 if __name__ == "__main__":
