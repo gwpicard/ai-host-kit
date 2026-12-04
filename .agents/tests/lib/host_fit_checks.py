@@ -338,6 +338,37 @@ def proof_checks(m, work):
             assert line.split(':')[0] + ': needs one passed outcome with details' in m.proof_errors(target)
     proof.write_text(valid + valid.splitlines()[0] + '\n')
     assert m.menu(recipes) == []
+    # Invited-email evidence has a declared scope and three independently checked access outcomes.
+    scope = 'Sign-in scope: invited-email; experimental: google-workspace, microsoft-entra'
+    access = 'Access checks: invited-viewer=passed, signed-out=refused, outsider=refused'
+    invited = valid.replace('Company sign-in:', 'Sign-in and access:') + '\n' + scope + '\n' + access + '\n'
+    proof.write_text(invited)
+    assert m.menu(recipes) == ['azure']
+    previous_recipes, previous_menu = m.RECIPES, m.menu
+    try:
+        m.RECIPES = recipes
+        m.menu = lambda: previous_menu(recipes)
+        h = m.handover(FIXTURES / 'handover/valid.json')
+        result = m.suggest(h, {'cloud': 'azure', 'care': 'managed'})
+        assert result['proven'] and any('invited-email access' in line and 'experimental and unverified' in line for line in result['lines'])
+        (target / 'capabilities.json').write_text('{}\n')
+        assert all(row['status'] == 'unknown' for row in m.fit(h, target) if row['field'].startswith('sign_in'))
+    finally:
+        m.RECIPES, m.menu = previous_recipes, previous_menu
+    rejected = [invited.replace(scope, ''), invited.replace(scope, scope + '\n' + scope),
+                invited.replace('experimental:', 'supported:'), invited.replace('invited-email;', 'google-workspace;'),
+                invited + 'Company sign-in: passed - a viewer cannot establish company access\n',
+                invited.replace('Sign-in and access:', 'Company sign-in:'),
+                invited.replace(access, ''), invited + access + '\n']
+    for value in ('invited-viewer=passed', 'signed-out=refused', 'outsider=refused'):
+        rejected.append(invited.replace(value, value.split('=')[0] + '=unknown'))
+    for area in ('Provision', 'Deploy', 'Sign-in and access', 'Files', 'Jobs', 'Backup and restore', 'Previews', 'Rollback'):
+        line = next(line for line in invited.splitlines() if line.startswith(area + ':'))
+        rejected.extend((invited.replace(line, ''), invited.replace(line, line.replace('passed', 'failed')),
+                         invited.replace(line, line + '\n' + line), invited.replace(line, area + ': passed - No real run yet')))
+    for text in rejected:
+        proof.write_text(text)
+        assert m.menu(recipes) == [], text
     proof.unlink()
     assert m.menu(recipes) == []
 

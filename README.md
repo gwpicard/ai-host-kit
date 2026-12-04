@@ -27,6 +27,11 @@ Use `/setup-hosting` to compare each hosting option with the tool's requirements
 
 On that place, `/go-live` can build a committed image, prepare its database and start a private web process and worker. Use `/check-live` to read the running commit, database and worker health. Use `/change-live` to review a rollout or return a compatible service to an earlier retained image. A first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md) · [Release and rollback](.agents/skills/change-live/private-update.md)
 
+The first release acceptance targets private invited-email access. Google
+Workspace and Microsoft Entra sign-in remain experimental and unverified.
+Read the recorded recipe scope before choosing it. A private email viewer's
+successful sign-in establishes only that viewer's access. [Recorded-run scope](.agents/skills/host-fit/proof-format.md)
+
 ## Install the beta
 
 From your project folder, choose one route. For Claude Code:

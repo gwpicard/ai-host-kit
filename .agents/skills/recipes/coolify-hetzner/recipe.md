@@ -10,10 +10,13 @@ Plan terms: Not checked
 Provisioning: tofu/hetzner-server
 Regions: Germany and Finland for this server and object storage pair
 
-This recipe stays off the menu. Empty-Place creation has offline checks only.
-There is no `PROVEN.md`. Tool-level capabilities remain unknown except for the
-recorded UK shortfall in `capabilities.json`. The command sequence and recovery
-steps are in [setup.md](setup.md).
+This recipe stays off the proven menu until its complete real-run record is
+accepted. There is no `PROVEN.md`. Tool-level capabilities remain unknown
+except for the recorded UK shortfall in `capabilities.json`. Release acceptance
+targets private invited-email access. Google Workspace and Microsoft Entra
+remain experimental and unverified. The recorded-run format in the host-fit skill
+keeps that access scope explicit. The command sequence and recovery steps are
+in [setup.md](setup.md).
 The [versioned console page map](console-pages.json) owns every Place console
 URL, menu path, button, field and one-time warning. Use `setup.py console
 --page provider.entry` to print and open an entry before collecting its value.

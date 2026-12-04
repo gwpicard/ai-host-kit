@@ -189,7 +189,20 @@ def proof_errors(recipe):
         date.fromisoformat(match[1])
     except ValueError:
         errors.append('Real run: needs one valid date and named versions')
-    for area in PROOF_AREAS:
+    scopes = [line for line in lines if line.startswith('Sign-in scope:')]
+    areas = PROOF_AREAS
+    if scopes:
+        if scopes != ['Sign-in scope: invited-email; experimental: google-workspace, microsoft-entra']:
+            errors.append('Sign-in scope: needs the supported invited-email scope and experimental directories')
+        areas = tuple('Sign-in and access' if area == 'Company sign-in' else area for area in areas)
+        checks = [line for line in lines if line.startswith('Access checks:')]
+        if checks != ['Access checks: invited-viewer=passed, signed-out=refused, outsider=refused']:
+            errors.append('Access checks: needs invited viewer access and signed-out and outsider refusal')
+        if any(line.startswith('Company sign-in:') for line in lines):
+            errors.append('Company sign-in: cannot be claimed by an invited-email proof')
+    elif any(line.startswith(('Sign-in and access:', 'Access checks:')) for line in lines):
+        errors.append('Sign-in scope: required for invited-email access evidence')
+    for area in areas:
         outcomes = [line for line in lines if line.startswith(area + ':')]
         if len(outcomes) != 1 or not re.fullmatch(re.escape(area) + r': passed - \S[^\r\n]*', outcomes[0]):
             errors.append(area + ': needs one passed outcome with details')
@@ -263,6 +276,8 @@ def suggest(h, a, place=None):
     # A nearest proven option is preferred for an unsupported cloud wish.
     if wish and not previous and proven_hosts and host not in proven_hosts:
         host = next((x for x in [host] + alternatives + list(HOSTS) if x in proven_hosts), host)
+    if host in proven_hosts and any(line.startswith('Sign-in scope:') for line in (RECIPES / host / 'PROVEN.md').read_text().splitlines()):
+        lines.append('This recipe is proven for invited-email access. Google Workspace and Microsoft Entra remain experimental and unverified.')
     key = 'azure-required' if host == 'azure' and cloud == 'azure' else host
     trade_off = TRADE[key]
     if wish:
