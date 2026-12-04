@@ -187,6 +187,31 @@ def question_checks(m, work):
     assert all('residency' not in q['id'] for q in m.questions(h))
 
 
+@contextlib.contextmanager
+def unproven_fixture(m, work):
+    """Fixed routing cases own their proof state, independent of released recipes."""
+    recipes = work / 'unproven-recipes'
+    shutil.copytree(m.RECIPES, recipes)
+    for proof in recipes.glob('*/PROVEN.md'):
+        proof.unlink()
+    previous_recipes, previous_menu = m.RECIPES, m.menu
+    m.RECIPES = recipes
+    m.menu = lambda recipes=recipes, explain=False: previous_menu(recipes, explain)
+    try:
+        yield recipes
+    finally:
+        m.RECIPES, m.menu = previous_recipes, previous_menu
+        shutil.rmtree(recipes)
+
+
+def unproven_cases(check):
+    def isolated(m, work):
+        with unproven_fixture(m, work):
+            check(m, work)
+    return isolated
+
+
+@unproven_cases
 def suggestion_checks(m, work):
     trade = json.loads((EXPECTED / 'trade-offs.json').read_text())
     for path in sorted((ROOT / '.agents/tests/replays/host-choice').glob('*.json')):
@@ -217,13 +242,39 @@ def suggestion_checks(m, work):
     assert m.suggest(h, {'cloud':'none','care':'managed','long_work':False})['host'] == 'azure'
 
 
+def proven_suggestion_checks(m, work):
+    with unproven_fixture(m, work) as recipes:
+        target = recipes / 'coolify-hetzner'
+        invited = (EXPECTED / 'proof/valid.md').read_text().replace('Company sign-in:', 'Sign-in and access:')
+        invited += '\nSign-in scope: invited-email; experimental: google-workspace, microsoft-entra\n'
+        invited += 'Access checks: invited-viewer=passed, signed-out=refused, outsider=refused\n'
+        (target / 'PROVEN.md').write_text(invited)
+        assert m.menu() == ['coolify-hetzner']
+        for name in ('aws', 'google-cloud'):
+            case = json.loads((ROOT / '.agents/tests/replays/host-choice' / (name + '.json')).read_text())
+            result = m.suggest(case['handover'], case['expected']['answers'], case['place'])
+            assert result['host'] == 'coolify-hetzner' and result['proven']
+            assert result['proof'] == 'proven' and result['wish'] == name
+            assert 'proven for invited-email access' in '\n'.join(result['lines'])
+            assert 'experimental and unverified' in '\n'.join(result['lines'])
+        case = json.loads((ROOT / '.agents/tests/replays/host-choice/existing-place.json').read_text())
+        case['place']['place']['provider'] = 'Vercel'
+        result = m.suggest(case['handover'], case['expected']['answers'], case['place'])
+        assert result['host'] == 'vercel-postgres'
+        assert not result['proven'], 'proven alternative displaced the existing place'
+
+
 def recipe_checks(m, work):
-    assert m.menu() == []
+    assert m.menu() == sorted(p.name for p in m.RECIPES.iterdir()
+                              if p.is_dir() and not m.proof_errors(p))
     assert {p.name for p in m.RECIPES.iterdir()} == set(m.HOSTS)
     assert m.check_recipes() == {'checked':True}
     recipes = work / 'recipes'
     if recipes.exists():shutil.rmtree(recipes)
     shutil.copytree(m.RECIPES, recipes)
+    for proof in recipes.glob('*/PROVEN.md'):
+        proof.unlink()
+    assert m.menu(recipes) == []
     target = recipes / 'azure'
     (target / 'PROVEN.md').write_bytes((EXPECTED / 'proof/valid.md').read_bytes())
     assert m.menu(recipes) == ['azure']
@@ -240,6 +291,7 @@ def recipe_checks(m, work):
     else:raise AssertionError('capability without section passed')
 
 
+@unproven_cases
 def record_checks(m, work):
     case = json.loads((ROOT / '.agents/tests/replays/host-choice/uk-accepted.json').read_text())
     h, a = case['handover'], case['expected']['answers']
@@ -311,6 +363,10 @@ def replay_checks(m, work):
     script = tree / '.agents/tools/replay-host-choice.py'
     script.parent.mkdir(parents=True)
     shutil.copy2(ROOT / '.agents/tools/replay-host-choice.py', script)
+    # A complete source proof must not enter the replay's deliberately unproven world.
+    inherited_proof = tree / '.agents/skills/host-fit/resources/recipes/coolify-hetzner/PROVEN.md'
+    inherited_proof.write_bytes((EXPECTED / 'proof/valid.md').read_bytes())
+    proof_before = inherited_proof.read_bytes()
     skill = tree / '.agents/skills/host-fit/SKILL.md'
     command = [sys.executable, script, '--dry', '--case', 'azure']
     run(command)
@@ -355,7 +411,8 @@ def replay_checks(m, work):
         finally:
             path.write_text(original)
         run(command)
-    print('Replay command mutations restored; dry mode passed without a model.')
+    assert inherited_proof.read_bytes() == proof_before, 'replay changed the source proof'
+    print('Replay command mutations restored; inherited proof stayed unchanged and dry mode passed without a model.')
 
 
 def future_need_checks(m, work):
@@ -547,7 +604,7 @@ def wildcard_checks(m, work):
         assert m.condition_result(condition, h) == outcome, items
 
 
-CHECKS = {'measured capabilities':measured_capability_checks,'fit':fit_checks,'questions':question_checks,'suggestions':suggestion_checks,'recipes':recipe_checks,'records':record_checks,'schemas':schema_checks,'replays':replay_checks,
+CHECKS = {'measured capabilities':measured_capability_checks,'fit':fit_checks,'questions':question_checks,'suggestions':suggestion_checks,'proven suggestions':proven_suggestion_checks,'recipes':recipe_checks,'records':record_checks,'schemas':schema_checks,'replays':replay_checks,
           'future needs':future_need_checks, 'literal paths':path_checks, 'proof records':proof_checks,
           'required outcome markers':required_marker_checks, 'later section marker note':later_marker_note_checks,
           'later section marker outcome':later_marker_outcome_checks,

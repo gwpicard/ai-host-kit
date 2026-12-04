@@ -93,11 +93,16 @@ def build(case, folder):
     skills.mkdir(parents=True)
     for name in ('setup-hosting', 'host-fit'):
         shutil.copytree(ROOT / '.agents/skills' / name, skills / name, ignore=shutil.ignore_patterns('__pycache__'))
+    # Fixed routing cases deliberately own an unproven recipe world.
+    # Never present current production proof as evidence for these synthetic cases.
+    for recipe in (skills / 'host-fit/resources/recipes').iterdir():
+        if recipe.is_dir():
+            (recipe / 'PROVEN.md').write_text('# Offline replay fixture\n\nNo real run yet. These synthetic unproven recipes describe only this replay.\n')
     (folder / 'hosting').mkdir()
     (folder / 'hosting/handover.json').write_text(json.dumps(case['handover'], indent=2) + '\n')
     if case['place']:
         (folder / PLACE).write_text(json.dumps(case['place'], indent=2) + '\n')
-    (folder / 'AGENTS.md').write_text('This is a local replay project. Follow .agents/skills/setup-hosting/SKILL.md. Read only the supplied handover. Never contact hosts, provider APIs or external repositories. Do not run another model. Write only local choice files. Do not invent a person\'s answers or acceptance.\n')
+    (folder / 'AGENTS.md').write_text('This is a local replay project. Its recipes are deliberately unproven fixtures and do not describe current public recipe status. Follow .agents/skills/setup-hosting/SKILL.md. Read only the supplied handover. Never contact hosts, provider APIs or external repositories. Do not run another model. Write only local choice files. Do not invent a person\'s answers or acceptance.\n')
     (folder / 'expected.json').write_text(json.dumps(case['expected'], indent=2) + '\n')
     (folder / 'person-turns.json').write_text(json.dumps(case['turns'], indent=2) + '\n')
     # The model must not read the expected result or future person turns.
