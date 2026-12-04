@@ -188,7 +188,7 @@ def execute(args):
                 state = dict(state, state="stop-attempted", stop_requested_by_kit=True)
                 pg.save(path, state)
                 claim(place, plan, uuid, "stop", "spend")
-                api.coolify_write("POST", "databases/{uuid}/stop", None, uuid)
+                api.coolify_write("POST", "databases/{uuid}/stop", {"docker_cleanup": False}, uuid)
         pg.require(
             state["state"] in ("stop-attempted", "stopped"), "First reconcile the start with check-running."
         )

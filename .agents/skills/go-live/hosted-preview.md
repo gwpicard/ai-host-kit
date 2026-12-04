@@ -49,8 +49,7 @@ closure stops this database. The volume and Coolify definition still occupy
 space. A lost stop reply can be inspected with the same closure command.
 
 Database startup and closure use the deploy permission in the pinned Coolify
-API. The preview application, its audience gate and the removal of its route,
-resource and data require separate work. [Coolify database routes](https://github.com/coollabsio/coolify/blob/v4.7.5/routes/api.php)
+API. Use the migration and retirement steps below for the database. The application and its public gate use the owner-selected preview host. [Coolify database routes](https://github.com/coollabsio/coolify/blob/v4.7.5/routes/api.php)
 
 ## Migrate the database and prepare role credentials
 
@@ -102,3 +101,21 @@ python3 <go-live-skill>/scripts/hosted_preview_access.py check-closed \
 ```
 
 This sends an anonymous request and records an explicit HTTP 404 or 410. DNS failures, certificate errors and timeouts cannot confirm removal of a route. Check the provider separately for the removal of the application, routing rule, database, volume and credentials. This observer reads a preconfigured route. Creating or retiring those resources requires its own approved operation.
+
+## Retire the isolated preview database
+
+After the revision has closed or moved, first stop and remove the preview application and its route through the selected hosting setup. Run the database watcher or `close-if-finished` with its original approval. Then plan retirement of the stopped, migrated database. The regular place credential reads the live and preview environments. The server checks its configured volumes and the two private credential directories without reading application rows.
+
+```sh
+python3 <go-live-skill>/scripts/hosted_preview_retire.py plan \
+  --repo "$repo" --pull-request "$pr" --commit "$commit" --place "$place" \
+  --live-database "$live_database" --preview-environment "$environment"
+```
+
+Include the same separate `--preview-place` and credential-file options used for the reservation. The plan keeps the original database and storage UUIDs, the verified volume fingerprint and the migration handoff binding. Retirement permanently removes the preview rows. A custom mount, another container using the volume or credential directories, additional settings, or a database backup schedule stops the plan.
+
+For retirement, use a separate short-lived Coolify token restricted to the **one preview database** with Delete permission. Keep the ordinary team token as it is. The pinned API cannot report the current token’s resource scope, so check the restriction in Coolify. Supply the separate token at the hidden prompt or store it under `COOLIFY_PREVIEW_RETIRE_TOKEN` in the protected preview-place settings.
+
+Run `retire` with the same arguments and a new `--approval "$retirement_approval"`. Keep the preview environment unchanged during this operation. Coolify’s storage endpoint rejects the unlink if the registered volume has a backup schedule. Host Kit then queues removal of the database definition and configuration with provider volume deletion, network deletion and general Docker cleanup disabled. It verifies provider absence before removing the unused, matching Docker volume and the preview database credentials. Server-side operation markers remain for replay protection.
+
+If Coolify is still processing the deletion or a response was lost, run `reconcile` with the same arguments and the original approval. A submitted provider request is never resent. A resource that still exists after an uncertain request needs inspection. After success, use `check` with the same arguments and no approval to re-read the provider and server. This database receipt covers the storage definition, provider configuration, data volume and staged credentials. Keep the separate route and application removal evidence for the preview as a whole. [Coolify database and storage API](https://github.com/coollabsio/coolify/blob/v4.7.5/app/Http/Controllers/Api/DatabasesController.php)

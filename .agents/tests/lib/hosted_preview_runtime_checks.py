@@ -48,7 +48,7 @@ class Runtime(Provider):
             return super().send(req, timeout)
         action = req.full_url.rsplit("/", 1)[1]
         assert req.full_url.endswith("/databases/independent/" + action) and action in ("start", "stop")
-        assert req.get_method() == "POST" and json.loads(req.data) == {}
+        assert req.get_method() == "POST" and json.loads(req.data) == ({"docker_cleanup": False} if action == "stop" else {})
         self.sent.append(action)
         self.container_exists = action == "start"
         self.rows[0]["status"] = "running:healthy" if self.container_exists else "exited:unhealthy"

@@ -32,7 +32,7 @@ COOLIFY_WRITES = {
     ('POST', 'services/{uuid}/envs'): SERVICE_VARIABLE_FIELDS,
     ('PATCH', 'services/{uuid}/envs'): SERVICE_VARIABLE_FIELDS,
     ('POST', 'databases/{uuid}/start'): frozenset(),
-    ('POST', 'databases/{uuid}/stop'): frozenset(),
+    ('POST', 'databases/{uuid}/stop'): frozenset({'docker_cleanup'}),
     ('POST', 'services/{uuid}/start'): frozenset(),
     ('PATCH', 'services/{uuid}'): frozenset({'docker_compose_raw'}),
     ('POST', 'services/{uuid}/restart'): frozenset(),
@@ -130,6 +130,9 @@ class API:
         if (method,route)==('PATCH','services/{uuid}'):
             require(set(body)=={'docker_compose_raw'} and isinstance(body['docker_compose_raw'],str) and body['docker_compose_raw'],
                     'A service definition update requires only the reviewed Compose source.')
+        if route == 'databases/{uuid}/stop':
+            require(body == {'docker_cleanup': False} and body['docker_cleanup'] is False,
+                    'Stop only the selected database and disable server-wide Docker cleanup.')
         if route == 'databases/postgresql':
             live = set(body) == fields - {'description'} and body['instant_deploy'] is True
             preview = (set(body) == fields and body['instant_deploy'] is False
@@ -163,6 +166,21 @@ class API:
         require(isinstance(identity,str) and re.fullmatch(r'[A-Za-z0-9-]{1,64}',identity) is not None,
                 'The Coolify write returned no identity; inspect the place before retrying.')
         return identity
+
+    def retire_preview(self, uuid, storage_uuid, token):
+        """Unlink the original storage or queue one isolated database deletion, with broad cleanup disabled."""
+        require(re.fullmatch(r'[A-Za-z0-9-]{1,64}', uuid) and token and token != self.coolify_token,
+                'Use the separate preview database retirement credential.')
+        route = 'databases/' + uuid
+        if storage_uuid is not None:
+            require(re.fullmatch(r'[A-Za-z0-9-]{1,64}', storage_uuid), 'Select the original preview storage UUID.')
+            route += '/storages/' + storage_uuid
+            expected = 'Storage deleted.'
+        else:
+            route += '?delete_configurations=true&delete_volumes=false&docker_cleanup=false&delete_connected_networks=false'
+            expected = 'Database deletion request queued.'
+        reply = self.request('DELETE', self.coolify_url(route), token)
+        require(reply == {'message': expected}, 'The preview retirement reply was uncertain. Inspect the saved attempt.')
 
     def create_project(self, name):
         return self.coolify_write('POST','projects',dict(name=name))
