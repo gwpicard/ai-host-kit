@@ -8,18 +8,48 @@ import secrets
 import shlex
 import subprocess
 import sys
+import tempfile
 from types import SimpleNamespace
 from urllib.error import URLError
 
 sys.dont_write_bytecode = True
-import migrate
-from migrate import pg
+import postgres as pg
 from pull_request import pull_state
 from remote_claim import claim_marker
 
 
 def read(api, route):
     return api.request('GET', api.coolify_url(route), api.coolify_token)
+
+
+def committed_handover(repo, commit):
+    """Read only the regular handover blob from the reviewed commit."""
+    git = ['git', '-C', str(repo)]
+
+    def output(*args):
+        return subprocess.check_output(git + list(args), stderr=subprocess.DEVNULL, timeout=15).strip()
+
+    pg.require(
+        output('rev-parse', '--verify', commit + '^{commit}').decode('ascii') == commit,
+        'The reviewed pull request revision must exist in the local repository.',
+    )
+    entry = output('ls-tree', commit, '--', 'hosting/handover.json')
+    regular = re.fullmatch(rb'100(?:644|755) blob ([a-f0-9]{40})\thosting/handover\.json', entry)
+    pg.require(regular, 'The reviewed commit needs a regular hosting/handover.json file.')
+    blob = regular[1].decode('ascii')
+    pg.require(
+        int(output('cat-file', '-s', blob)) <= 1024 * 1024,
+        'The preview reservation accepts a handover of up to 1 MiB.',
+    )
+    with tempfile.NamedTemporaryFile() as document:
+        subprocess.run(
+            git + ['cat-file', 'blob', blob],
+            stdout=document,
+            stderr=subprocess.DEVNULL,
+            check=True,
+            timeout=15,
+        )
+        return pg.host_fit.handover(Path(document.name))
 
 
 def select(args, *, open_head):
@@ -30,7 +60,7 @@ def select(args, *, open_head):
             pull['state'] == 'OPEN' and pull['headRefOid'] == args.commit,
             'The pull request must still be open at the selected revision.',
         )
-    tool, _ = migrate.committed_inputs(args.repo, args.commit)
+    tool = committed_handover(args.repo, args.commit)
     previews = tool.get('previews', {})
     pg.require(
         previews.get('wanted') is True and previews.get('data') == 'separate-database',
@@ -267,7 +297,7 @@ if __name__ == '__main__':
         parser.error('Only reserve takes and requires a fresh approval path.')
     try:
         execute(args)
-    except (pg.Refused, pg.gate.GateRefused, migrate.build_image.BuildRefused) as exc:
+    except (pg.Refused, pg.gate.GateRefused) as exc:
         sys.exit(str(exc))
     except (KeyError, AttributeError, OSError, TypeError, ValueError, URLError, subprocess.SubprocessError):
         sys.exit(
