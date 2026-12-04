@@ -1,7 +1,9 @@
 # Contributing
 
-AI Host Kit is beta and experimental. No host is proven and the commands are
-not built yet. This repository holds the maintainer source.
+Contributions change the kit's commands, checks and release machinery. This
+repository holds the maintainer source. Use the installed kit from an
+application's project. Recorded recipe runs define the checked outcomes and
+operating limits; see [PROMISES.md](docs/PROMISES.md).
 
 Report a problem with the kit version, installation route, coding agent,
 expected result and what happened. Include the smallest steps that reproduce

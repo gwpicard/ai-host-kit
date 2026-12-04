@@ -1,9 +1,11 @@
 # Reviewing a saved plan
 
-These local tools prepare and check approval. The Coolify on Hetzner module has offline provider-mocked checks. Secret-free
-bootstrap and the complete step that creates a place are not built. The hosting commands still stop after the local
-choice. Use these tools only with a reviewed OpenTofu configuration; a saved
-plan can contain provisioners and other executable work.
+These local tools prepare and check approval for saved plans and individual
+effects. The Coolify on Hetzner recipe uses them when creating and retiring a
+private place. Its [setup guide](../host-fit/resources/recipes/coolify-hetzner/setup.md)
+owns the sequence and recovery steps. Use these tools only with a reviewed
+OpenTofu configuration; a saved plan can contain provisioners and other
+executable work.
 
 The scripts require Python 3, the packages in
 `resources/schema-requirements.txt`, and OpenTofu 1.13.2 on `PATH`. Run them
