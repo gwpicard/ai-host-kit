@@ -79,7 +79,9 @@ def extras(api, uuid):
         )
     storages = reservation.read(api, "databases/" + uuid + "/storages")
     pg.require(
-        storages["file_storages"] == []
+        isinstance(storages, dict)
+        and set(storages) == {"file_storages", "persistent_storages"}
+        and storages["file_storages"] == []
         and isinstance(storages["persistent_storages"], list)
         and len(storages["persistent_storages"]) <= 1,
         "Only the original PostgreSQL data volume may be present.",
@@ -97,11 +99,18 @@ def provider(place, api, plan, uuid):
             if exc.code == 404:
                 return None
             raise
-        raise pg.Refused("The original database still exists outside the expected inventory.")
-    pg.require(matches == [uuid], "A different or duplicate preview database is present.")
+        raise pg.Refused(
+            "The original database still exists outside the expected inventory."
+        )
+    pg.require(
+        matches == [uuid], "A different or duplicate preview database is present."
+    )
     actual, row = reservation.resource(place, api, plan, {"uuid": uuid})
     pg.require(
-        actual == uuid and row["status"].split(":")[0] in ("stopped", "exited"),
+        actual == uuid
+        and row.get("uuid") == uuid
+        and isinstance(row.get("status"), str)
+        and row["status"].split(":")[0] in ("stopped", "exited"),
         "Retirement requires the original stopped database.",
     )
     reservation.stopped_on_server(place, uuid)
@@ -110,15 +119,25 @@ def provider(place, api, plan, uuid):
         return {"storage_uuid": None}
     item = rows[0]
     pg.require(
-        item["name"] == "postgres-data-" + uuid
-        and item["mount_path"] == "/var/lib/postgresql/data"
+        isinstance(item, dict)
+        and item.get("name") == "postgres-data-" + uuid
+        and item.get("mount_path") == "/var/lib/postgresql/data"
         and item.get("host_path") in (None, "")
         and "host_path" in item
-        and item["resource_id"] == row["id"]
-        and not item.get("standalone_sqlite_id"),
+        and item.get("resource_type") == "App\\Models\\StandalonePostgresql"
+        and type(item.get("resource_id")) is int
+        and item["resource_id"] > 0
+        # 4.7.5 hides database.id. The authenticated storages endpoint scopes
+        # this morph relation to the already verified public database UUID.
+        and (
+            "id" not in row
+            or (type(row["id"]) is int and item["resource_id"] == row["id"])
+        )
+        and "standalone_sqlite_id" in item
+        and item["standalone_sqlite_id"] is None,
         "The database storage is not its original dedicated volume.",
     )
-    return {"storage_uuid": pg.identity(item["uuid"])}
+    return {"storage_uuid": pg.identity(item.get("uuid"))}
 
 
 def effect(plan, uuid, selection):

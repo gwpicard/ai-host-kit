@@ -185,6 +185,101 @@ def route_checks():
         assert request.call_count == 2
 
 
+def serialized_storage_checks():
+    # Pinned4.7.5 database_by_uuid hides database.id, while its parent-scoped
+    # storages endpoint serializes the persistent-volume morph relation.
+    uid = "serialized-preview"
+    row = {"uuid": uid, "status": "exited:unhealthy"}
+    volume = {
+        "id": 7,
+        "name": "postgres-data-" + uid,
+        "mount_path": "/var/lib/postgresql/data",
+        "host_path": None,
+        "resource_type": "App\\Models\\StandalonePostgresql",
+        "resource_id": 4,
+        "uuid": "serialized-volume",
+        "standalone_sqlite_id": None,
+    }
+    state = {"row": row, "volume": volume, "storages": None}
+    calls = []
+
+    def read(api, path):
+        calls.append(path)
+        if path == "databases/" + uid + "/storages":
+            return (
+                state["storages"]
+                if state["storages"] is not None
+                else {"persistent_storages": [state["volume"]], "file_storages": []}
+            )
+        assert path in [
+            "databases/" + uid + "/" + name for name in ("envs", "backups", "tags")
+        ]
+        return []
+
+    with patch.object(retire.reservation, "body_for", return_value={}), patch.object(
+        retire.pg, "inventory", return_value=[uid]
+    ), patch.object(
+        retire.reservation, "resource", side_effect=lambda *a: (uid, state["row"])
+    ), patch.object(
+        retire.reservation, "stopped_on_server"
+    ), patch.object(
+        retire.reservation, "read", side_effect=read
+    ):
+        assert retire.provider({}, object(), {}, uid) == {
+            "storage_uuid": "serialized-volume"
+        }
+        assert "databases/" + uid + "/storages" in calls
+        for key, value in (
+            ("name", "postgres-data-other"),
+            ("mount_path", "/other"),
+            ("host_path", "/host"),
+            ("resource_type", "App\\Models\\StandaloneSqlite"),
+            ("resource_id", None),
+            ("resource_id", True),
+            ("resource_id", 0),
+            ("standalone_sqlite_id", 9),
+            ("uuid", "../foreign"),
+        ):
+            state["volume"] = {**volume, key: value}
+            with t.assertRaises(retire.pg.Refused):
+                retire.provider({}, object(), {}, uid)
+        for key in (
+            "host_path",
+            "resource_type",
+            "resource_id",
+            "standalone_sqlite_id",
+            "uuid",
+        ):
+            state["volume"] = {k: v for k, v in volume.items() if k != key}
+            with t.assertRaises(retire.pg.Refused):
+                retire.provider({}, object(), {}, uid)
+        state["volume"] = volume
+        for bad in (
+            {"uuid": "other", "status": "stopped"},
+            {**row, "id": 8},
+            {**row, "id": True},
+        ):
+            state["row"] = bad
+            with t.assertRaises(retire.pg.Refused):
+                retire.provider({}, object(), {}, uid)
+        state["row"] = {**row, "id": 4}
+        assert retire.provider({}, object(), {}, uid) == {
+            "storage_uuid": "serialized-volume"
+        }
+        state["row"] = row
+        for bad in (
+            {"persistent_storages": [volume, volume], "file_storages": []},
+            {"persistent_storages": [volume], "file_storages": [{}]},
+            {"persistent_storages": [volume]},
+            None,
+        ):
+            if bad is None:
+                continue
+            state["storages"] = bad
+            with t.assertRaises(retire.pg.Refused):
+                retire.provider({}, object(), {}, uid)
+
+
 def operations(tmp, *, scheduled=False):
     saved = tmp / "retire.json"
     approval = tmp / "approved"
@@ -205,6 +300,7 @@ def operations(tmp, *, scheduled=False):
         active=False,
         provider=True,
         storage=True,
+        storage_uuid="default-volume",
         backup=False,
         config_files=True,
         requests=[],
@@ -225,7 +321,9 @@ def operations(tmp, *, scheduled=False):
                         mount_path="/var/lib/postgresql/data",
                         host_path=None,
                         resource_id=4,
-                        uuid="default-volume",
+                        resource_type="App\\Models\\StandalonePostgresql",
+                        standalone_sqlite_id=None,
+                        uuid=st["storage_uuid"],
                     )
                 ]
                 if st["storage"]
@@ -276,7 +374,7 @@ def operations(tmp, *, scheduled=False):
         mock(retire, "remote", side_effect=remote)
         mock(retire.runtime, "active", side_effect=lambda *a: st["active"])
         mock(retire.runtime, "claim", side_effect=claim)
-        mock(retire.reservation, "resource", return_value=(uid, {"id": 4, "status": "stopped"}))
+        mock(retire.reservation, "resource", return_value=(uid, {"uuid": uid, "status": "stopped"}))
         mock(retire.reservation, "stopped_on_server")
         mock(retire.reservation, "read", side_effect=read)
         mock(retire.pg, "inventory", side_effect=lambda *a: [uid] if st["provider"] else [])
@@ -297,6 +395,11 @@ def operations(tmp, *, scheduled=False):
         st["backup"] = False
         retire.execute(args)
         args.stage = "retire"
+        st["storage_uuid"] = "replacement-volume"
+        with t.assertRaises(retire.pg.Refused):
+            retire.execute(args)
+        assert not st["requests"] and approve.call_count == 0
+        st["storage_uuid"] = "default-volume"
         with t.assertRaises(retire.pg.gate.GateRefused):
             retire.execute(args)
         assert not st["requests"]
@@ -334,6 +437,7 @@ with tempfile.TemporaryDirectory() as name_tmp:
     td = Path(name_tmp)
     node_checks(td)
     route_checks()
+    serialized_storage_checks()
     operations(td)
     blocked = td / "scheduled"
     blocked.mkdir()
