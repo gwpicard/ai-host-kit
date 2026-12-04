@@ -484,9 +484,19 @@ def pull_request_checks(work):
         document = yaml_document(path)
         assert document['permissions'] == {'contents': 'read'}
         assert 'pull_request_target' not in document.get('on', document.get('true'))
-        for job in document['jobs'].values():
-            assert 'if' not in job
-            assert any('checkout@' in s.get('uses', '') and s.get('with', {}).get('persist-credentials') is False for s in job['steps'])
+        release_jobs = {('prepare-release.yml', 'prepare'): {'contents': 'write', 'pull-requests': 'read'},
+                        ('verify-release.yml', 'verify'): {'contents': 'read'},
+                        ('verify-release.yml', 'promote-stable'): {'contents': 'write'}}
+        for job_id, job in document['jobs'].items():
+            key = (path.name, job_id)
+            if key in release_jobs:
+                assert job.get('if') == "github.repository == 'gwpicard/ai-host-kit'"
+                assert job.get('permissions', document['permissions']) == release_jobs[key]
+            else:
+                assert 'if' not in job
+                assert job.get('permissions', document['permissions']) == {'contents': 'read'}
+            expected_credentials = key == ('prepare-release.yml', 'prepare')
+            assert any('checkout@' in s.get('uses', '') and s.get('with', {}).get('persist-credentials') is expected_credentials for s in job['steps'])
     print('Missing categories pass with a notice; the opener refuses unknown categories; every base except main refused; workflow wiring passed.')
 
 
