@@ -20,7 +20,7 @@ pg = preview.pg
 test = TestCase()
 commit = 'a' * 40
 pr = dict(state='OPEN', headRefOid=commit, number=12, id='PR_example')
-tool = dict(tool={'name': 'test-app'}, previews={'wanted': True, 'data': 'separate-database'})
+tool = dict(tool={'name': 'test-app'}, previews={'wanted': True, 'data': 'separate-database', 'review_note': 'Use synthetic records'})
 live = dict(
     name='test-app-postgres',
     postgres_db='test_app',
