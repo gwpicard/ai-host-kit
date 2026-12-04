@@ -55,13 +55,14 @@ with tempfile.TemporaryDirectory() as temp:
     folder=Path(temp); api=Api()
     # Execute the shipped remote marker with isolated filesystem and metadata substitutes.
     # The remote storage layout, exclusive creation and digest comparison run unchanged.
-    code=app.MARKER.replace("Path('/var/lib/ai-host-kit-backup-claims')",repr(str(folder/'remote')))
+    from remote_claim import MARKER
+    code=MARKER.replace("Path('/var/lib/ai-host-kit-' + purpose + '-claims')",repr(str(folder/'remote')))
     code=code.replace("root = "+repr(str(folder/'remote')),"root = Path("+repr(str(folder/'remote'))+")")
     code=code.replace('response.read(64).decode().strip()',"'12'").replace(
         "with opener.open('http://169.254.169.254/hetzner/v1/metadata/instance-id', timeout=4) as response:",'if True:')
     code=code.replace('info.st_uid != 0','info.st_uid != os.getuid()')
     def marker(_, selected, action):
-        subprocess.run([sys.executable,'-c',code,action,'12',selected['database_uuid'],app.pg.fingerprint(selected)],
+        subprocess.run([sys.executable,'-c',code,action,'12',selected['database_uuid'],app.pg.fingerprint(selected),'backup'],
                        check=True,capture_output=True,timeout=5)
     path=folder/'backup-schedule-my-db.json'
     selection=(place,api,binding,effect)
