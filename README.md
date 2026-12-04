@@ -23,13 +23,9 @@ version, and checks that never change anything.
 | `/check-live` | You want to know whether a live tool is healthy. It will only read, and never change anything |
 | `/change-live` | Something about a live tool needs to change: undo a release, secrets, access, a restore test, a move, or retiring it |
 
-The choice step in `/setup-hosting` compares the handover with stub recipes,
-suggests a host and saves a local choice record. The experimental Coolify on
-Hetzner path can then prepare an empty place through separate approvals; only
-offline checks have run. `/check-live` can run the Coolify on Hetzner recipe's sampled
-read-only Place checks. Tool health checks, `/go-live` and `/change-live` remain
-stubs. The [offline Place recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md)
-records its commands and live-check limits. No host is proven.
+Use `/setup-hosting` to compare each hosting option with the tool's requirements and save your choice. Its experimental Coolify on Hetzner recipe can create a private place after you review the resources, cost and access. [Coolify on Hetzner recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md)
+
+On that place, `/go-live` can build a committed image, prepare its database and start a private web process and worker. Use `/check-live` to read the running commit, database and worker health. Use `/change-live` to review a rollout or return a compatible service to an earlier retained image. A first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md) · [Release and rollback](.agents/skills/change-live/private-update.md)
 
 ## Install the beta
 
