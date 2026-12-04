@@ -116,13 +116,23 @@ COMMIT;""",
 def exercise(scratch, selected, original, manifest, dump, obj):
     key, password = secrets.token_hex(20), secrets.token_hex(32)
     scratch.env.update(
-        RUSTFS_ACCESS_KEY=key, RUSTFS_SECRET_KEY=password, POSTGRES_PASSWORD=secrets.token_hex(24)
+        RUSTFS_ACCESS_KEY=key,
+        RUSTFS_SECRET_KEY=password,
+        POSTGRES_PASSWORD=secrets.token_hex(24),
+        POSTGRES_INITDB_ARGS="--auth-host=scram-sha-256 --auth-local=trust",
     )
     with ExitStack() as stack:
         pg_id = stack.enter_context(
             scratch.container(
                 "database",
-                ["--tmpfs", "/var/lib/postgresql/data:size=400m", "-e", "POSTGRES_PASSWORD"],
+                [
+                    "--tmpfs",
+                    "/var/lib/postgresql/data:size=400m",
+                    "-e",
+                    "POSTGRES_PASSWORD",
+                    "-e",
+                    "POSTGRES_INITDB_ARGS",
+                ],
                 POSTGRES,
             )
         )
@@ -148,6 +158,14 @@ def exercise(scratch, selected, original, manifest, dump, obj):
         )
         services = LocalServices(scratch, pg_id, s3, (key, password))
         wait_ready(services)
+        rules = services.sql(
+            "postgres",
+            """SELECT count(*) FROM pg_hba_file_rules
+            WHERE error IS NOT NULL OR (type LIKE 'host%' AND auth_method NOT IN ('scram-sha-256','reject'));""",
+        )
+        require(
+            rules == b"0", "Scratch TCP connections must require passwords before the application can run."
+        )
         services.sql("postgres", "CREATE ROLE tool_app; CREATE ROLE tool_owner; CREATE ROLE tool_auth;")
         verify_restores(services, manifest, dump, obj)
         isolated_access(services, selected, original, manifest)
