@@ -3,17 +3,18 @@
 Deploy target: Coolify on Hetzner
 Family: Coolify
 Command-line tools: OpenTofu 1.13.2, Python 3, Tailscale
-Last checked: 2026-11-16, public release files, offline mocks and stand-ins only
+Last checked: 2026-12-04, conditional template declarations and retained trial observations
 Last proven: Never
-Proven on: No recorded real run
+Proven on: No complete recorded real run
 Plan terms: Not checked
 Provisioning: tofu/hetzner-server
 Regions: Germany and Finland for this server and object storage pair
 
 This recipe stays off the proven menu until its complete real-run record is
-accepted. There is no `PROVEN.md`. Tool-level capabilities remain unknown
-except for the recorded UK shortfall in `capabilities.json`. Release acceptance
-targets private invited-email access. Google Workspace and Microsoft Entra
+accepted. There is no `PROVEN.md`. The conditional declarations in
+`capabilities.json` cover the measured private template values described below.
+Other requirements remain unknown. Release acceptance targets private
+invited-email access. Google Workspace and Microsoft Entra
 remain experimental and unverified. The recorded-run format in the host-fit skill
 keeps that access scope explicit. The command sequence and recovery steps are
 in [setup.md](setup.md).
@@ -244,8 +245,101 @@ matching SQL ledger does not establish application compatibility.
 Capabilities: `residency`
 
 How it works: The rented server module accepts German and Finnish locations.
-The checked planning facts give no UK location.
-How it is checked: Local fit checks report the UK shortfall; module validation
-refuses other locations. Placement of actual data has not been checked.
-Script: `tofu/hetzner-server/main.tf`.
-Who runs it: The maintainer runs mocks; actual placement needs a real run.
+The checked planning facts give no UK location. The trial server and object
+stores were in Germany.
+
+Local fit checks report the UK shortfall, and `tofu/hetzner-server/main.tf`
+refuses other locations. The operator checks each actual destination. Mail
+processing, readers and other destinations need their own checks before a
+whole-system EU residency claim. EU residency remains unknown in the fit report.
+
+
+## Going live
+
+Capabilities: `image.dockerfile`, `processes.web.command`, `processes.web.port`, `processes.worker.command`, `processes.migrate.command`, `processes.migrate.when`, `postgres.min_major`, `postgres.roles.migrate`, `postgres.roles.app`, `limits.outbound_internet`
+
+The checked template has a `Dockerfile`, commands `web`, `worker` and `migrate`,
+a web port of 3000 and migrations before release. The sibling go-live skill's
+`scripts/build_image.py`, `scripts/runtime_plan.py` and `scripts/runtime_check.py`
+bind the committed image and running roles to the reviewed deployment. The
+private trial ran both roles, applied its migrations and verified their health.
+
+`scripts/postgres.py` provisions PostgreSQL 17 and refuses additional extensions.
+PostgreSQL 17 meets a minimum-major requirement of 17 or lower. The measured
+migration role owns its schema, and the application role has neither ownership
+nor bypass-RLS authority. The provisioning plan requires an empty extension list.
+The newer authentication-role fields remain unknown in the fit report.
+
+The server exercised outbound SMTP and object-storage requests. The outbound
+internet declaration describes that available connection. Configuration names,
+request durations, memory limits and access to a particular external service
+need their own checks. The operator reviews each build, migration and release
+before the corresponding change.
+
+## Health
+
+Capabilities: `health.path`, `health.checks`, `health.commit_env`
+
+The measured shape is `/api/health`, the ordered checks `database` and `worker`,
+and the commit environment name `SOURCE_COMMIT`. The sibling check-live skill's
+`scripts/tool_health.py` reads these observations. The deployed trial reported
+the selected application commit, its database connection and a fresh worker
+heartbeat. The operator can repeat this read after a release. Other health
+paths and check combinations retain their explicit fit conditions.
+
+## Files
+
+Capabilities: `files.port`, `files.buckets.*.private`, `files.buckets.*.link_minutes`
+
+The private route uses S3 with a separate private application bucket. The
+sibling go-live skill's `scripts/files.py` verifies its dedicated key and bucket
+before a private write and signed read. The trial checked private reads,
+anonymous refusal and expiry refusal. Its signed link lasted 60 seconds, so
+the lifetime declaration is limited to one minute.
+
+The operator approves the named bucket and its credential. Logical bucket
+names and other storage adapters remain unknown. These declarations describe
+application file access. Recurring protection of every file, retention and a
+shared recovery point with the database still require their own verification.
+
+## Email
+
+Capabilities: `email.transport`, `email.inbound`
+
+The trial delivered an invited sign-in link through outbound SMTP. The sibling
+go-live skill's `scripts/runtime_profile.py` requires SMTP settings and refuses
+an inbound-mail requirement. The declared route has `email.inbound` set to
+false. The operator supplies the provider and sender through protected runtime
+settings. Sender-domain support and mail processing residency remain unknown.
+
+## Jobs
+
+Capabilities: `jobs.library`, `jobs.runner`
+
+The measured route uses pg-boss with a separate worker. The trial completed a
+document job and recorded its effect once in PostgreSQL. The sibling go-live
+skill's `scripts/runtime_profile.py` selects the worker mode, and
+`scripts/runtime_check.py` reads its heartbeat. The operator checks both the
+job's effect and worker health. Job durations and recurring schedules remain
+unknown.
+
+## Sign-in
+
+Capabilities: `sign_in.outsiders`
+
+The measured outsider route is an invited email link with outbound SMTP.
+The trial admitted its invited viewer, refused signed-out requests and refused
+an uninvited address. The application requires a current administrator-created
+invitation. The operator checks entry with the intended account and refusal
+with a separate outside account. Corporate directory fields remain unknown.
+Google Workspace and Microsoft Entra remain experimental and unverified.
+
+## Access
+
+Capabilities: `access`
+
+The measured service has private tailnet HTTPS and no public application port.
+The recipe's `scripts/check.py` reads the place, and the sibling check-live
+skill reads the application endpoint. Existing tailnet policy decides which
+devices can reach it, and application sign-in controls data access. The operator
+checks those two boundaries. Public service access remains unknown.
