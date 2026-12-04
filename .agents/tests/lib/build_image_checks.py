@@ -7,9 +7,10 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / '.agents/skills/go-live/scripts'))
+sys.path.insert(0, str(Path(os.environ.get('TEST_INSTALLED_HOST_SKILLS', ROOT/'.agents/skills'))/'go-live/scripts'))
 import build_image as stage
 
 @contextmanager
@@ -64,6 +65,7 @@ with tempfile.TemporaryDirectory() as work:
     executable('docker', '''
 case "$1" in
   info) exit 0 ;;
+  start|stop|restart) echo "$1" > "$WORK/service-state"; exit 0 ;;
   build) cat > "$WORK/received"; echo built >> "$WORK/builds"; echo "$CONTEXT" > "$WORK/existing" ;;
   image)
     test -f "$WORK/existing" || exit 1
@@ -82,9 +84,20 @@ esac
                               capture_output=True, env=env)
     assert send('456').returncode == 40
     assert not (repo / 'builds').exists()
-    assert send('123').stdout.decode().strip() == 'sha256:'+digest
+    place = dict(phase='place', choice={'host':'coolify-hetzner'}, place={'name':'demo'},
+                 infrastructure={'server_id':123,'tailnet_ipv4':'100.64.0.1'})
+    runtime = repo/'service-state'
+    for existing in ('stopped', 'running'):
+        runtime.write_text(existing)
+        with patch.object(stage.host_fit, 'read', return_value=place), \
+                patch.object(stage, 'local_state', return_value='apply recorded locally; current provider state unverified'):
+            _, _, effect = stage.build_effect(repo/'place.json', tool, commit, digest)
+        assert 'Starting, stopping or redeploying an application' in effect['effect']
+        assert 'stays stopped' not in effect['effect']
+        assert stage.gate.effect_sha(effect)
+        assert send('123').stdout.decode().strip() == 'sha256:'+digest
+        assert runtime.read_text() == existing
     assert (repo / 'received').read_bytes() == archive.getvalue()
-    assert send('123').returncode == 0
     (repo / 'existing').write_text('other-context')
     assert send('123').returncode == 42
     assert (repo / 'builds').read_text() == 'built\n'
