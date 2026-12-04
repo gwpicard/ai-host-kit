@@ -41,13 +41,13 @@ esac
 '''
 health = '''#!/bin/sh
 while IFS= read -r line; do [ "$line" = "$(printf '\\r')" ] && break; done
-printf 'HTTP/1.0 200 OK\\r\\nContent-Type: application/json\\r\\n\\r\\n'
 value=$(psql "$DATABASE_URL" -w -X -qAt -c 'SELECT value FROM preview_marker' 2>/dev/null)
 if test "$value" = preview; then
-  printf '{"status":"ok","database":"ok","jobs":"ok","commit":"%s"}' "$SOURCE_COMMIT"
+  body=$(printf '{"status":"ok","database":"ok","jobs":"ok","commit":"%s"}' "$SOURCE_COMMIT")
 else
-  printf '{"status":"unhealthy","database":"unavailable","jobs":"unknown"}'
+  body='{"status":"unhealthy","database":"unavailable","jobs":"unknown"}'
 fi
+printf 'HTTP/1.0 200 OK\\r\\nContent-Type: application/json\\r\\nContent-Length: %s\\r\\n\\r\\n%s' "${#body}" "$body"
 '''
 def cli(cmd, code=0, **kwargs):
     r = sp.run([str(s) for s in cmd],capture_output=True,check=False,text=True,timeout=kwargs.pop("timeout",140),**kwargs)
@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory() as work:
     cgi.chmod(0o755)
     sql=root/'db/migrations/001_records.sql'
     sql.parent.mkdir(parents=True)
-    sql.write_text("CREATE TABLE preview_marker(value text); INSERT INTO preview_marker VALUES ('preview'); GRANT SELECT ON preview_marker TO tool_app;\n")
+    sql.write_text("CREATE TABLE preview_marker(value text); INSERT INTO preview_marker VALUES ('preview'); GRANT USAGE ON SCHEMA public TO tool_app; GRANT SELECT ON preview_marker TO tool_app;\n")
     git('add','.')
     git('commit','-m','Initial fixture with a private database')
     control_commit=git('rev-parse','HEAD')
