@@ -60,13 +60,14 @@ class Database:
     def __init__(self, plan):
         self.plan = plan
         self.uuid = plan['uuid']
+        self.sql_container = self.uuid
         self.name = plan['database']
         require(re.fullmatch(r'[A-Za-z0-9-]{1,64}', self.uuid) and re.fullmatch(r'[a-z][a-z0-9_]{0,62}', self.name))
         self.roles = ['tool_owner','tool_app'] + (['tool_auth'] if plan['auth'] else [])
         self.members = ','.join("'"+r+"'" for r in self.roles)
 
     def sql(self, query):
-        return run(['docker', 'exec', '-i', self.uuid, 'psql', '-X', '-w', '-qAt',
+        return run(['docker', 'exec', '-i', self.sql_container, 'psql', '-X', '-w', '-qAt',
                     '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', self.name], query)
 
     def inspect(self):
@@ -278,12 +279,12 @@ def role_credentials(stage, db, store, packet, group=1000):
         return observe()
 
 
-def execute(stage, plan):
+def execute(stage, plan, *, database_class=Database):
     credentials = stage in ('credentials-observe', 'credentials-write')
     packet = plan if credentials else None
     if credentials:
         plan = packet['migration']
-    db = Database(plan)
+    db = database_class(plan)
     attachment, address = db.inspect()
     if stage == 'identify':
         return attachment

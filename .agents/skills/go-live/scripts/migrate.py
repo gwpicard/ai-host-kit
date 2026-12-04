@@ -69,6 +69,15 @@ def select_target(args, tool, source):
 
 def remote(stage, place, target):
     code = Path(__file__).with_name('migration_node.py').read_text()
+    if 'preview_reservation_sha256' in target.get('migration', target):
+        helper = Path(__file__).with_name('preview_migration_node.py').read_text()
+        code = ("import json,sys,types\n"
+                "module=types.ModuleType('migration_node');sys.modules[module.__name__]=module\n"
+                "exec(" + repr(code) + ",module.__dict__)\n"
+                "preview=types.ModuleType('preview_migration_node');exec(" + repr(helper) + ",preview.__dict__)\n"
+                "try: print(json.dumps(preview.execute(sys.argv[1],json.load(sys.stdin))))\n"
+                "except module.MigrationRefused as exc: sys.exit(exc.code)\n"
+                "except Exception: sys.exit(1)\n")
     command = shlex.join(['python3', '-c', code, stage])
     address = pg.tailnet_address(place['infrastructure']['tailnet_ipv4'])
     reply = subprocess.run(['tailscale', 'ssh', 'root@'+address, command], input=json.dumps(target),
@@ -90,6 +99,8 @@ def remote(stage, place, target):
                    and all(v in ('web','web/settings','worker','worker/settings') for v in result['present'])
                    and result['present'] == sorted(set(result['present'])),
                    'The host returned an unexpected role credential status.')
+    elif stage == 'preview-clean':
+        pg.require(result == {'cleaned': True}, 'The temporary preview migration resources remain unverified.')
     elif stage == 'identify':
         pg.require(isinstance(result, dict) and set(result) == {'container','network'} and all(
             isinstance(v, str) and re.fullmatch('[0-9a-f]{64}', v) for v in result.values()),

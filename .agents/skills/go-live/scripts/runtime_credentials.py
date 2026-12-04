@@ -15,8 +15,7 @@ from runtime_plan import migrate
 pg = migrate.pg
 
 
-def select(args):
-    tool, config, place, target, _ = runtime_plan.verified_target(args)
+def database_roles(tool, config, target):
     declarations = {row['name']: row for row in config}
     roles = {'web':['DATABASE_URL'], 'worker':['DATABASE_URL']}
     if target['auth']:
@@ -25,6 +24,12 @@ def select(args):
     for name in roles['web']:
         pg.require(declarations.get(name) == dict(name=name, kind='secret', source='host'),
                    'The handover must declare the database credentials as host-provided runtime secrets.')
+    return roles
+
+
+def select(args):
+    tool, config, place, target, _ = runtime_plan.verified_target(args)
+    roles = database_roles(tool, config, target)
     packet = dict(migration=target, roles=roles)
     binding = dict(tool=tool['tool']['name'], place=place['place']['name'], server=target['server'],
                    commit=target['commit'], image=target['image'], database_uuid=target['uuid'], roles=roles,
