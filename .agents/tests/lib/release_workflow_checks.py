@@ -105,6 +105,20 @@ class ReleaseChecks(unittest.TestCase):
             with patch.object(M, 'git', side_effect=AssertionError('no read or write required')):
                 with self.assertRaises(ValueError): M.allowed_repository()
 
+    def test_exact_actions_checkout_origin_and_existing_forms_accept(self):
+        with patch.dict(os.environ, GITHUB_REPOSITORY=M.REPOSITORY):
+            for url in ['https://github.com/' + M.REPOSITORY,
+                        'https://github.com/' + M.REPOSITORY + '.git',
+                        'git@github.com:' + M.REPOSITORY + '.git']:
+                with patch.object(M, 'git', return_value=url): M.allowed_repository()
+            for url in ['https://github.com/' + M.REPOSITORY + '-other',
+                        'https://github.com/example/ai-host-kit',
+                        'https://github.com/' + M.REPOSITORY + '?ref=main',
+                        'http://github.com/' + M.REPOSITORY,
+                        'https://user@github.com/' + M.REPOSITORY]:
+                with patch.object(M, 'git', return_value=url):
+                    with self.assertRaises(ValueError): M.allowed_repository()
+
     def test_explicit_maintainer_identity_required(self):
         with patch.dict(os.environ, {}, clear=True):
             with self.assertRaises(ValueError): M.maintainer_identity()

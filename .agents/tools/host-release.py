@@ -54,7 +54,8 @@ def allowed_repository():
     require(os.environ.get('GITHUB_REPOSITORY', REPOSITORY) == REPOSITORY,
             'This release tool only writes AI Host Kit.')
     remote = git('remote', 'get-url', 'origin')
-    require(remote in ('https://github.com/' + REPOSITORY + '.git',
+    require(remote in ('https://github.com/' + REPOSITORY,
+                       'https://github.com/' + REPOSITORY + '.git',
                        'git@github.com:' + REPOSITORY + '.git'), 'Unexpected origin repository.')
 
 
