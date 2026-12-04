@@ -74,9 +74,16 @@ def focused(folder):
     else:
         raise AssertionError("The owner check alone did not establish the outsider refusal.")
     manifest.update(tool="demo", place="trial")
-    pgplan = {"database": "demo_db", "handover_sha256": fixture["handover_sha256"], "place_sha256": "9" * 64}
+    pgplan = {
+        "database_uuid": "db-1",
+        "database": "demo_db",
+        "handover_sha256": fixture["handover_sha256"],
+        "place_sha256": "9" * 64,
+    }
     deployed = dict(
         state="verified",
+        access="private",
+        database_uuid="db-1",
         place="trial",
         service="demo",
         commit=fixture["source_commit"],
@@ -96,8 +103,15 @@ def focused(folder):
         assert "entire" in effect["effect"] and "source revision" in effect["effect"]
         raise app.pg.gate.GateRefused("fixture declined")
 
+    bound = dict(
+        manifest=manifest,
+        source=original,
+        database_plan=pgplan,
+        database_export="old-db",
+        file_export="old-file",
+    )
     with (
-        patch.object(app.pair, "prepare", return_value=manifest),
+        patch.object(app.pair, "verified_inputs", return_value=bound),
         patch.object(app, "Scratch", return_value=scratch),
         patch.object(app, "exercise") as run,
         patch.object(app.pg.gate, "approve_effect", side_effect=cancel) as approve,
@@ -121,6 +135,31 @@ def focused(folder):
         else:
             raise AssertionError("a different deployed revision was accepted")
         assert approve.call_count == 1 and not run.called
+        for change in (dict(database_uuid="other"), dict(access="public")):
+            (folder / "deployment.json").unlink()
+            drill.save(folder / "deployment.json", dict(deployed, **change))
+            try:
+                call()
+            except drill.Refused:
+                pass
+            else:
+                raise AssertionError("The wrong deployment database or public access was accepted")
+        (folder / "deployment.json").unlink()
+        drill.save(folder / "deployment.json", deployed)
+        with (
+            patch.object(app.pg.gate, "approve_effect"),
+            patch.object(app.pg.gate, "match_effect"),
+            patch.object(app, "inputs", return_value=(manifest, b"PGDMP", b"")),
+        ):
+
+            def replace_receipts(*args):
+                drill.save(folder / app.pair.db.RECEIPT, {"replaced": True})
+                drill.save(folder / "file-restore-receipt.json", {"replaced": True})
+
+            run.side_effect = replace_receipts
+            call()
+            saved = app.record(folder / "outcome")
+            assert saved["database_export"] == "old-db" and saved["file_export"] == "old-file"
     print(
         "Passed reader identity, isolated network selection, scratch-only accounts and missing access-result refusal."
     )

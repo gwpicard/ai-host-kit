@@ -25,7 +25,7 @@ The receipt gives the export digests, elapsed time and the operator-supplied too
 
 For the portable PostgreSQL starter, a row in `public.files` identifies an object by `files/<row UUID>`. Its storage scope binds that row to the application’s original S3 endpoint, region and bucket. Use one private restore folder for the database and application file exports. Declare this computer’s actual region on both exports. Keep the file capture plan in that folder.
 
-While the source database is available, observe the row independently of the dump. This reads its owner, storage scope and digest through the verified database on the place server. The row text stays on that server.
+While the source database is available, observe the row independently of the dump. This reads its owner, storage scope and digest through the verified database on the place server. The row text stays on that server. When an earlier deployment receipt omits the database UUID, add `--deployment-receipt <verified-deployment-receipt>`. The observer checks that both running service containers use the recorded image and that the selected database currently sees a connection from each over a shared Docker network. An idle service with no observed connection leaves this check incomplete.
 
 ```sh
 python3 <change-live-skill>/scripts/restore_pair.py observe-row \

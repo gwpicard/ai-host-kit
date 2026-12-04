@@ -172,7 +172,8 @@ def exercise(scratch, selected, original, manifest, dump, obj):
 
 
 def execute(work, local_region, reader_receipt, deployment_receipt, approval, destination):
-    manifest = pair.prepare(work, local_region)
+    binding = pair.verified_inputs(work, local_region)
+    manifest = binding["manifest"]
     require(manifest == record(work / "restore.json"), "Prepare the matching restore manifest first.")
     require(
         not os.path.lexists(destination)
@@ -189,13 +190,19 @@ def execute(work, local_region, reader_receipt, deployment_receipt, approval, de
         )
     scratch = Scratch()
     selected = restore_reader.verified(scratch, reader_receipt)
-    original, db = record(work / "source-row.json"), record(work / pair.db.PLAN)
+    original, db = binding["source"], binding["database_plan"]
     deployed = pg.host_fit.rv.read_json(deployment_receipt)
     health = deployed.get("checks", {}).get("health", {})
     require(
         deployed.get("state") == "verified"
         and deployed.get("commit") == selected["source_commit"]
         and selected["handover_sha256"] == db["handover_sha256"]
+        and deployed.get("access") == "private"
+        and (
+            deployed.get("database_uuid") == db["database_uuid"]
+            if "database_uuid" in deployed
+            else original.get("legacy_deployment_sha256") == pg.fingerprint(deployed)
+        )
         and deployed.get("service") == manifest["tool"]
         and deployed.get("place") == manifest["place"]
         and re.fullmatch("sha256:[0-9a-f]{64}", deployed.get("image_id", ""))
@@ -208,7 +215,7 @@ def execute(work, local_region, reader_receipt, deployment_receipt, approval, de
     review = dict(
         action="tool-run-restore-reader",
         place_sha256=db["place_sha256"],
-        receipt_sha256=pg.fingerprint([manifest, original, db, selected, deployed, str(work), local_region]),
+        receipt_sha256=pg.fingerprint([binding, selected, deployed, str(work), local_region]),
         effect=f"Restore the entire {db['database']} backup for {manifest['tool']} on {manifest['place']} "
         f"and one private file to isolated local containers in the declared location {local_region}. "
         f"Run the application reader built from source revision {selected['source_commit'][:12]} on the recovered "
@@ -220,7 +227,7 @@ def execute(work, local_region, reader_receipt, deployment_receipt, approval, de
     pg.gate.match_effect(review, approval)
     m, dump, obj = inputs(work)
     require(
-        m == manifest and pair.prepare(work, local_region) == manifest,
+        m == manifest and pair.verified_inputs(work, local_region) == binding,
         "Recovery inputs changed during review.",
     )
     start = time.monotonic()
@@ -233,8 +240,8 @@ def execute(work, local_region, reader_receipt, deployment_receipt, approval, de
             place=manifest["place"],
             source_commit=selected["source_commit"],
             image=selected["image"],
-            database_export=pg.fingerprint(record(work / pair.db.RECEIPT)),
-            file_export=pg.fingerprint(record(work / "file-restore-receipt.json")),
+            database_export=binding["database_export"],
+            file_export=binding["file_export"],
             row_observation=pg.fingerprint(original),
             location=local_region,
             at=datetime.now(timezone.utc).isoformat(),

@@ -57,12 +57,28 @@ exec docker exec "$2" psql -X -w -U postgres -d "$3" -qAt -v ON_ERROR_STOP=1 -c 
                             stdin=subprocess.DEVNULL, capture_output=True, timeout=30, env=pg.tailscale_env())
     row = re.fullmatch('(' + SHA + r')\|(' + UUID + ')', result.stdout.decode('ascii').strip())
     pg.require(result.returncode == 0 and row, 'The verified source database did not return one matching file row.')
-    return dict(tool=plan['tool'], place=plan['place'], file_plan_sha256=pg.fingerprint(plan), database_uuid=resource,
+    observation = dict(tool=plan['tool'], place=plan['place'], file_plan_sha256=pg.fingerprint(plan), database_uuid=resource,
                 row_id=row_id, row_sha256=row[1], owner_id=row[2], storage_scope=scope, local_region=args.local_region,
                 observed_at=datetime.now(timezone.utc).isoformat())
+    if args.deployment_receipt:
+        deployment = pg.host_fit.rv.read_json(args.deployment_receipt)
+        pg.require(deployment['state'] == 'verified' and deployment['service'] == plan['tool']
+                   and deployment['place'] == plan['place'] and deployment['access'] == 'private'
+                   and re.fullmatch('sha256:[0-9a-f]{64}', deployment['image_id'])
+                   and ('database_uuid' not in deployment or deployment['database_uuid'] == resource),
+                   'Use the private deployment receipt for this service, place and database.')
+        script = Path(__file__).with_name('restore_source_node.py').read_text()
+        cmd = shlex.join(['python3', '-c', script, str(infra['server_id']), resource,
+                          pg.identity(deployment['uuid']), deployment['image_id'], target['postgres_db']])
+        peer = subprocess.run(['tailscale','ssh','root@' + pg.tailnet_address(infra['tailnet_ipv4']),cmd],
+                              capture_output=True, stdin=subprocess.DEVNULL, timeout=60, env=pg.tailscale_env())
+        pg.require(peer.returncode == 0 and peer.stdout.strip() == b'verified',
+                   'Both running roles must be observed as application clients of this exact database.')
+        observation['legacy_deployment_sha256'] = pg.fingerprint(deployment)
+    return observation
 
 
-def prepare(work, local_region):
+def verified_inputs(work, local_region):
     plan, backup, exported = (record(work / path) for path in ('plan.json', 'backup.json', 'file-restore-receipt.json'))
     selected, database, source = (record(work / path) for path in (db.PLAN, db.RECEIPT, 'source-row.json'))
     pg.require(all(plan[k] == selected[k] for k in ('tool','place','handover_sha256','place_sha256','bucket','region'))
@@ -94,7 +110,12 @@ def prepare(work, local_region):
     manifest = dict(tool=plan['tool'], place=plan['place'], row_table='public.files', row_key='id', row_id=row_id,
                     row_sha256=source['row_sha256'], object_key=plan['source']['key'], file_sha256=backup['sha256'],
                     dump_sha256=database['dump_sha256'])
-    return manifest
+    return dict(manifest=manifest, source=source, database_plan=selected, database_export=pg.fingerprint(database),
+                file_export=pg.fingerprint(exported))
+
+
+def prepare(work, local_region):
+    return verified_inputs(work, local_region)['manifest']
 
 
 def main():
@@ -107,6 +128,7 @@ def main():
     for name in ('handover', 'place', 'database-receipt'):
         observe.add_argument('--' + name, required=True, type=Path)
     observe.add_argument('--secrets', type=Path)
+    observe.add_argument('--deployment-receipt', type=Path)
     sub.add_parser('prepare', parents=[common])
     args = parser.parse_args()
     work = private_folder(args.work)

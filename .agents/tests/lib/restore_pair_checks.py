@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[3]
 skills = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / '.agents/skills'
 sys.path.insert(0, str(skills / 'change-live/scripts'))
 import restore_pair as pair
+import restore_source_node as observation_node
 
 def refuse(operation):
     try:
@@ -37,7 +38,7 @@ def exercise(work):
                 bucket='backup-bucket', region='fsn1', storage='storage-4', capture_region='eu', source=source,
                 capture_id='0' * 32)
     write(work / 'plan.json', plan)
-    args = SimpleNamespace(handover='handover', place='place', database_receipt='verified', local_region='eu')
+    args = SimpleNamespace(handover='handover', place='place', database_receipt='verified', local_region='eu', deployment_receipt=None)
     receipt = {'state':'verified', 'uuid':'db-1'}
     row_digest = digest(b'independently read row')
     with (patch.object(pair.pg.host_fit, 'handover', return_value=tool),
@@ -91,6 +92,33 @@ def exercise(work):
     refuse(lambda: pair.prepare(work, 'eu'))
 
 
+def live_clients():
+    db, image, service = 'resource', 'image', 'service'
+    web, worker = 'web-service','worker-service'
+    addresses = {db:'10.0.0.3',web:'10.0.0.4',worker:'10.0.0.5'}
+    peers = {addresses[web],addresses[worker]}
+    selected = {'network':'net-id','image':image}
+    def fields(args):
+        if args[1] == 'exec':
+            assert args[2] == db and 'pg_stat_activity' in args[-1] and "usename='tool_app'" in args[-1]
+            return '\n'.join(sorted(peers))
+        name=args[-1]
+        network=selected['network'] if name == worker else 'net-id'
+        tag=selected['image'] if name == web else image
+        return '|'.join((name,tag,'true',json.dumps({'network':{'NetworkID':network,'IPAddress':addresses[name]}})))
+    with patch.object(observation_node,'fields',side_effect=fields):
+        assert observation_node.connections(db,service,image,'trial')
+        peers.remove(addresses[worker])
+        assert not observation_node.connections(db,service,image,'trial')
+        peers.add(addresses[worker])
+        selected['network']='unrelated'
+        assert not observation_node.connections(db,service,image,'trial')
+        selected['network']='net-id'
+        selected['image']='different'
+        assert not observation_node.connections(db,service,image,'trial')
+
+
+live_clients()
 with tempfile.TemporaryDirectory() as folder:
     exercise(Path(folder))
 print('Passed source row and storage scope, cross-trial and location refusals, version binding and content checks.')
