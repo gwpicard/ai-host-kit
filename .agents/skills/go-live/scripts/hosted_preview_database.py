@@ -30,8 +30,9 @@ def select(args, *, open_head):
             'The pull request must still be open at the selected revision.',
         )
     tool, _ = migrate.committed_inputs(args.repo, args.commit)
+    previews = tool.get('previews', {})
     pg.require(
-        tool.get('previews') == {'wanted': True, 'data': 'separate-database'},
+        previews.get('wanted') is True and previews.get('data') == 'separate-database',
         'The committed handover must request previews with a separate database.',
     )
     place, api, live = pg.load_target(args, tool)
