@@ -30,12 +30,18 @@ class Provider(pg.API):
         self.row = None
         self.calls = []
         self.lose = None
+        self.envs = []
+        self.env_reads = []
 
     def send(self, req, timeout):
         route = req.full_url.split("/api/v1/", 1)[1]
-        data = json.loads(req.data)
-        self.calls.append((req.get_method(), route, data))
-        if route == "services":
+        data = json.loads(req.data) if req.data is not None else None
+        if req.get_method() == "GET":
+            assert route == "services/preview-service/envs" and self.row
+            self.env_reads.append(route)
+            response = copy.deepcopy(self.envs)
+        elif route == "services":
+            self.calls.append((req.get_method(), route, data))
             body = copy.deepcopy(data)
             body["docker_compose_raw"] = base64.b64decode(
                 body["docker_compose_raw"]
@@ -55,12 +61,14 @@ class Provider(pg.API):
             )
             response = {"uuid": "preview-service"}
         elif route.endswith("/start"):
+            self.calls.append((req.get_method(), route, data))
             self.row["status"] = "running:healthy"
             for app in self.row["applications"]:
                 app["status"] = "running"
             response = {"message": "Service started."}
         else:
             assert route.endswith("/stop") and data == {"docker_cleanup": False}
+            self.calls.append((req.get_method(), route, data))
             self.row["status"] = "exited:unhealthy"
             for app in self.row["applications"]:
                 app["status"] = "exited"
@@ -83,6 +91,8 @@ class Provider(pg.API):
     def request(self, method, url, token):
         route = url.split("/api/v1/", 1)[1]
         if method == "GET":
+            if route == "services/preview-service/envs" and self.row:
+                return super().request(method, url, token)
             if route == "projects/project/previews":
                 return {"id": 3, "services": [self.row] if self.row else []}
             if route == "services/preview-service" and self.row:
@@ -276,6 +286,26 @@ class Lifecycle(unittest.TestCase):
         with self.assertRaises(pg.Refused):
             self.go("plan-start")
         self.assertEqual(len(self.api.calls), 1)
+
+    def test_environment_overrides_are_refused_before_plan_or_start_write(self):
+        self.go("create", "create-approval")
+        self.assertTrue(self.api.env_reads)
+        before = len(self.api.calls)
+        for overrides in (
+            [{"key": "NODE_OPTIONS", "value": "--synthetic-fixture"}],
+            [{"key": "AUTH_BASE_URL", "value": "https://other.invalid"}],
+            {"unexpected": []},
+        ):
+            self.api.envs = overrides
+            for stage in ("plan-start", "start"):
+                with self.assertRaises(pg.Refused):
+                    self.go(stage, "start-approval" if stage == "start" else None)
+            self.assertEqual(len(self.api.calls), before)
+            self.assertEqual(self.state(), "created")
+        self.api.envs = []
+        self.go("start", "start-approval")
+        self.assertEqual(len(self.api.calls), before + 1)
+        self.assertEqual(self.api.calls[-1][1], "services/preview-service/start")
 
     def test_closed_revision_cannot_create_or_start_and_open_revision_cannot_retire(
         self,

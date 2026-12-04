@@ -243,7 +243,8 @@ def observe(api, body, receipt):
                 a.get(k) for k in ("fqdn", "ports", "url", "is_removed_from_compose")
             )
             for a in row["applications"]
-        ),
+        )
+        and api.request("GET", api.coolify_url("services/" + uuid + "/envs"), api.coolify_token) == [],
         "The preview service definition, target or application routing differs from the reviewed plan.",
     )
     return row
