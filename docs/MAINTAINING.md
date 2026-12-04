@@ -121,6 +121,18 @@ commits as the maintainer, and runs adapter checking, validation and the suite.
 Use `--allow-dirty` only for a rehearsal before committing. A supplied output
 folder retains the copy for inspection. Default scratch folders are removed.
 
+### Disposable PostgreSQL preview migration
+
+To exercise the actual starter migration and its staged app logins, use a local Docker engine with the pinned PostgreSQL and Python fixture images listed in `.agents/tests/lib/preview_migration_docker_checks.py`. The app image must already exist on the same engine, with the reviewed Git revision and build-context labels from the normal image build. Select the skills directory from the assembled release being tested.
+
+```sh
+.agents/tests/hosted-preview-migration.sh --real \
+  --skills "$installed_skills" --repo "$starter_repo" --commit "$commit" \
+  --app-image "$image_id" --receipt "$new_private_receipt"
+```
+
+The check uses an internal Docker network, a fresh database and a dedicated volume for the Linux socket. It compares existing container IDs, states and mounts before and after the run. Supply `--protected-sha256` to require a previously recorded fingerprint. The web and worker checks authenticate to this database using their own staged settings. The receipt contains counts and verified identities. The default test continues to use synthetic provider replies.
+
 ## Release boundary
 
 `release-manifest.txt` lists every source and destination that may ship. A
