@@ -1,4 +1,10 @@
-# Register company sign-in
+# Experimental company sign-in
+
+Google Workspace and Microsoft Entra remain experimental and unverified
+against real company directories in this release. The supported private route
+uses invited email. This procedure prepares a company integration for its own
+member and outside-account trial. A local registration-export check cannot
+establish that people can sign in.
 
 Use the staff directory selected in the tool's handover. The person who administers the company directory registers the web application. Give them the tool name, its HTTPS origin and the exact callback path in `sign_in.staff.redirect_path`. Check that this path agrees with the selected provider in `sign_in.host_setup.callbacks`. The client ID identifies the registration. The client secret belongs in the protected host settings supplied to the web process.
 

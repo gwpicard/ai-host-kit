@@ -1,33 +1,44 @@
 # First private web and worker deployment
 
-Use this route through `/go-live` after the image, first migration and role database credentials have been verified. It supports the PostgreSQL template with one private Hetzner S3 bucket, outbound SMTP, a web process and a worker. The staff provider must match the committed handover. The supported choices are Google Workspace, one Microsoft tenant or invited email users only.
+Use this route through `/go-live` after the image, first migration and role database credentials have been verified. It supports the PostgreSQL template with one private Hetzner S3 bucket, outbound SMTP, a web process and a worker.
+
+The supported release route is invited email users only. Google Workspace and Microsoft Entra remain experimental and unverified against real company directories. Any selected staff provider must match the committed handover. [Experimental company sign-in](company-sign-in.md) owns the directory setup and required trial.
 
 ## Select the service and its providers
 
-Save a JSON file with the private tailnet service name, the storage bucket, the sender and the chosen staff directory. This example uses a Google Workspace directory. Substitute the actual values for your application.
+Save a JSON file with the private tailnet service name, storage bucket, sender and sign-in selection. This example uses invited email with no company directory. Substitute the actual values for your application.
 
 ```json
 {
   "tailnet_name": "example-notes",
   "files": {"declared": "uploads", "bucket": "example-notes-files", "region": "fsn1"},
   "smtp": {"host": "smtp.example.org", "port": 587, "sender": "notes@example.org", "residency": "eu"},
-  "staff": {"provider": "google", "client_id": "your-client-id", "workspace_domain": "example.org"}
+  "staff": {"provider": "none"}
 }
 ```
 
-For Microsoft, set `staff` to an object containing `provider` set to `microsoft`, `client_id` and `tenant_id`. For invited email users only, use `{"provider":"none"}`. Register the callback declared by the handover at the selected private origin before testing staff sign-in. Verify with the SMTP provider where it processes mail. The kit compares that declaration with the handover and reads the S3 region from Hetzner.
+Use SMTP port 587 with STARTTLS for this Hetzner route. Hetzner blocks outbound ports 25 and 465 by default, and permits port 587 for external mail providers. Its policy applies to the account that owns the server. [Hetzner mail-port policy](https://docs.hetzner.com/cloud/servers/faq/#why-can-i-not-send-any-mails-from-my-server)
 
-Keep the application credentials in dedicated protected files outside Git. Each file must belong to you and have mode `600`. The storage file contains `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The mail file contains `SMTP_USER` and `SMTP_PASSWORD`. For Google or Microsoft, the directory file contains `STAFF_CLIENT_SECRET`. Each line uses `NAME=value`. No value needs to appear in the terminal command or receipt. Use the [S3 credential helper](../setup-hosting/credentials.md) to save each storage key pair through hidden prompts.
+Verify with the SMTP provider where it processes mail. The kit compares that declaration with the handover and reads the S3 region from Hetzner. Private preview settings perform an unauthenticated server-side TLS check before staging credentials. This checks connectivity and encryption. Authentication and delivery still need an actual application test. [Private preview setup and SMTP repair](hosted-preview.md#repair-a-private-previews-smtp-port)
+
+Keep the application credentials in dedicated protected files outside Git. Each file must belong to you and have mode `600`. The storage file contains `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The mail file contains `SMTP_USER` and `SMTP_PASSWORD`. Each line uses `NAME=value`. No value needs to appear in the terminal command or receipt. Use the [S3 credential helper](../setup-hosting/credentials.md) to save each storage key pair through hidden prompts.
 
 Set the following variables in Bash or Zsh. Use the same repository, commit, image and place from the database step. The example uses the standard database receipt location. Add `--database-receipt` and `--secrets` to the common arguments if the place uses other locations.
 
 ```sh
 scripts=/absolute/path/to/installed/go-live/scripts
 common=(--repo /path/to/tool --commit FULL_GIT_COMMIT --image-id sha256:FULL_IMAGE_ID --place /path/to/hosting/place-record.json --config /path/to/runtime.json)
-keys=(--runtime-key /private/path/storage.env --runtime-key /private/path/mail.env --runtime-key /private/path/staff.env)
+keys=(--runtime-key /private/path/storage.env --runtime-key /private/path/mail.env)
 ```
 
-Omit the final `--runtime-key` pair for invited email users only.
+For an experimental company route, follow [company sign-in](company-sign-in.md). A Google Workspace `staff` object uses `provider` set to `google`, `client_id` and `workspace_domain`. Microsoft Entra uses `provider` set to `microsoft`, `client_id` and `tenant_id`. Keep its `STAFF_CLIENT_SECRET` in a separate protected file with mode `600`, then add that file only for the company branch.
+
+```sh
+# Experimental company route only
+keys+=(--runtime-key /private/path/staff.env)
+```
+
+Those settings prepare the experimental integration. A real company member and outside-account trial remains required before recording it as verified.
 
 ## Stage the protected launchers
 
