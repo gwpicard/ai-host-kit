@@ -1,5 +1,10 @@
 # AI Host Kit
 
+[![Licence: MIT](https://img.shields.io/github/license/gwpicard/ai-host-kit)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/gwpicard/ai-host-kit)](https://github.com/gwpicard/ai-host-kit/releases/latest)
+
+![AI Host Kit: run tools in accounts you control. Cream server blocks and one red block stand on a dark tiled platform.](assets/screenshot.jpg)
+
 > **Beta and experimental.** AI Host Kit is under active development. Its
 > commands, file formats and host recipes will change without notice. Read
 > the selected recipe's recorded run and operating limits. Evidence covers only

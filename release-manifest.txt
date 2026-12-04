@@ -6,6 +6,8 @@ NOTICES|
 CONTRIBUTING.md|
 SECURITY.md|
 .ai-host-kit-version|
+assets/og.jpg|
+assets/screenshot.jpg|
 docs/PHILOSOPHY.md|
 docs/PROMISES.md|
 docs/SOURCES.md|

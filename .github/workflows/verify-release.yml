@@ -1,0 +1,48 @@
+# Adapted from AI Build Kit; see docs/SOURCES.md.
+name: verify release
+on:
+  release:
+    types: [published]
+permissions:
+  contents: read
+concurrency:
+  group: verify-host-release-${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.repository == 'gwpicard/ai-host-kit'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    outputs:
+      commit: ${{ steps.verify.outputs.commit }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the published archive and reviewed source
+        id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.release.tag_name }}
+        run: python3 -B .agents/tools/host-release.py verify "$VERSION" --event "$GITHUB_EVENT_PATH"
+  promote-stable:
+    if: github.repository == 'gwpicard/ai-host-kit'
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Advance stable to the verified published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.release.tag_name }}
+          COMMIT: ${{ needs.verify.outputs.commit }}
+        run: python3 -B .agents/tools/host-release.py promote "$VERSION" "$COMMIT"

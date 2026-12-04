@@ -1,8 +1,10 @@
 # Reporting a security problem
 
-AI Host Kit is beta and experimental. It will guide a coding agent working
-with hosting accounts and access, so an unsafe instruction may affect more
-than the kit's files. The current commands are stubs.
+AI Host Kit guides a coding agent working with hosting accounts, application
+data and credentials. Its commands can change live infrastructure after
+approval. An unsafe instruction or missed check may affect resources beyond
+the kit's files. [PROMISES.md](docs/PROMISES.md) records the mechanisms and
+their limits.
 
 Use [GitHub's private vulnerability reporting](https://github.com/gwpicard/ai-host-kit/security/advisories/new).
 You can also open the Security tab and choose "Report a vulnerability". Do not

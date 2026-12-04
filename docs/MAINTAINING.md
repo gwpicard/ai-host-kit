@@ -181,81 +181,102 @@ tags, release promotion and the `stable` ruleset need separate instructions.
 
 ## Release to stable
 
-The marketplace entry in `.claude-plugin/marketplace.json` installs the plugin
-from this repository's `stable` branch. Claude Code computes the plugin's
-version from `version` in `.claude-plugin/plugin.json` on that branch and
-replaces an installed copy only when that version changes, as its
-[version rules](https://code.claude.com/docs/en/plugins/loading.md#how-claude-code-computes-the-version)
-describe. Merging to `main` therefore reaches nobody who installed the plugin;
-a release does. The validator refuses any other plugin source, a version in the
-marketplace entry, and version markers that disagree.
+All normal installation routes read `stable`. Development happens on `main`,
+which retains its existing development version. A separate release commit
+stamps both plugin manifests, `.ai-host-kit-version`, and the canonical and
+bundled Coolify `KIT_VERSION` markers. Its first parent is reviewed main
+source; a second parent retains the previous stable release when necessary
+for a fast-forward promotion. Do not merge this stamp back into main.
 
-The version markers are both plugin manifests, `.ai-host-kit-version` and
-`KIT_VERSION` in the Coolify recipe's `api.py` and its generated host-fit copy.
-`main` keeps the version it already has. Only the release commit carries the
-new one, and the release tool reads the last released version from
-`origin/stable` and the local `v` tags.
+The release follows the same high-level order as Build Kit: prepare a draft,
+review and publish it, verify the published archive, then advance stable.
+Host Kit's source-stamp difference is checked explicitly rather than requiring
+its release commit to be contained in main.
 
-After the category check, on a clean checkout of the commit to release:
+Before preparation, finish the source checks, full saved-tree rehearsal,
+release-category check and install rehearsals. Review recorded recipe outcomes
+and limits against the actual evidence. Save the reviewed public notes at
+`docs/release-notes/vMAJOR.MINOR.PATCH.md` in the same source pull request.
+Publication needs the maintainer's explicit approval; preparation is not
+publication approval.
 
-```sh
-git fetch origin --tags
-git switch main && git pull --ff-only
-.agents/tools/prepare-stable.sh v0.1.0
-```
-
-The tool works offline and pushes nothing. It refuses unsaved or untracked
-files, a commit that is not on `origin/main`, version markers that disagree,
-and a version that is not newer than the last release under Semantic
-Versioning precedence. A second argument names an earlier commit on
-`origin/main` instead of `HEAD`. It builds the release commit in a private
-index without touching the checkout, stamps every version marker, and saves
-the commit as the maintainer on a local `release/v<version>` branch with an
-annotated `v<version>` tag. Unless `stable` is already part of the source
-history, the commit's second parent is the current `origin/stable`, so
-`stable` always moves by fast-forward although the stamp never returns to
-`main`. The tool prints the push commands and the commands that discard the
-local branch and tag.
-
-Check the release tree, then push it:
+Run `prepare release` from Actions with the stable version, such as `v1.0.1`.
+The workflow checks out current main and calls:
 
 ```sh
-git switch release/v0.1.0
-.agents/tools/validate-kit.sh
-git switch main
-git push origin <release commit>:refs/heads/stable
-git push origin refs/tags/v0.1.0
+GIT_AUTHOR_NAME='Guillaume Picard' \
+GIT_AUTHOR_EMAIL='gwpicard@gmail.com' \
+GIT_COMMITTER_NAME='Guillaume Picard' \
+GIT_COMMITTER_EMAIL='gwpicard@gmail.com' \
+python3 -B .agents/tools/host-release.py prepare v1.0.1 /private/tmp/ai-host-kit-release-assets
 ```
 
-An ordinary push refuses anything but a fast-forward; never force `stable`.
-Publishing a GitHub release from the tag, for example with
-`gh release create v0.1.0 --verify-tag`, gives the category check its next
-starting point. Without one, pass `--since` to that check. For the Agent
-Plugins package, build the folder from the tag in a separate worktree, such as
-`git worktree add /private/tmp/ai-host-kit-v0.1.0 v0.1.0`, then run that
-worktree's `build-release.sh v0.1.0` with a new output folder.
+The asset folder must be new and outside the source. The helper uses native
+`prepare-stable.sh` semantics, validates the stamped tree, and creates the
+allowlisted archive, its SHA-256 file and a source-provenance JSON file. It
+pushes only the new annotated tag and creates a draft Release with those
+three assets and the versioned notes. It does not update stable. It refuses
+an existing tag, dirty source, missing notes, unknown release category or a
+version that does not increase. The workflow and bootstrap command explicitly
+set the maintainer's author and committer identity; guessed or missing identity
+is refused. A partial failure may leave a tag or draft;
+inspect actual refs and assets before deciding on recovery. Never overwrite
+a tag or blindly rerun preparation.
 
-Finally, add the marketplace in a disposable project as the
-[compatibility guide](COMPATIBILITY.md) describes, install the plugin and
-confirm that `claude plugin list --json` reports the new version.
+Review the exact tag, notes, archive and provenance, then publish the draft.
+`verify release` runs from the released tag with read-only contents access.
+It checks the actual published metadata and event, source parent on main,
+optional previous stable parent, every version marker and the exact native
+stamped tree. It rebuilds the allowlisted package and compares the downloaded
+archive's complete paths, bytes and executable modes without extracting it.
+The published checksum and provenance must match as well. A retargeted tag,
+source, draft or asset fails verification.
 
-### The first release
+Only `promote-stable`, which needs that successful verification, has contents
+write permission. It refreshes main, stable and the tag, confirms the current
+remote tag's peeled commit against the earlier verified commit, and repeats
+the published archive, checksum, provenance and executable-mode checks.
+It then requires a newer Semantic Version and fast-forward ancestry, and updates only
+`refs/heads/stable` with `force: false`. Repeating promotion of the same
+verified commit is a no-op. A failed verification leaves stable unchanged.
+The release is already public at this point; a red verification does not
+unpublish it. Inspect the failure before any separately approved repair.
 
-Until `stable` exists, an install or marketplace refresh that reads this entry
-from `main` cannot fetch the plugin. Existing installs keep their cached copy.
-Push the first release as soon as the change that introduced the `stable`
-entry is merged:
+These are bounded read-back checks, not an atomic transaction across tags,
+Releases, assets and the stable ref. A change after the final remote read is
+still possible. GitHub's non-forcing ref update protects fast-forward ancestry;
+it cannot lock every release object during promotion. Check the final public
+refs and asset download after the workflow completes as well.
 
-1. Before merging, run `.agents/tools/check-release-categories.py` and choose
-   the version. Every pull request so far has a category, and several are
-   `feature`, so the first release is a minor release: `v0.1.0`.
-2. Merge the change.
-3. Run the three release steps above with `v0.1.0`, the checks and the
-   merged-tree rehearsal on the merged `main`, then push both refs.
-4. In a disposable project, install from `gwpicard/ai-host-kit` and confirm
-   version `0.1.0`. Then confirm that an install of `0.0.1` made from `main`
-   moves to `0.1.0` with the update commands in the compatibility guide, and
-   record whether it needed the reinstall described there.
+Both main and stable protections must name their literal branch refs, rather
+than follow the default branch. Main requires a source pull request and checks.
+Stable must reject deletion and force-push, but must not require a pull request
+or source checks that would reject the release job's ref update. Ordinary
+fast-forward writes by a person with repository write access remain possible;
+the rule is not a claim that only the workflow can write stable.
+
+### Bootstrapping the first automated release
+
+GitHub requires a manually dispatched workflow to exist on the default branch.
+When stable still contains a release from before these workflows, first merge
+the reviewed source pull request and fetch main, stable and tags into a clean
+checkout. Invoke the same `host-release.py prepare` command there with the
+owner's explicit approval to upload its tag and draft. Use the existing GitHub
+sign-in; no second publishing credential is needed. This is the one manual
+preparation step, not a reason to change the default branch or advance stable
+before verification.
+
+Publishing that draft triggers the new verifier from its tagged release commit.
+Wait for verification and stable promotion, then check the public tag, stable,
+asset download and installed version. Later releases can use the manual
+workflow normally because it is then present on stable. A failed or unavailable
+run is incomplete; do not describe the automatic route as verified until its
+actual first publication and promotion have passed.
+
+The lower-level `.agents/tools/prepare-stable.sh` remains available for offline
+preparation and prints manual ref-push examples. Normal release preparation
+uses `host-release.py`; do not follow the older stable-push example before the
+published verification step.
 
 ## Try unreleased work
 

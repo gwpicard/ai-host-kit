@@ -80,7 +80,7 @@ permission to investigate an incident is not approval to change the host.
 The local saved-plan gate and its limits are recorded in `docs/PROMISES.md`.
 
 Publishing releases and changing external data or access need explicit approval.
-The current work adds no hosting behaviour and changes no real infrastructure.
+Maintaining the source does not authorise changes to real infrastructure.
 
 ## Writing
 
