@@ -411,6 +411,8 @@ def probe_checks(work):
                     else ""
                 )
             )
+            # macOS temp roots can assign their own group to new files.
+            os.chown(file, -1, os.getgid())
             file.chmod(0o440)
         update_node.read_config(app, dbroot, role, db, packet, os.getgid())
     file = dbroot / "worker/settings"
