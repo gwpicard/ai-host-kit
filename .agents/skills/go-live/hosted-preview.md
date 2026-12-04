@@ -77,3 +77,28 @@ The private receipt records read-only mount paths and which variables each role 
 Use `check` with the same arguments to read the completed handoff. After an interrupted operation, use `reconcile` with the original approval while the pull request still points at this revision. It checks the completed database changes and can finish staging matching role files. A partial SQL migration or an unrecognised credential directory needs inspection. If the remote process was interrupted, `cleanup` with the original approval removes the operation’s temporary migration container and socket after checking their identities. This cleanup is available after the database stops.
 
 The role handoff alone gives reviewers no URL. A hosted audience check still needs the chosen preview environment, a running preview application behind the configured access gate, the reviewer account and an independent account outside that audience. Verify both access decisions at the preview address and confirm its route is removed after the pull request closes.
+
+## Observe an existing HTTPS audience gate
+
+Use this check when the owner has provided a dedicated public preview hostname and configured an identity gate in front of the running preview. The gate must cover the starter’s `/api/health` path as well as the application, and remove its own session cookie before forwarding a request to the preview code. Identify a permitted reviewer and a signed-in person outside the audience. Confirm which account each person is using at the gate. The host record and handover do not select either person.
+
+From a computer on the public internet, sign in through the gate with each account in a separate browser profile. For each profile, save only the gate’s short-lived cookie for the **preview origin** in a private file outside the repository. Use file mode `0600`. Each file is a JSON object with `origin` set to the HTTPS origin and `cookie` set to the gate’s `name=value`. Account passwords, identity-provider cookies and production sessions belong outside these files. Only the chosen preview origin receives its cookie. Remove the two files when the check is complete.
+
+```sh
+python3 <go-live-skill>/scripts/hosted_preview_access.py check \
+  --repo "$repo" --migration "$preview_migration_receipt" --origin "$preview_origin" \
+  --reviewer-session "$reviewer_session_file" --outsider-session "$outsider_session_file" \
+  --receipt "$access_receipt"
+```
+
+The check requires HTTP 401 or 403 without a session, HTTP 403 with the supplied outsider session, and a healthy database and worker at the exact commit with the reviewer session. A second anonymous check must still be refused. A login redirect or an expired outside session is inconclusive. The receipt contains status codes and a fingerprint of the prepared preview database handoff. Verify in the hosting service that the preview application actually mounts those role files. A health reply identifies the commit and reports database availability, but does not identify a database resource.
+
+After the pull request closes, merges or changes revision, check the old hostname again from the same public network.
+
+```sh
+python3 <go-live-skill>/scripts/hosted_preview_access.py check-closed \
+  --repo "$repo" --migration "$preview_migration_receipt" --origin "$preview_origin" \
+  --access-receipt "$access_receipt" --receipt "$closure_receipt"
+```
+
+This sends an anonymous request and records an explicit HTTP 404 or 410. DNS failures, certificate errors and timeouts cannot confirm removal of a route. Check the provider separately for the removal of the application, routing rule, database, volume and credentials. This observer reads a preconfigured route. Creating or retiring those resources requires its own approved operation.
