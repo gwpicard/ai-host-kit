@@ -32,7 +32,7 @@ def file_row(plan):
 def observed_row(args, work):
     plan = record(work / 'plan.json')
     tool = pg.host_fit.handover(args.handover)
-    file.check_local_region(tool, args.local_region)
+    file.require_local_region(tool, args.local_region)
     place, api, target = pg.load_target(args, tool)
     pg.require(plan['tool'] == tool['tool']['name'] and plan['place'] == place['place']['name']
                and plan['handover_sha256'] == pg.fingerprint(tool) and plan['place_sha256'] == pg.fingerprint(place),

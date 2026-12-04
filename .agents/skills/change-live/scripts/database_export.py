@@ -15,7 +15,7 @@ from urllib.error import URLError
 from xml.etree import ElementTree
 
 sys.dont_write_bytecode = True
-from file_backup import backups, check_local_region, files, pg, private_folder, record, store, unsigned_denied
+from file_backup import backups, files, pg, private_folder, record, require_local_region, store, unsigned_denied
 from restore_drill import MIB, Refused as PrivateFileRefused
 
 LIMIT = 128 * MIB
@@ -27,7 +27,7 @@ RECEIPT = 'database-export-receipt.json'
 def select(args, work):
     code, message, execution, tool, place, api, target, database = backups.latest_transfer(args)
     pg.require(code == 0, message)
-    check_local_region(tool, args.local_region)
+    require_local_region(tool, args.local_region)
     pg.require(5 <= execution['size'] <= LIMIT, 'The restore drill accepts database archives up to 128 MiB.')
     client, storage = backups.check_bucket(args, api, tool)
     retained = backups.retained_version(client, storage, target, database['uuid'], execution, files.send)

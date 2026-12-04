@@ -5,6 +5,7 @@ from email.utils import format_datetime
 from datetime import datetime, timezone
 import hashlib
 import io
+import json
 from pathlib import Path
 import shutil
 import stat
@@ -174,7 +175,6 @@ with tempfile.TemporaryDirectory() as temp:
         argv = [
             'file_backup',
             stage,
-            '--local-region', 'eu',
             '--work',
             str(work),
             '--backup-key',
@@ -183,6 +183,8 @@ with tempfile.TemporaryDirectory() as temp:
             'p',
             '--handover',
             'h',
+            '--local-region',
+            'eu',
         ]
         if stage in ('capture', 'plan'):
             argv += [
@@ -230,6 +232,8 @@ with tempfile.TemporaryDirectory() as temp:
             'match_effect',
             side_effect=lambda effect, path: app.pg.require(app.record(path)['effect'] == effect, 'mismatch'),
         )
+        refused(lambda: cli('plan', extra=('--local-region', 'other')))
+        assert not fixture.requests
         for field in ('source_public', 'leak_dest', 'leak_state'):
             setattr(fixture, field, True)
             refused(lambda: cli('plan'))
@@ -239,7 +243,6 @@ with tempfile.TemporaryDirectory() as temp:
             refused(lambda: cli('plan'))
         fixture.leak_source_to = set()
         assert not list(evidence.iterdir()) and fixture.puts == 0
-        refused(lambda: cli('plan', extra=('--local-region', 'other')))
         cli('plan')
         plan = app.record(evidence / 'plan.json')
         assert (
@@ -247,6 +250,8 @@ with tempfile.TemporaryDirectory() as temp:
             and plan['source']['size'] == len(source_data)
             and fixture.puts == 0
         )
+        refused(lambda: cli('capture', extra=('--local-region', 'other')))
+        assert not (evidence / 'capture-approval').exists()
         duplicate = root / 'copied'
         duplicate.mkdir(0o700)
         shutil.copy2(evidence / 'plan.json', duplicate / 'plan.json')
@@ -270,6 +275,9 @@ with tempfile.TemporaryDirectory() as temp:
         assert (
             fixture.puts == 1 and (evidence / 'attempt.json').exists() and not (evidence / 'backup.json').exists()
         )
+        before = len(fixture.requests)
+        refused(lambda: cli('reconcile', extra=('--local-region', 'other')))
+        assert len(fixture.requests) == before
         cli('reconcile')
         assert fixture.puts == 1
         refused(lambda: cli('capture', duplicate))
@@ -298,12 +306,23 @@ with tempfile.TemporaryDirectory() as temp:
             patch.object(app, 'selection', side_effect=AssertionError('source used during recovery')),
             patch.object(app, 'claim', side_effect=AssertionError('source host required during recovery')),
         ):
+            refused(lambda: cli('export', extra=('--local-region', 'other')))
+            assert not (evidence / 'export-approval').exists() and not fixture.requests
             cli('export')
         assert (evidence / 'object.bin').read_bytes() == source_data and all(
             entry[2] == 'backup-bucket' for entry in fixture.requests
         )
         assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in evidence.iterdir())
         assert not any(path.read_bytes().find(pairs['app'][1].encode()) >= 0 for path in evidence.iterdir())
+        exported = evidence / 'file-restore-receipt.json'
+        proof = app.record(exported)
+        for field in ('local_region', 'destination_sha256'):
+            exported.write_text(json.dumps({key: value for key, value in proof.items() if key != field}))
+            refused(lambda: app.export(evidence, plan, clients['reader'], backup, 'eu'))
+        legacy = {key: value for key, value in proof.items() if key not in ('local_region', 'destination_sha256')}
+        exported.write_text(json.dumps(legacy))
+        app.export(evidence, plan, clients['reader'], backup, 'eu')
+        assert app.record(exported) == legacy
         (evidence / 'object.bin').write_bytes(b'local edits')
         refused(lambda: app.export(evidence, plan, clients['reader'], backup, 'eu'))
         assert (evidence / 'object.bin').read_bytes() == b'local edits'

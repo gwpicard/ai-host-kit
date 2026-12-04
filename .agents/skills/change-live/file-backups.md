@@ -2,6 +2,8 @@
 
 This procedure copies one file of up to 8 MiB from a declared private, unversioned application bucket into a separate private, versioned Hetzner bucket. It reads through the operator's computer. The source stays in place. The backup reader, writer and storage administrators can access the copy. Requests, transfer and retained versions can incur charges. Check the bucket's lifecycle and cost before approving. The operation has no automatic expiry.
 
+Use `--local-region` to declare whether this computer is in the EU (`eu`), UK (`uk`) or elsewhere (`other`). The kit checks your declaration against the handover. This applies when the bytes pass through memory as well as when you save an export.
+
 Choose a private evidence directory outside Git with mode `0700`. Keep it for recovery. In a separate owner-only file with mode `0600`, enter the exact application object key on one line. The key can have slash-separated folders and ASCII letters, numbers, underscores, dots, tildes and hyphens. For each declared application bucket, use the saved file plan from the go-live file check and its original protected credential file. The backup reader and writer files each contain just `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The writer must match the one configured in Coolify. Use the private bucket policy described in [database backups](database-backups.md).
 
 Run the following command using the Host Kit Python environment. Replace each placeholder. Repeat `--application-files` for every declared bucket, then select the one that contains the file with `--declared`. Add `--secrets <protected-place-file>` if the place uses a non-default credential location.
@@ -14,8 +16,6 @@ python3 <change-live-skill>/scripts/file_backup.py plan \
   --storage-uuid <coolify-storage-uuid> --backup-bucket <versioned-bucket> \
   --backup-key <protected-backup-reader> --writer-key <protected-backup-writer>
 ```
-
-Declare the actual location of this computer as `eu`, `uk` or `other` for every stage. The computer handles private file bytes when capturing, reconciling and exporting. A restricted handover requires a matching location.
 
 The plan checks the source size, entity tag and modification time. It checks that an anonymous request cannot read the file, the backup keys cannot read it, the application key cannot list the backup bucket and the state bucket refuses the three credentials. The backup bucket policy must exclude everyone except the named backup keys. The reader needs permission to list versions and read the selected version. The writer needs to inspect the bucket and upload an object. The checks do not establish that either key has only those permissions.
 
@@ -42,3 +42,5 @@ python3 <change-live-skill>/scripts/file_backup.py export \
 ```
 
 Recovery reads the recorded version from the backup bucket and verifies its SHA-256 before creating `object.bin` with mode `0600`. An existing export with different bytes stops the check. The original source file, application credentials and source server can be unavailable. The receipt is `file-restore-receipt.json`. Use the source key and digest from the private evidence for a [database and file restore drill](restore.md). One captured file gives evidence for that file only. A complete application backup still needs all required files, a matching database backup point and a schedule that meets the handover's recovery window.
+
+Older file export receipts can still verify the bytes they recorded. Pairing those bytes with a database export requires receipts that record the computer location and destination. To obtain a current file export receipt for a capture that recorded its location, copy its original `plan.json` and `backup.json` into a fresh private restore folder and run the export there.
