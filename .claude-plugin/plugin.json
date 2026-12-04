@@ -1,8 +1,8 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "ai-host-kit",
-  "description": "Beta hosting kit for choosing a host, deploying a private tool and checking its live state.",
-  "version": "0.0.1",
+  "description": "Hosting kit for choosing a host, deploying a private tool and checking its live state.",
+  "version": "1.0.0",
   "author": {
     "name": "Guillaume Picard"
   },

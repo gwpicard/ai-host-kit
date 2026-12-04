@@ -1,6 +1,6 @@
 # Hosting promises and their mechanisms
 
-AI Host Kit is beta. Local host choice and saved-plan approval tools are built.
+AI Host Kit has local protections and recipe-specific operating checks.
 The hosting promises below still lack complete mechanisms and are not guarantees. Add a mechanism and a test that
 fails when it is removed before changing a row from "none yet".
 
@@ -47,10 +47,10 @@ the hosting promises above.
 
 ## Approval gate limits
 
-The saved-plan gate has local checks. The [recorded private trial](../.agents/skills/host-fit/resources/recipes/coolify-hetzner/PROVEN.md)
-covers supervised provisioning and selected application operations. These
-observations do not establish the broad promises above. Further host scripts,
-API writes and directory changes need their own approval mechanisms and checks.
+The saved-plan gate is built and tested locally. The selected recipe's
+recorded run owns the evidence for live operations. The broad promises
+above remain unproven. Local checks and one hosted trial cannot establish
+them for every host or failure.
 
 | Local approval promise | Mechanism and evidence |
 |---|---|
