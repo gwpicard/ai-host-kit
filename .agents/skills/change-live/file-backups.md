@@ -44,3 +44,36 @@ python3 <change-live-skill>/scripts/file_backup.py export \
 Recovery reads the recorded version from the backup bucket and verifies its SHA-256 before creating `object.bin` with mode `0600`. An existing export with different bytes stops the check. The original source file, application credentials and source server can be unavailable. The receipt is `file-restore-receipt.json`. Use the source key and digest from the private evidence for a [database and file restore drill](restore.md). One captured file gives evidence for that file only. A complete application backup still needs all required files, a matching database backup point and a schedule that meets the handover's recovery window.
 
 Older file export receipts can still verify the bytes they recorded. Pairing those bytes with a database export requires receipts that record the computer location and destination. To obtain a current file export receipt for a capture that recorded its location, copy its original `plan.json` and `backup.json` into a fresh private restore folder and run the export there.
+
+## Find the files the starter currently uses
+
+For the portable PostgreSQL starter, read the database once to find the object
+keys its file rows reference. Choose a new private `0700` directory outside Git.
+Repeat `--application-plan` for every declared bucket, using the plans from
+the go-live file checks. The command brings only the row identifiers and
+storage scope identifiers into the declared computer region.
+
+```sh
+python3 scripts/file_inventory.py inspect --work "$inventory_dir" \
+  --handover "$handover" --place "$place" --database-receipt "$database_receipt" \
+  --local-region "$region" --application-plan "$app_file_plan" --secrets "$place_settings"
+```
+
+`application-file-inventory.json` lists the logical bucket and object key for
+each row at the time of the read. The check stops before saving a list if it
+finds an unknown storage scope or more than 1,000 rows. To prepare the key for
+the first entry, run the following command and use the named file and bucket
+with `file_backup.py plan` in a separate private capture directory.
+
+```sh
+python3 scripts/file_inventory.py select --work "$inventory_dir" --number 1
+```
+
+An empty inventory means the database had no file rows during the read.
+Uploads and deletions can change the list immediately afterwards. This inventory
+reads no object bytes and schedules no copies. Each completed capture covers
+one selected object of up to 8 MiB. To protect future uploads within a tool’s
+recovery window, the hosting environment still needs an unattended process
+that captures every referenced object and accounts for changes during the
+database backup. Keep that coverage gap in the tool record until the service
+has verified it against a complete recovery point.

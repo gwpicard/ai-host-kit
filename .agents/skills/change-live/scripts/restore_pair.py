@@ -20,13 +20,30 @@ UUID = r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}'
 SHA = r'[0-9a-f]{64}'
 
 
+def storage_scope(region, bucket):
+    endpoint = 'https://' + region + '.your-objectstorage.com'
+    pg.require(pg.gate.S3_ENDPOINTS.get(endpoint) == region, 'Select a supported S3 region.')
+    return pg.fingerprint(['s3', endpoint, region, bucket])
+
+
 def file_row(plan):
     source = plan['source']
     key = re.fullmatch('files/(' + UUID + ')', source['key'])
-    region = source['region']
-    endpoint = 'https://' + region + '.your-objectstorage.com'
-    pg.require(key and pg.gate.S3_ENDPOINTS.get(endpoint) == region, 'Select one portable starter file in a supported S3 region.')
-    return key[1], pg.fingerprint(['s3', endpoint, region, source['bucket']])
+    pg.require(key, 'Select one portable starter file key.')
+    return key[1], storage_scope(source['region'], source['bucket'])
+
+
+def read_source_sql(place, resource, database, sql):
+    probe = '''set -eu
+test "$(curl -fsS --max-time 5 http://169.254.169.254/hetzner/v1/metadata/instance-id)" = "$1" || exit 1
+exec docker exec "$2" psql -X -w -U postgres -d "$3" -qAt -v ON_ERROR_STOP=1 -c "$4"
+'''
+    infra = place['infrastructure']
+    command = shlex.join(['sh', '-c', probe, 'source-row', str(infra['server_id']), resource, database, sql])
+    result = subprocess.run(['tailscale', 'ssh', 'root@' + pg.tailnet_address(infra['tailnet_ipv4']), command],
+                            stdin=subprocess.DEVNULL, capture_output=True, timeout=30, env=pg.tailscale_env())
+    pg.require(result.returncode == 0, 'Could not read the verified source database.')
+    return result.stdout
 
 
 def observed_row(args, work):
@@ -47,16 +64,10 @@ def observed_row(args, work):
     sql = ("BEGIN READ ONLY; SET LOCAL statement_timeout = '2s'; SELECT "
            "encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') || '|' || owner_id::text "
            f"FROM public.files AS t WHERE id = '{row_id}'::uuid AND storage_scope = '{scope}'; COMMIT;")
-    probe = '''set -eu
-test "$(curl -fsS --max-time 5 http://169.254.169.254/hetzner/v1/metadata/instance-id)" = "$1" || exit 1
-exec docker exec "$2" psql -X -w -U postgres -d "$3" -qAt -v ON_ERROR_STOP=1 -c "$4"
-'''
+    output = read_source_sql(place, resource, target['postgres_db'], sql)
+    row = re.fullmatch('(' + SHA + r')\|(' + UUID + ')', output.decode('ascii').strip())
+    pg.require(row, 'The verified source database did not return one matching file row.')
     infra = place['infrastructure']
-    command = shlex.join(['sh', '-c', probe, 'source-row', str(infra['server_id']), resource, target['postgres_db'], sql])
-    result = subprocess.run(['tailscale', 'ssh', 'root@' + pg.tailnet_address(infra['tailnet_ipv4']), command],
-                            stdin=subprocess.DEVNULL, capture_output=True, timeout=30, env=pg.tailscale_env())
-    row = re.fullmatch('(' + SHA + r')\|(' + UUID + ')', result.stdout.decode('ascii').strip())
-    pg.require(result.returncode == 0 and row, 'The verified source database did not return one matching file row.')
     observation = dict(tool=plan['tool'], place=plan['place'], file_plan_sha256=pg.fingerprint(plan), database_uuid=resource,
                 row_id=row_id, row_sha256=row[1], owner_id=row[2], storage_scope=scope, local_region=args.local_region,
                 observed_at=datetime.now(timezone.utc).isoformat())
