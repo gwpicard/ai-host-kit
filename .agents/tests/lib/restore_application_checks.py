@@ -2,13 +2,18 @@
 
 import argparse
 import base64
+import gzip
+import hashlib
+import io
 import re
 from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import secrets
+import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 from types import SimpleNamespace
@@ -20,6 +25,49 @@ sys.path.insert(0, str(skills / "change-live/scripts"))
 import restore_app as app
 import restore_drill as drill
 import restore_reader as reader
+
+
+def streamed_build(folder):
+    repo = folder / "source"
+    repo.mkdir()
+    (repo / "src").mkdir()
+    (repo / "hosting").mkdir()
+    sources = {
+        "Dockerfile": f"FROM {reader.NODE} AS dependencies\n",
+        "hosting/handover.json": "{}",
+        "src/file-port.ts": "export const test = true;\n",
+        "package.json": "{}",
+        "package-lock.json": "{}",
+    }
+    for name, content in sources.items():
+        (repo / name).write_text(content)
+    git = ["git", "-C", str(repo)]
+    subprocess.run([*git, "init", "-q"], check=True)
+    subprocess.run([*git, "add", "."], check=True)
+    subprocess.run([*git, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                    "-c", "commit.gpgsign=false", "commit", "-qm", "Reader source"], check=True)
+    commit = subprocess.check_output([*git, "rev-parse", "HEAD"], text=True).strip()
+    docker = SimpleNamespace(cli=["docker"], env={})
+    expected_image = "sha256:" + "f" * 64
+
+    def fake_build(command, **kwargs):
+        if command[0] != "docker":
+            return drill.run(command, **kwargs)
+        assert command[1] == "build" and command[-1] == "-"
+        content = gzip.decompress(kwargs["data"])
+        context_hash = hashlib.sha256(content).hexdigest()
+        assert "org.ai-host-kit.restore-context=" + context_hash in command
+        with tarfile.open(fileobj=io.BytesIO(content)) as archive:
+            assert archive.extractfile("src/file-port.ts").read().decode() == sources["src/file-port.ts"]
+            assert archive.extractfile("Dockerfile").read().decode() == reader.DOCKERFILE
+            assert archive.extractfile("restore_file_port.mjs").read() == reader.PROBE.read_bytes()
+        Path(command[command.index("--iidfile") + 1]).write_text(expected_image)
+        return b""
+
+    destination = folder / "streamed-reader.json"
+    with patch.object(reader, "run", side_effect=fake_build), patch.object(reader, "Scratch", return_value=docker):
+        reader.build(repo, commit, destination)
+    assert app.record(destination)["image"] == expected_image
 
 
 def focused(folder):
@@ -249,6 +297,7 @@ if __name__ == "__main__":
     parser.add_argument("--reader-receipt", type=Path)
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as folder:
+        streamed_build(Path(folder))
         focused(Path(folder))
     if args.real:
         if not (args.repo and args.commit and args.reader_receipt):
