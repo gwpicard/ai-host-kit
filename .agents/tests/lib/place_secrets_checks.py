@@ -63,6 +63,7 @@ def terminal_pastes():
                 first=gate.typed(tty,'First (hidden): ')
                 second=gate.typed(tty,'Second (hidden): ')
                 third=gate.typed(tty,'Third (hidden): ')
+                longest=gate.typed(tty,'Longest (hidden): ')
                 shown=gate.typed(tty,'Identifier (shown): ')
                 try:
                     gate.typed(tty,'Unsafe words (shown): ')
@@ -71,6 +72,7 @@ def terminal_pastes():
                 else:
                     raise AssertionError('Secret-shaped shown input was accepted')
             assert (first,second,third)==('first-private-1234','second-private-5678','third-private-9012')
+            assert longest == 'L' * 500
             assert shown=='fixture-client-id'
             print('Paste checks passed.',flush=True)
             os._exit(0)
@@ -89,6 +91,7 @@ def terminal_pastes():
                                 (b'Second (hidden): ',b'second-private-5678\r\n'),
                                 (b'Third (hidden): ',b'\n'),
                                 (b'The value was empty.',b'third-private-9012\n'),
+                                (b'Longest (hidden): ', b'\x1b[200~' + b'L' * 500 + b'\x1b[201~\r\n'),
                                 (b'Identifier (shown): ',b'fixture-client-id\n'),
                                 (b'Unsafe words (shown): ',b'token=synthetic-private-do-not-show\n')]:
                 if marker in output and marker not in sent:
@@ -96,9 +99,9 @@ def terminal_pastes():
             done,status=os.waitpid(pid,os.WNOHANG)
             if done:
                 assert os.waitstatus_to_exitcode(status)==0, 'Safe paste command failed: '+repr(output)
-                assert output.count(b'Hidden value received.') == 3
+                assert output.count(b'Hidden value received.') == 4
                 assert b'5678' not in output and b'Length:' not in output
-                assert b'first-private' not in output and b'second-private' not in output
+                assert b'first-private' not in output and b'second-private' not in output and b'LLLL' not in output
                 assert b'queued-unwanted' not in output
                 assert b'fixture-client-id' in output and b'synthetic-private-do-not-show' not in output
                 return

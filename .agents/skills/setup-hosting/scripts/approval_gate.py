@@ -719,7 +719,7 @@ def typed(tty, prompt, optional=False, expected=None):
         tty.write(prompt if attempt == 0 else 'The value was empty. Try once more: ' + prompt)
         tty.flush()
         try:
-            answer = tty.readline(502).rstrip('\r\n')
+            answer = tty.readline(514).rstrip('\r\n')
         except UnicodeError:
             raise InputRefused('Paste a single-line text value in the terminal encoding.') from None
         finally:
