@@ -228,6 +228,71 @@ class Files(unittest.TestCase):
             secret.assert_not_called()
             self.assertFalse(root.exists())
 
+    def test_real_claim_validator_accepts_actual_slot_and_binds_service(self):
+        import shlex
+        import remote_claim
+
+        place = {"infrastructure": {"server_id": 12, "tailnet_ipv4": "100.64.0.2"}}
+        with patch.object(
+            remote_claim.pg, "tailscale_env", return_value={}
+        ), patch.object(
+            remote_claim.subprocess, "run", return_value=SimpleNamespace(returncode=0)
+        ) as transport:
+            cli.restart_claim(place, self.plan, "spend")
+            cli.restart_claim(place, self.plan, "observe")
+        rows = [shlex.split(call.args[0][-1]) for call in transport.call_args_list]
+        for row, stage in zip(rows, ("spend", "observe")):
+            self.assertEqual(row[3], stage)
+            self.assertEqual(row[4], "12")
+            self.assertEqual(len(row[5]), 61)
+            self.assertEqual(pg.identity(row[5]), row[5])
+            self.assertEqual(row[5], "smtp-" + row[6][:56])
+            self.assertEqual(row[7], "preview")
+        other = {**self.plan, "service_uuid": "different-service"}
+        self.assertNotEqual(
+            pg.fingerprint([self.plan, "smtp-restart", self.plan["service_uuid"]]),
+            pg.fingerprint([other, "smtp-restart", other["service_uuid"]]),
+        )
+
+    def test_fresh_plan_probes_tls_before_any_attempt_or_approval(self):
+        prepared = cli.service.prepared
+        with patch.object(
+            prepared.settings, "exchange", side_effect=OSError("Blocked port")
+        ) as exchange:
+            with self.assertRaises(OSError):
+                prepared.runtime_observation({}, self.packet, None, writing=True)
+            self.assertEqual(exchange.call_args.args[0], "preflight")
+        with patch.object(
+            runtime, "smtp_preflight", side_effect=OSError("Blocked port")
+        ):
+            with self.assertRaises(OSError):
+                runtime.perform(
+                    "preflight",
+                    self.packet,
+                    self.store,
+                    self.base / "fresh",
+                    self.group,
+                    lambda: self.fail("Read-only TLS preflight received credentials"),
+                )
+        self.assertFalse((self.base / "fresh").exists())
+        with patch.object(
+            prepared.settings,
+            "exchange",
+            return_value={"state": "verified", "present": []},
+        ) as exchange:
+            prepared.runtime_observation(
+                {}, self.packet, {"state": "verified"}, writing=False
+            )
+            self.assertEqual(exchange.call_args.args[0], "observe")
+            prepared.runtime_observation(
+                {}, self.packet, {"state": "attempted"}, writing=True
+            )
+            self.assertEqual(exchange.call_args.args[0], "observe")
+            prepared.runtime_observation(
+                {}, self.packet, {"state": "verified"}, teardown=True
+            )
+            self.assertEqual(exchange.call_count, 2)
+
     def test_smtp_tls_probe_never_authenticates_or_sends_mail(self):
         mail = MagicMock()
         mail.__enter__.return_value = mail
@@ -298,6 +363,32 @@ new Function('require','process',code)(()=>fs,{pid:99,argv:['node',commit],stdou
                 }
             )
         )
+        with self.assertRaises(pg.Refused):
+            cli.service.prepared.smtp_amendment(copy.deepcopy(base), settings_path)
+        restart = settings_path.with_suffix(".smtp-restart.json")
+        restart_attempt = restart.with_suffix(".attempt.json")
+        restart_attempt.write_text(
+            json.dumps({"plan_sha256": pg.fingerprint(self.plan)})
+        )
+        with self.assertRaises(pg.Refused):
+            cli.service.prepared.smtp_amendment(copy.deepcopy(base), settings_path)
+        usable = copy.deepcopy(base)
+        cli.service.prepared.smtp_amendment(usable, settings_path, teardown=True)
+        self.assertEqual(usable["smtp_amendment"], self.plan)
+        restart.write_text(
+            json.dumps(
+                {
+                    "state": "verified",
+                    "plan_sha256": pg.fingerprint(self.plan),
+                    "service_uuid": self.plan["service_uuid"],
+                    "commit": self.plan["commit"],
+                    "smtp": self.plan["to"],
+                    "processes": "verified",
+                    "health": "verified",
+                    "private_route": "verified",
+                }
+            )
+        )
         effective = copy.deepcopy(base)
         cli.service.prepared.smtp_amendment(effective, settings_path)
         self.assertEqual(effective["binding"], base["binding"])
@@ -321,11 +412,13 @@ class CombinedApproval(unittest.TestCase):
         self.calls = []
         self.lose = False
         self.approvals = {}
+        self.claims = set()
         self.args = SimpleNamespace(stage="plan", approval=self.base / "approval.json")
         self.root_packet = copy.deepcopy(self.packet)
         self.addCleanup(patch.stopall)
         patch.object(cli, "selection", side_effect=self.selection).start()
         patch.object(cli, "remote", side_effect=self.transport).start()
+        patch.object(cli, "restart_claim", side_effect=self.claim).start()
         patch.object(cli.pg.gate, "approve_effect", side_effect=self.approve).start()
         patch.object(cli.pg.gate, "match_effect", side_effect=self.match).start()
         patch.object(
@@ -333,6 +426,17 @@ class CombinedApproval(unittest.TestCase):
             "tail_service",
             return_value={"ports": ["tcp:443"]},
         ).start()
+
+    def claim(self, place, plan, stage):
+        digest = pg.fingerprint([plan, "smtp-restart", plan["service_uuid"]])
+        if stage == "spend":
+            pg.require(
+                digest not in self.claims,
+                "Synthetic server restart claim already spent.",
+            )
+            self.claims.add(digest)
+        else:
+            pg.require(digest in self.claims, "Synthetic server restart claim missing.")
 
     def api(self):
         import io
@@ -420,6 +524,15 @@ class CombinedApproval(unittest.TestCase):
             self.go("restart")
         with self.assertRaises(pg.Refused):
             self.go("apply")
+        self.assertEqual(self.calls.count("restart"), 1)
+
+    def test_restored_local_restart_journal_cannot_repeat_server_claim(self):
+        self.go("plan")
+        self.go("apply")
+        attempt = self.settings_path.with_suffix(".smtp-restart.attempt.json")
+        attempt.unlink()
+        with self.assertRaises(pg.Refused):
+            self.go("restart")
         self.assertEqual(self.calls.count("restart"), 1)
 
     def test_lost_restart_reply_does_not_repeat_patch_or_provider_write(self):

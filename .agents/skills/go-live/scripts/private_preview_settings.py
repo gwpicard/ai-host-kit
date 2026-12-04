@@ -243,8 +243,33 @@ def smtp_amendment(packet, path, *, teardown=False):
         all(packet["profile"]["shared"].get(k) == v for k, v in plan["from"].items()),
         "Retain the original SMTP configuration; the approved amendment records its replacement.",
     )
+    if not teardown:
+        restart = path.with_suffix(".smtp-restart.json")
+        expected = {
+            "state": "verified",
+            "plan_sha256": pg.fingerprint(plan),
+            "service_uuid": plan["service_uuid"],
+            "commit": plan["commit"],
+            "smtp": plan["to"],
+            "processes": "verified",
+            "health": "verified",
+            "private_route": "verified",
+        }
+        pg.require(
+            restart.exists() and pg.host_fit.rv.read_json(restart) == expected,
+            "Verify the approved SMTP restart and its actual processes before claiming the amended preview is running.",
+        )
     packet["smtp_amendment"] = plan
     packet["profile"]["shared"].update(plan["to"])
+
+
+def runtime_observation(place, packet, saved, *, writing=False, teardown=False):
+    if teardown:
+        return {"state": "teardown", "present": []}
+    # Detect a blocked initial SMTP choice while the profile can still change.
+    return settings.exchange(
+        "preflight" if writing and saved is None else "observe", place, packet
+    )
 
 
 def selection(args, *, writing=False, teardown=False):
@@ -373,10 +398,8 @@ def selection(args, *, writing=False, teardown=False):
         attempt=saved["attempt"] if saved else None,
     )
     smtp_amendment(packet, path, teardown=teardown)
-    observed = (
-        {"state": "teardown", "present": []}
-        if teardown
-        else settings.exchange("observe", place, packet)
+    observed = runtime_observation(
+        place, packet, saved, writing=writing, teardown=teardown
     )
     return place, plan, packet, stamps, path, saved, observed, values
 

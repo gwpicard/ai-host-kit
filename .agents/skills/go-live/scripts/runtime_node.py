@@ -292,8 +292,11 @@ def perform(stage, packet, store, root, group, receive):
             fd, fcntl.LOCK_NB | (fcntl.LOCK_SH if stage == "observe" else fcntl.LOCK_EX)
         )
         before = inspect(root, marker, rows, group)
-        if stage == "observe":
+        if stage in ("observe", "preflight"):
             verify_smtp_amendment(root, packet, group)
+            if stage == "preflight":
+                node.require(before["state"] == "absent" and "preview" in profile)
+                smtp_preflight(profile)
             return before
         node.require(
             stage == "write"

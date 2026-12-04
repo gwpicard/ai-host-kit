@@ -10,6 +10,7 @@ import sys
 
 sys.dont_write_bytecode = True
 import private_preview_service as service
+from remote_claim import claim_marker
 
 pg = service.pg
 
@@ -115,6 +116,12 @@ def effect(place, packet, plan, *, resume=False):
     )
 
 
+def restart_claim(place, plan, stage):
+    digest = pg.fingerprint([plan, "smtp-restart", plan["service_uuid"]])
+    slot = "smtp-" + digest[:56]
+    claim_marker(place, slot, digest, stage, purpose="preview")
+
+
 def dispatch_restart(args, selected, packet, plan, attempt_path, restart_attempt):
     place, api, _, _, _, _, _, _ = selected
     pg.require(
@@ -157,6 +164,7 @@ def dispatch_restart(args, selected, packet, plan, attempt_path, restart_attempt
             "approved_effect_sha256": pg.gate.effect_sha(reviewed),
         },
     )
+    restart_claim(place, plan, "spend")
     api.coolify_write("POST", "services/{uuid}/restart", None, plan["service_uuid"])
 
 
@@ -297,6 +305,7 @@ def execute(args):
         restart_record == expected_restart,
         "The recorded restart belongs to another amendment or approval.",
     )
+    restart_claim(place, plan, "observe")
     pg.require(
         remote("process", place, packet) == {"state": "verified"},
         "The live Node processes or health have not verified the new SMTP port.",

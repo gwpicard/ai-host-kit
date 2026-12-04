@@ -423,7 +423,7 @@ class LiveFileBoundary(unittest.TestCase):
 
 
 class RealTransportReplies(unittest.TestCase):
-    def exchange(self, reply, preview=True, write=False):
+    def exchange(self, reply, preview=True, write=False, preflight=False):
         import subprocess
         import runtime_settings as settings
 
@@ -464,7 +464,7 @@ print(sys.argv[1],flush=True)
             settings.pg, "tailscale_env", return_value=dict(os.environ)
         ):
             return settings.exchange(
-                "write" if write else "observe",
+                "write" if write else "preflight" if preflight else "observe",
                 {"infrastructure": {"tailnet_ipv4": "100.64.0.1"}},
                 packet,
                 {"fixture": "private-value"} if write else None,
@@ -487,6 +487,8 @@ print(sys.argv[1],flush=True)
             {"state": "verified", "present": self.names()},
         ):
             self.assertEqual(self.exchange(reply), reply)
+        absent = {"state": "absent", "present": []}
+        self.assertEqual(self.exchange(absent, preflight=True), absent)
         verified = {"state": "verified", "present": self.names()}
         self.assertEqual(self.exchange(verified, write=True), verified)
 

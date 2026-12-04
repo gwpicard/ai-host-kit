@@ -205,7 +205,7 @@ the approved retention policy.
 
 ### Repair a private preview's SMTP port
 
-Private preview settings now check unauthenticated SMTP TLS connectivity on the server before their first credential write. A blocked port stops staging before credentials are transferred. Readback and retirement do not repeat this network probe.
+Private preview settings check unauthenticated SMTP TLS connectivity on the server before preparing or approving the initial settings write, then again before transferring credentials. A blocked port leaves no local attempt, so the profile can still be corrected. Readback and retirement do not repeat this network probe.
 
 For an existing private preview configured for SMTP port 465 whose same host supports STARTTLS on port 587, use `scripts/private_preview_smtp.py` with the original preview arguments. Keep the original configuration file unchanged. `plan` checks the existing service and SMTP connection, then records exact before and after file hashes. `apply` asks for one new checksum covering both the two setting changes and one restart of that exact service. It changes only `SMTP_PORT` and `SMTP_SECURE` in the web and worker settings, verifies all other files, and records the amendment separately. It then records and requests the approved restart. The preview briefly stops serving during that restart. No email is sent by this operation.
 
