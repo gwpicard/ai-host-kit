@@ -50,7 +50,7 @@ def private_file(path):
 
 
 def put(path, text):
-    with path.open('x') as out:
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as out:
         out.write(text+'\n')
         out.flush()
         os.fsync(out.fileno())
@@ -105,10 +105,10 @@ class Database:
                          "pg_proc WHERE pronamespace='public'::regnamespace) AND NOT EXISTS(SELECT FROM "
                          "pg_roles WHERE rolname IN ('tool_owner','tool_app','tool_auth'));") == 't', 42)
 
-    def provision(self, store):
+    def provision(self, store, *, verification_target=None):
         # The directory also serialises initial deployment by different clients on this server.
         store.mkdir(mode=0o700)
-        put(store/'target', self.fingerprint())
+        put(store/'target', verification_target or self.fingerprint())
         statements = ['BEGIN;']
         for role in self.roles:
             password = secrets.token_urlsafe(36)

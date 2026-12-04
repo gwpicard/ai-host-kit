@@ -162,7 +162,10 @@ def rehearse(t, init, source):
         with tempfile.TemporaryDirectory() as work:
             folder = Path(work)
             store = folder/'roles'
-            admin.provision(store)
+            # Global roles are created on the maintenance connection before
+            # pg_restore creates the tool database. Bind their verification
+            # record to the restored tool database from the start.
+            admin.provision(store,verification_target=database.fingerprint())
             copy_database(source,db_id,database.name)
             # Restoring with --create keeps database ownership, grants, encoding,
             # locale and database settings. Refuse an environment mismatch before
@@ -181,8 +184,8 @@ def rehearse(t, init, source):
                 return {'rehearsal':'failed'}
             # Pass only the fresh copy's restricted account into the candidate.
             settings = folder/'migration.env'
-            settings.write_text('MIGRATION_DATABASE_URL=postgresql://tool_owner:'+
-                                node.private_file(store/'tool_owner')+'@127.0.0.1:5432/'+database.name+'\n')
+            node.put(settings,'MIGRATION_DATABASE_URL=postgresql://tool_owner:'+
+                                node.private_file(store/'tool_owner')+'@127.0.0.1:5432/'+database.name)
             cid = run(create+['--name',name+'-migrate','--network=container:'+db_id,
                               '--env-file',str(settings),*(['--tmpfs',pg_data+':rw,size=4m'] if candidate_volumes else []),
                               t['image'],'migrate'])
