@@ -321,7 +321,7 @@ def recovery_reader(args, binding):
     return place, files.S3(endpoint, binding['region'], pair)
 
 
-def export(work, binding, reader, backup):
+def export(work, binding, reader, backup, local_region):
     started = time.monotonic()
     data = read_version(reader, binding, backup['version'], backup)
     path = work / 'object.bin'
@@ -341,15 +341,21 @@ def export(work, binding, reader, backup):
         store(
             dict(
                 backup=pg.fingerprint(backup),
+                local_region=local_region,
+                destination_sha256=pg.fingerprint(str(work / 'object.bin')),
                 sha256=backup['sha256'],
                 verified_at=datetime.now(timezone.utc).isoformat(),
                 elapsed_seconds=round(time.monotonic() - started, 3),
             ),
             path,
         )
-    pg.require(
-        record(path)['backup'] == pg.fingerprint(backup), 'Existing restore receipt belongs to a different backup.'
-    )
+    receipt = record(path)
+    legacy = 'local_region' not in receipt and 'destination_sha256' not in receipt
+    same_location = (receipt.get('local_region') == local_region
+                     and receipt.get('destination_sha256') == pg.fingerprint(str(work / 'object.bin')))
+    pg.require(receipt['backup'] == pg.fingerprint(backup) and receipt['sha256'] == backup['sha256']
+               and (legacy or same_location),
+               'Existing restore receipt belongs to a different backup, location or destination.')
 
 
 def main():
@@ -443,7 +449,7 @@ def main():
     )
     pg.gate.approve_effect(effect, args.approval)
     pg.gate.match_effect(effect, args.approval)
-    export(work, binding, reader, backup)
+    export(work, binding, reader, backup, args.local_region)
     print('Recovered the selected version into object.bin and verified its SHA-256.')
 
 

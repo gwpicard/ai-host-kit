@@ -5,6 +5,7 @@ from email.utils import format_datetime
 from datetime import datetime, timezone
 import hashlib
 import io
+import json
 from pathlib import Path
 import shutil
 import stat
@@ -313,8 +314,17 @@ with tempfile.TemporaryDirectory() as temp:
         )
         assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in evidence.iterdir())
         assert not any(path.read_bytes().find(pairs['app'][1].encode()) >= 0 for path in evidence.iterdir())
+        exported = evidence / 'file-restore-receipt.json'
+        proof = app.record(exported)
+        for field in ('local_region', 'destination_sha256'):
+            exported.write_text(json.dumps({key: value for key, value in proof.items() if key != field}))
+            refused(lambda: app.export(evidence, plan, clients['reader'], backup, 'eu'))
+        legacy = {key: value for key, value in proof.items() if key not in ('local_region', 'destination_sha256')}
+        exported.write_text(json.dumps(legacy))
+        app.export(evidence, plan, clients['reader'], backup, 'eu')
+        assert app.record(exported) == legacy
         (evidence / 'object.bin').write_bytes(b'local edits')
-        refused(lambda: app.export(evidence, plan, clients['reader'], backup))
+        refused(lambda: app.export(evidence, plan, clients['reader'], backup, 'eu'))
         assert (evidence / 'object.bin').read_bytes() == b'local edits'
         fixture.lost = False
         fixture.data = source_data

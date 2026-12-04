@@ -22,6 +22,7 @@ place = {'place': {'name': 'demo-place'}}
 storage = {'region': 'fsn1'}
 transfer = {'size': len(data), 'uuid': 'job-1'}
 modified = datetime.now(timezone.utc).replace(microsecond=0)
+transfer.update(created_at=modified.isoformat(), finished_at=modified.isoformat())
 retained = dict(key='test-key', version='version-one', size=len(data),
                 etag='"test-tag"', modified=modified.isoformat())
 client = app.files.S3('https://fsn1.your-objectstorage.com', 'fsn1', ('example', 'synthetic'))

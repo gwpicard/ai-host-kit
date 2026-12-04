@@ -10,7 +10,7 @@ Run the following command using the Host Kit Python environment. Replace each pl
 
 ```sh
 python3 <change-live-skill>/scripts/file_backup.py plan \
-  --handover <handover-file> --place <place-record> --work <private-directory> --local-region <region> \
+  --handover <handover-file> --place <place-record> --work <private-directory> --local-region <computer-region> \
   --declared <logical-app-bucket> --object-file <private-file-containing-object-key> \
   --application-files <saved-app-file-plan> <protected-app-key> \
   --storage-uuid <coolify-storage-uuid> --backup-bucket <versioned-bucket> \
@@ -27,7 +27,7 @@ If the upload result is uncertain, use the original directory and run:
 
 ```sh
 python3 <change-live-skill>/scripts/file_backup.py reconcile \
-  --handover <handover-file> --place <place-record> --work <private-directory> --local-region <region> \
+  --handover <handover-file> --place <place-record> --work <private-directory> --local-region <computer-region> \
   --backup-key <protected-backup-reader>
 ```
 
@@ -37,8 +37,10 @@ To recover the bytes into a file in that same private directory, run:
 
 ```sh
 python3 <change-live-skill>/scripts/file_backup.py export \
-  --handover <original-handover-file> --place <original-place-record> --work <private-directory> --local-region <region> \
+  --handover <original-handover-file> --place <original-place-record> --work <private-directory> --local-region <computer-region> \
   --backup-key <protected-backup-reader> --approval <private-directory>/export-approval.json
 ```
 
 Recovery reads the recorded version from the backup bucket and verifies its SHA-256 before creating `object.bin` with mode `0600`. An existing export with different bytes stops the check. The original source file, application credentials and source server can be unavailable. The receipt is `file-restore-receipt.json`. Use the source key and digest from the private evidence for a [database and file restore drill](restore.md). One captured file gives evidence for that file only. A complete application backup still needs all required files, a matching database backup point and a schedule that meets the handover's recovery window.
+
+Older file export receipts can still verify the bytes they recorded. Pairing those bytes with a database export requires receipts that record the computer location and destination. To obtain a current file export receipt for a capture that recorded its location, copy its original `plan.json` and `backup.json` into a fresh private restore folder and run the export there.

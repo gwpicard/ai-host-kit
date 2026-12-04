@@ -34,7 +34,8 @@ def select(args, work):
     unsigned_denied(client, args.backup_bucket, retained['key'], version=retained['version'])
     selected = dict(tool=tool['tool']['name'], place=place['place']['name'], place_sha256=pg.fingerprint(place),
                     handover_sha256=pg.fingerprint(tool), database_uuid=database['uuid'], database=target['postgres_db'],
-                    execution=execution['uuid'], storage_uuid=args.storage_uuid, bucket=args.backup_bucket,
+                    execution=execution['uuid'], started_at=execution['created_at'], finished_at=execution['finished_at'],
+                    storage_uuid=args.storage_uuid, bucket=args.backup_bucket,
                     region=storage['region'], **retained,
                     residency=tool['residency'], local_region=args.local_region, destination=str(work / DUMP))
     return selected, client
