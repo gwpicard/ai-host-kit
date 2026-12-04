@@ -93,3 +93,34 @@ application drill. If either handover limit was exceeded, the result records
 the measured failure. This exercise covers the selected application row, its
 private file and its access checks. Whole-application recovery to one instant,
 cutover and reopening access require separate evidence.
+
+## Propose the two recovery checks for the tool record
+
+After `finish` passes, prepare a local proposal. Use the same private inputs as
+`finish`, the Git checkout containing the deployed revision and the current
+`hosting/host-record.json` for this tool.
+
+```sh
+python3 scripts/recovery_record.py propose --work "$work" --handover "$handover" \
+  --place "$place" --database-receipt "$database_receipt" --storage-uuid "$storage_uuid" \
+  --backup-bucket "$bucket" --backup-key "$reader_key" --secrets "$place_settings" \
+  --local-region "$region" --deployment-receipt "$deployment_receipt" \
+  --reader-receipt "$reader_receipt" --repo "$tool_repo" --host-record "$current_host_record"
+```
+
+The command reads both retained backup versions again. It checks the source
+handover, the running web and worker images, and the health response at the
+recorded address. The drill must have finished within the handover’s maximum
+data-loss interval and after any checks already in the current record.
+
+Review the two files inside `$work/recovery-record-proposal/hosting`. One is the
+proposed `host-record.json`. The other gives the backup age, elapsed times
+and file access results for the selected pair. Only `last_backup_check` and
+`last_restore_drill` change in the proposal. Each gap and its acceptance history
+stays available for a separate decision. The original tool record stays in place.
+
+Run the same command with `verify` in place of `propose` before preparing the
+record pull request. Verification rereads the live sources and checks the exact
+original and proposed records. Carry only the two files under `hosting` into
+the review, using the same paths in the tool repository. Keep the receipt
+binding and export folder private.
