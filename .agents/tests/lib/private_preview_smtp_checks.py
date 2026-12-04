@@ -33,9 +33,9 @@ class Files(unittest.TestCase):
         self.packet = dict(
             binding="b" * 64,
             attempt="a" * 32,
-            service_uuid="iv8f2knropt1mwbqmrwpsarf",
+            service_uuid="preview-service-fixture",
             db_packet={
-                "migration": {"commit": "ce0b3fc1d6d3000e961df2d13b36002ae76e7063"}
+                "migration": {"commit": "c" * 40}
             },
             profile={
                 "name": "fixture-preview",
