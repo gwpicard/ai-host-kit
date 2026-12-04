@@ -22,7 +22,7 @@ PROBE = Path(__file__).with_name("restore_file_port.mjs")
 DOCKERFILE = f"""FROM {NODE}@{NODE_DIGEST}
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci --no-audit --no-fund --ignore-scripts
+RUN npm ci --no-audit --no-fund --ignore-scripts && npm cache clean --force
 COPY src ./src
 COPY restore_file_port.mjs ./
 RUN --network=none node --input-type=module -e "import {{build}} from 'esbuild'; await build({{entryPoints:['restore_file_port.mjs'],bundle:true,platform:'node',format:'esm',target:'node22',packages:'external',outfile:'reader.mjs',plugins:[{{name:'server-only',setup(b){{b.onResolve({{filter:/^server-only$/}},()=>({{path:'marker',namespace:'noop'}}));b.onLoad({{filter:/.*/,namespace:'noop'}},()=>({{contents:''}}))}}}}]}})"
