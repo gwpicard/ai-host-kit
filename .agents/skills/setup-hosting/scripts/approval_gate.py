@@ -720,13 +720,18 @@ def typed(tty, prompt, optional=False, expected=None):
         tty.flush()
         try:
             answer = tty.readline(502).rstrip('\r\n')
+        except UnicodeError:
+            raise InputRefused('Paste a single-line text value in the terminal encoding.') from None
         finally:
             termios.tcsetattr(tty.fileno(), termios.TCSANOW, old)
             tty.write('\n')
             tty.flush()
+        if answer.startswith('\x1b[200~') and answer.endswith('\x1b[201~'):
+            answer = answer[6:-6]
+        if len(answer) > 500 or any(not char.isprintable() for char in answer):
+            raise InputRefused('Paste one complete single-line value. Terminal control characters were refused.')
         if answer:
-            suffix = answer[-4:] if len(answer) > 4 and all(c.isprintable() for c in answer) else '<withheld>'
-            tty.write('Length: ' + str(len(answer)) + '; last four: ' + suffix + '\n')
+            tty.write('Hidden value received.\n')
             tty.flush()
             return answer
     raise InputRefused('A required hidden value was empty after two prompts. No input was accepted.')

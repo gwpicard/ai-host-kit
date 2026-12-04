@@ -17,7 +17,7 @@ Save a JSON file with the private tailnet service name, the storage bucket, the 
 
 For Microsoft, set `staff` to an object containing `provider` set to `microsoft`, `client_id` and `tenant_id`. For invited email users only, use `{"provider":"none"}`. Register the callback declared by the handover at the selected private origin before testing staff sign-in. Verify with the SMTP provider where it processes mail. The kit compares that declaration with the handover and reads the S3 region from Hetzner.
 
-Keep the application credentials in dedicated protected files outside Git. Each file must belong to you and have mode `600`. The storage file contains `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The mail file contains `SMTP_USER` and `SMTP_PASSWORD`. For Google or Microsoft, the directory file contains `STAFF_CLIENT_SECRET`. Each line uses `NAME=value`. No value needs to appear in the terminal command or receipt.
+Keep the application credentials in dedicated protected files outside Git. Each file must belong to you and have mode `600`. The storage file contains `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The mail file contains `SMTP_USER` and `SMTP_PASSWORD`. For Google or Microsoft, the directory file contains `STAFF_CLIENT_SECRET`. Each line uses `NAME=value`. No value needs to appear in the terminal command or receipt. Use the [S3 credential helper](../setup-hosting/credentials.md) to save each storage key pair through hidden prompts.
 
 Set the following variables in Bash or Zsh. Use the same repository, commit, image and place from the database step. The example uses the standard database receipt location. Add `--database-receipt` and `--secrets` to the common arguments if the place uses other locations.
 
