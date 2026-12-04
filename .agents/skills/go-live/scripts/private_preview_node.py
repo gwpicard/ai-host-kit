@@ -63,6 +63,10 @@ def execute(stage, packet):
                 and value["Image"] == image_for(role)
                 and not value["HostConfig"]["PortBindings"]
                 and not value["HostConfig"]["Privileged"]
+                and value["Config"].get("User") == "1000:1000"
+                and value["HostConfig"].get("CapDrop") == ["ALL"]
+                and "no-new-privileges"
+                in " ".join(value["HostConfig"].get("SecurityOpt") or [])
             )
             node.require(
                 any(

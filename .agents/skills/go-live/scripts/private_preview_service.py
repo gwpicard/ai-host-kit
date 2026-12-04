@@ -82,6 +82,9 @@ def compose(packet):
             image=target["tag"],
             pull_policy="never",
             restart="unless-stopped",
+            user="1000:1000",
+            cap_drop=["ALL"],
+            security_opt=["no-new-privileges:true"],
             entrypoint=["/bin/sh", "/run/kit/start"],
             command=[role],
             volumes=[

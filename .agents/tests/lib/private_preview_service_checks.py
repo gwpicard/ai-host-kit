@@ -333,6 +333,9 @@ class Lifecycle(unittest.TestCase):
         )
         self.assertNotIn("environment", parsed["gate"])
         for role in ("web", "worker"):
+            self.assertEqual(parsed[role]["user"], "1000:1000")
+            self.assertEqual(parsed[role]["cap_drop"], ["ALL"])
+            self.assertEqual(parsed[role]["security_opt"], ["no-new-privileges:true"])
             self.assertFalse(any("/gate" in mount for mount in parsed[role]["volumes"]))
 
 

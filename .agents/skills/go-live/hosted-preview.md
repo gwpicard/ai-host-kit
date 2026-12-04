@@ -158,8 +158,9 @@ The Host-owned password gate protects every route, including the health check,
 sign-in and callbacks. In the browser, enter username `reviewer` and the
 private gate password when prompted. The gateway runs in a separate official
 Node image pinned by digest. Only the gateway mounts its salted verifier.
-The application and worker receive no gate credential, and the proxy removes
-its Authorization header before forwarding. Responses from preview code
+The application and worker receive no gate credential, run as UID 1000 with
+all Linux capabilities dropped, and the proxy removes its Authorization header
+before forwarding. Responses from preview code
 cannot grant access through the gate. The application’s own invited email
 sign-in takes place behind that independent gate and retains its separate
 identity and permission checks.
