@@ -16,16 +16,18 @@ CATEGORIES = ('feature', 'enhancement', 'bug', 'documentation', 'chore', 'skip-r
               'release-major', 'release-minor', 'release-patch')
 
 
-def run(args, cwd=ROOT, expected=0, env=None, input=None):
+def run(args, cwd=ROOT, expected=0, env=None, input=None, separate_stderr=False):
     merged = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     # Disposable runners must not append their planted failures to the real job summary.
     merged.pop('GITHUB_STEP_SUMMARY', None)
     if env:
         merged.update(env)
     result = subprocess.run([str(x) for x in args], cwd=cwd, env=merged, input=input,
-                            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                            text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE if separate_stderr else subprocess.STDOUT)
     if expected is not None:
-        assert result.returncode == expected, f'{args[0]} exited {result.returncode}:\n{result.stdout}'
+        diagnostics = result.stdout + (result.stderr or '')
+        assert result.returncode == expected, f'{args[0]} exited {result.returncode}:\n{diagnostics}'
     return result
 
 
@@ -165,16 +167,40 @@ def release_builder(work):
     # A plugin root is resolved once from the skill's installed location.
     spec = importlib.util.spec_from_file_location('replay', ROOT / '.agents/tools/replay-host-choice.py')
     replay = importlib.util.module_from_spec(spec); spec.loader.exec_module(replay)
+    # The canonical proof reader owns which recipes are admitted and why.
+    # The CLI and both installed layouts must preserve JSON and warnings on their streams.
+    source_script = ROOT / '.agents/skills/host-fit/scripts/host_fit.py'
+    admission = """
+import importlib.util
+import json
+from pathlib import Path
+import sys
+
+spec = importlib.util.spec_from_file_location('host_fit', sys.argv[1])
+reader = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reader)
+print(json.dumps(reader.menu(Path(sys.argv[2]), explain=True)))
+"""
+    canonical = run([sys.executable, '-c', admission, source_script,
+                     ROOT / '.agents/skills/recipes'], separate_stderr=True)
+    expected_menu = json.loads(canonical.stdout)
+
+    def check_menu_streams(command, cwd, layout):
+        result = run(command + ['menu'], cwd=cwd, separate_stderr=True)
+        assert json.loads(result.stdout) == expected_menu, f'{layout} menu differs from canonical proof admission'
+        assert result.stderr == canonical.stderr, f'{layout} menu warning stream differs from canonical proof admission'
+
     project = work / 'plugin project'; (project / 'hosting').mkdir(parents=True)
     shutil.copy2(ROOT / '.agents/tests/fixtures/contracts/handover/valid.json',
                  project / 'hosting/handover.json')
+    check_menu_streams([sys.executable, source_script], project, 'Source CLI')
     for route, plugin, location in (
         ('Claude Code plugin', pack, '.agents/skills'),
         ('Agent Plugins package', pack / 'agent-plugin', 'skills'),
     ):
         prefix = replay.skill_command(plugin / location / 'host-fit/SKILL.md', route)
         command = shlex.split(prefix.replace('<plugin-root>', str(plugin)))
-        assert json.loads(run(command + ['menu'], cwd=project).stdout) == []
+        check_menu_streams(command, project, route)
         run(command + ['check-recipes'], cwd=project)
         output = run(command + ['questions', '--handover', 'hosting/handover.json'], cwd=project)
         assert [q['id'] for q in json.loads(output.stdout)] == ['cloud', 'care']
