@@ -157,11 +157,17 @@ def focused(folder):
             def replace_receipts(*args):
                 drill.save(folder / app.pair.db.RECEIPT, {"replaced": True})
                 drill.save(folder / "file-restore-receipt.json", {"replaced": True})
+                for replaced in (path, folder / "deployment.json"):
+                    replaced.unlink()
+                    drill.save(replaced, {"replaced": True})
 
             run.side_effect = replace_receipts
             call()
             saved = app.record(folder / "outcome")
             assert saved["database_export"] == "old-db" and saved["file_export"] == "old-file"
+            assert saved["reader_receipt"] == app.pg.fingerprint(fixture)
+            assert saved["deployment_receipt"] == app.pg.fingerprint(deployed)
+            assert saved["handover_sha256"] == fixture["handover_sha256"]
     print(
         "Passed reader identity, isolated network selection, scratch-only accounts and missing access-result refusal."
     )
