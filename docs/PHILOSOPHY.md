@@ -1,6 +1,6 @@
 # Why AI Host Kit exists
 
-AI Host Kit shares [AI Build Kit's philosophy](https://github.com/gwpicard/ai-build-kit/blob/docs/philosophy-reach/docs/PHILOSOPHY.md):
+AI Host Kit shares [AI Build Kit's philosophy](https://github.com/gwpicard/ai-build-kit/blob/stable/docs/PHILOSOPHY.md):
 help people who do not write code own and maintain useful software, in accounts
 they or their organisation control. A person should be able to understand what
 will happen, approve it and check the result without reading code.
