@@ -83,6 +83,12 @@ deny=dict(Effect='Deny',Action='s3:*',Resource=['arn:aws:s3:::'+bucket,'arn:aws:
           NotPrincipal={'AWS':arns})
 keys={'reader-key','writer-key'}
 checks.backup_principals({'Statement':[deny]},bucket,keys)
+try:
+    checks.backup_principals({'Statement':[dict(deny,NotPrincipal={'AWS':arns[0]})]},bucket,{'reader-key'})
+except checks.pg.Refused:
+    pass
+else:
+    raise AssertionError('the backup writer was accepted as the local reader')
 for delta in [dict(Effect='Allow'),dict(Condition={}),dict(Action='s3:ListBucket'),dict(Resource=deny['Resource'][:1]),
               dict(NotPrincipal={'AWS':arns+['arn:aws:iam:::user/p123:application-key']}),
               dict(NotPrincipal={'AWS':'*'}),dict(NotPrincipal={'AWS':[arns[0],arns[1].replace('p123','p999')]})]:
