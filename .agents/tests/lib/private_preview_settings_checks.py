@@ -61,7 +61,9 @@ class ProtectedStaging(unittest.TestCase):
                     raise TimeoutError("Interrupted protected file write")
                 return original(path, *args, **kwargs)
 
-            with patch.object(runtime.node, "credential_file", side_effect=fail):
+            with patch.object(
+                runtime.node, "credential_file", side_effect=fail
+            ), patch.object(runtime, "smtp_preflight"):
                 with self.assertRaises(TimeoutError):
                     runtime.perform(
                         "write", packet, store, root, os.getgid(), lambda: values

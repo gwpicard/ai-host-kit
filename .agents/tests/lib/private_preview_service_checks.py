@@ -330,6 +330,7 @@ class Lifecycle(unittest.TestCase):
             "private_preview_settings.py",
             "private_preview_service.py",
             "private_preview_access.py",
+            "private_preview_smtp.py",
         ):
             reply = subprocess.run(
                 [

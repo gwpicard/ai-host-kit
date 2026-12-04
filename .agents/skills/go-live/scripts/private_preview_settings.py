@@ -202,6 +202,51 @@ def live_files_target(args, tool):
     return plan
 
 
+def smtp_amendment(packet, path, *, teardown=False):
+    final = path.with_suffix(".smtp-amendment.json")
+    attempt = final.with_suffix(".attempt.json")
+    if not final.exists() and not attempt.exists():
+        return
+    pg.require(attempt.exists(), "The SMTP amendment has no original attempt record.")
+    started = pg.host_fit.rv.read_json(attempt)
+    pg.require(
+        set(started) == {"plan", "approved_effect_sha256"}
+        and isinstance(started["approved_effect_sha256"], str)
+        and re.fullmatch(r"[0-9a-f]{64}", started["approved_effect_sha256"]),
+        "Unexpected SMTP amendment attempt.",
+    )
+    plan = started["plan"]
+    settings.runtime_node.validate_smtp_plan(plan, packet)
+    service = pg.host_fit.rv.read_json(path.with_suffix(".service.json"))
+    pg.require(
+        plan["service_uuid"] == service["uuid"],
+        "The SMTP amendment belongs to another preview service.",
+    )
+    if not final.exists():
+        pg.require(
+            teardown,
+            "The SMTP amendment is pending. Reconcile it before claiming the preview is running.",
+        )
+        packet["smtp_amendment_pending"] = plan
+        return
+    receipt = pg.host_fit.rv.read_json(final)
+    pg.require(
+        receipt
+        == {
+            "state": "verified",
+            "plan": plan,
+            "remote_marker_sha256": pg.fingerprint(plan),
+        },
+        "The SMTP amendment receipt differs from its original attempt.",
+    )
+    pg.require(
+        all(packet["profile"]["shared"].get(k) == v for k, v in plan["from"].items()),
+        "Retain the original SMTP configuration; the approved amendment records its replacement.",
+    )
+    packet["smtp_amendment"] = plan
+    packet["profile"]["shared"].update(plan["to"])
+
+
 def selection(args, *, writing=False, teardown=False):
     place, plan, target, roles, path = (
         saved_preview(args)
@@ -327,6 +372,7 @@ def selection(args, *, writing=False, teardown=False):
         binding=binding,
         attempt=saved["attempt"] if saved else None,
     )
+    smtp_amendment(packet, path, teardown=teardown)
     observed = (
         {"state": "teardown", "present": []}
         if teardown

@@ -202,3 +202,11 @@ unused runtime files are removed. A submitted deletion is never resent. Use
 `check-retired` for the final read. Then stop and retire the preview database
 through its separate commands above and handle its dedicated file bucket under
 the approved retention policy.
+
+### Repair a private preview's SMTP port
+
+Private preview settings now check unauthenticated SMTP TLS connectivity on the server before their first credential write. A blocked port stops staging before credentials are transferred. Readback and retirement do not repeat this network probe.
+
+For an existing private preview configured for SMTP port 465 whose same host supports STARTTLS on port 587, use `scripts/private_preview_smtp.py` with the original preview arguments. Keep the original configuration file unchanged. `plan` checks the existing service and SMTP connection, then records exact before and after file hashes. `apply` asks for one new checksum covering both the two setting changes and one restart of that exact service. It changes only `SMTP_PORT` and `SMTP_SECURE` in the web and worker settings, verifies all other files, and records the amendment separately. It then records and requests the approved restart. The preview briefly stops serving during that restart. No email is sent by this operation.
+
+Run `check` to verify the real Node processes use port 587, the source is unchanged, and health and the private route pass. Lost replies never permit another automatic patch or restart. `reconcile` reads a pending amendment without repeating its write. A partial patch needs an explicitly approved `resume`; a verified patch without a restart can use `restart` with the original combined approval if no restart attempt exists. Original service ownership and its PR-close retirement authority remain intact, including while an amendment is partial.

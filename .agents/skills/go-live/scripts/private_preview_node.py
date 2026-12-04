@@ -24,7 +24,7 @@ def inspect_container(name):
     return rows[0]
 
 
-def execute(stage, packet):
+def execute(stage, packet, *, verify_files=True):
     target = packet["db_packet"]["migration"]
     node.require(os.geteuid() == 0)
     db = node.Database(target)
@@ -37,7 +37,17 @@ def execute(stage, packet):
     rows = runtime.public_tree(packet["profile"])
     missing = not os.path.lexists(root)
     if not missing:
-        node.require(runtime.inspect(root, marker, rows, 1000)["state"] == "verified")
+        pending = "smtp_amendment_pending" in packet
+        node.require(
+            not pending or stage in ("unused", "clean", "gone") or not verify_files
+        )
+        if pending:
+            runtime.verify_smtp_amendment(root, packet, 1000, pending=True)
+        elif verify_files:
+            node.require(
+                runtime.inspect(root, marker, rows, 1000)["state"] == "verified"
+            )
+            runtime.verify_smtp_amendment(root, packet, 1000)
     else:
         node.require(stage in ("clean", "gone"))
     service = packet["service_uuid"]
@@ -132,6 +142,12 @@ def execute(stage, packet):
         node.require(missing)
         return {"gone": True}
     if stage == "clean" and not missing:
+        if "smtp_amendment_pending" in packet or "smtp_amendment" in packet:
+            marker_path = runtime.smtp_marker(root)
+            for label in ("web", "worker", "complete"):
+                temporary = marker_path.with_name(marker_path.name + "-" + label + "-pending")
+                if os.path.lexists(temporary):
+                    temporary.unlink()
         for role, files in rows.items():
             for name in files:
                 (root / role / name).unlink()
