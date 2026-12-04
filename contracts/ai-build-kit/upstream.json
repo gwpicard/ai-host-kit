@@ -1,7 +1,7 @@
 {
   "repository": "https://github.com/gwpicard/ai-build-kit.git",
-  "ref": "main",
-  "commit": "f42e8f707346d7dc25e85a1c27496c985e99a7eb",
+  "ref": "v1.3.0",
+  "commit": "0099842dfa2f0e08fcc01e36722813fe541acd07",
   "path": "hosting/handover.schema.json",
   "blob": "fdc401860c75279ccc10a576ffc615834585c086",
   "sha256": "3252aeec8f4ab73e894e86967e33795a33e8fed2abae7144ad0d74e4f0a34905"
