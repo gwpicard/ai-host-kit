@@ -157,6 +157,8 @@ def hidden_refusals():
 
 def s3_key_prompts():
     script = ROOT / '.agents/skills/setup-hosting/scripts/save_s3_key.py'
+    cache = script.parent / '__pycache__'
+    cache_existed = cache.exists()
     with tempfile.TemporaryDirectory() as work:
         folder = Path(work)
         folder.chmod(0o700)
@@ -193,6 +195,7 @@ def s3_key_prompts():
                     blocked = subprocess.run([sys.executable, str(script), '--output', str(target)], capture_output=True)
                     assert blocked.returncode == 2 and target.read_bytes() == before
                     assert not list(folder.glob('.host-kit-key-*'))
+                    assert cache_existed or not cache.exists(), 'Saving a key created a cache under the caller restrictive umask'
                     break
             else:
                 os.kill(pid, 9); os.waitpid(pid, 0)

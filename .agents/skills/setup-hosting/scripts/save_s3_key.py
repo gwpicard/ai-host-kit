@@ -7,6 +7,7 @@ import secrets
 import stat
 import sys
 
+sys.dont_write_bytecode = True
 import approval_gate as gate
 
 
