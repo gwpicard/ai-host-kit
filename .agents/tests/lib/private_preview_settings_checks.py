@@ -420,5 +420,94 @@ class LiveFileBoundary(unittest.TestCase):
         self.assertEqual(self.read(), self.plan)
 
 
+class RealTransportReplies(unittest.TestCase):
+    def exchange(self, reply, preview=True, write=False):
+        import subprocess
+        import runtime_settings as settings
+
+        profile = {"staff": "none"}
+        if preview:
+            profile["preview"] = {}
+        packet = {"profile": profile}
+        if preview:
+            packet["db_packet"] = {
+                "migration": {"preview_reservation_sha256": "a" * 64}
+            }
+        # Run the real pipe framing and response validator. Only SSH is replaced
+        # by a local process with a fixed, synthetic remote inspection response.
+        original = subprocess.Popen
+        child = """import json,sys
+header=json.loads(sys.stdin.buffer.readline())
+if sys.argv[2]=='write':
+ print('ready',flush=True)
+ assert json.loads(sys.stdin.buffer.readline())=={'fixture':'private-value'}
+print(sys.argv[1],flush=True)
+"""
+
+        def ssh(argv, **kwargs):
+            self.assertEqual(argv[:3], ["tailscale", "ssh", "root@100.64.0.1"])
+            return original(
+                [
+                    sys.executable,
+                    "-I",
+                    "-c",
+                    child,
+                    json.dumps(reply),
+                    "write" if write else "observe",
+                ],
+                **kwargs,
+            )
+
+        with patch.object(settings.subprocess, "Popen", side_effect=ssh), patch.object(
+            settings.pg, "tailscale_env", return_value=dict(os.environ)
+        ):
+            return settings.exchange(
+                "write" if write else "observe",
+                {"infrastructure": {"tailnet_ipv4": "100.64.0.1"}},
+                packet,
+                {"fixture": "private-value"} if write else None,
+            )
+
+    def names(self, preview=True):
+        profile = {"staff": "none", **({"preview": {}} if preview else {})}
+        tree = runtime.public_tree(profile)
+        return sorted(
+            [
+                *tree,
+                *(role + "/" + name for role, names in tree.items() for name in names),
+            ]
+        )
+
+    def test_real_transport_accepts_preview_absent_partial_and_verified_results(self):
+        for reply in (
+            {"state": "absent", "present": []},
+            {"state": "partial", "present": ["gate", "gate/config.json"]},
+            {"state": "verified", "present": self.names()},
+        ):
+            self.assertEqual(self.exchange(reply), reply)
+        verified = {"state": "verified", "present": self.names()}
+        self.assertEqual(self.exchange(verified, write=True), verified)
+
+    def test_real_transport_retains_existing_web_worker_profile(self):
+        reply = {"state": "verified", "present": self.names(preview=False)}
+        self.assertEqual(self.exchange(reply, preview=False), reply)
+
+    def test_real_transport_refuses_foreign_duplicate_or_incomplete_responses(self):
+        import runtime_settings as settings
+
+        for reply in (
+            {"state": "partial", "present": ["foreign"]},
+            {"state": "partial", "present": ["gate/foreign"]},
+            {"state": "partial", "present": ["gate", "gate"]},
+            {"state": "partial", "present": ["web", "gate"]},
+            {"state": "verified", "present": ["gate", "gate/config.json"]},
+            {"state": "verified", "present": self.names(), "extra": True},
+        ):
+            with self.assertRaises(settings.pg.Refused):
+                self.exchange(reply)
+        with self.assertRaises(settings.pg.Refused):
+            self.exchange({"state": "partial", "present": ["gate"]}, preview=False)
+
+
 if __name__ == "__main__":
     unittest.main(argv=[sys.argv[0]])

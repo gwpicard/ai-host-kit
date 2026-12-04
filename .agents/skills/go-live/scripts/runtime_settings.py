@@ -120,12 +120,9 @@ def exchange(mode, place, packet, values=None):
     if mode in ("claim-observe", "claim-spend"):
         pg.require(result in ({"claim": "unspent"}, {"claim": "spent"}), "Unexpected service claim reply.")
         return result
-    allowed = {
-        role + "/" + name
-        for role, names in runtime_node.public_tree(packet["profile"]).items()
-        for name in names
-    }
-    allowed.update(("web", "worker"))
+    tree = runtime_node.public_tree(packet["profile"])
+    allowed = {role + "/" + name for role, names in tree.items() for name in names}
+    allowed.update(tree)
     pg.require(
         isinstance(result, dict)
         and set(result) == {"state", "present"}

@@ -339,5 +339,123 @@ class Lifecycle(unittest.TestCase):
             self.assertFalse(any("/gate" in mount for mount in parsed[role]["volumes"]))
 
 
+class RealActionGuard(unittest.TestCase):
+    def run_entrypoint(self, command, stage, write=False):
+        import subprocess
+
+        code = r"""
+import contextlib,io,json,sys,tempfile
+from pathlib import Path
+sys.path.insert(0,str(Path(sys.argv[1])/'go-live/scripts'))
+import private_preview_service as service
+import private_preview_settings as settings
+pg=service.pg
+command,stage,write=sys.argv[2],sys.argv[3],sys.argv[4]=='yes'
+place={'place':{'name':'fixture'},'infrastructure':{'server_id':12}}
+plan={'binding':{'commit':'c'*40}}
+profile={'name':'fixture-preview','origin':'https://preview.fixture.ts.net','staff':'none','mail_region':'any',
+ 'storage':{'bucket':'preview-files','region':'fsn1'},'shared':{'SMTP_HOST':'smtp.example.invalid','SMTP_PORT':'465','MAIL_FROM':'sender@example.invalid'}}
+packet={'profile':profile,'binding':'b'*64,'attempt':None,
+ 'db_packet':{'migration':{'commit':'c'*40,'image':'sha256:'+'1'*64,'server':'12','uuid':'preview-database'}}}
+real=pg.gate.effect_sha
+seen=[]
+def validated(effect):
+ result=real(effect);seen.append(effect);return result
+pg.gate.effect_sha=validated
+with tempfile.TemporaryDirectory() as work:
+ path=Path(work)
+ common=['--repo',work,'--place',str(path/'place.json'),'--live-database',str(path/'live.json'),
+ '--pull-request','1','--commit','c'*40,'--preview-environment','preview','--image-id','sha256:'+'1'*64,
+ '--config',str(path/'profile.json'),'--live-files-plan',str(path/'files.json')]
+ if command=='settings':
+  settings.selection=lambda *a,**k:(place,plan,packet,[],path/'settings.json',None,{'state':'absent','present':[]},{})
+  main=settings.main
+ else:
+  saved=None if stage=='plan' else {'state':'created','uuid':'preview-service'}
+  row=None if saved is None else {'uuid':'preview-service','status':'exited','applications':[{'status':'exited'}]}
+  service.selection=lambda *a,**k:(place,None,plan,packet,{'name':'preview-app'},'b'*64,path/'service.json',saved)
+  service.observe=lambda *a:row
+  service.active=lambda *a:stage!='plan-retire'
+  service.remote=lambda *a:{'unused':True}
+  main=service.main
+ sys.argv=['private_preview_'+command+'.py',stage,*common]
+ if write:sys.argv+=['--approval',str(path/'approval.json')]
+ output=io.StringIO()
+ refused=False
+ try:
+  with contextlib.redirect_stdout(output):main()
+ except pg.gate.GateRefused:
+  if not write:raise
+  refused=True
+ if write:
+  assert refused,'a foreground approval was not required'
+  assert not (path/'approval.json').exists()
+  assert not (path/'settings.json').exists()
+ assert seen,'normal entrypoint did not invoke the real approval validator'
+ print(json.dumps({'actions':[effect['action'] for effect in seen],'foreground_required':refused}))
+"""
+        reply = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-c",
+                code,
+                str(skills),
+                command,
+                stage,
+                "yes" if write else "no",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        self.assertEqual(reply.returncode, 0, reply.stderr)
+        return json.loads(reply.stdout)
+
+    def test_normal_source_or_packaged_plans_use_supported_real_actions(self):
+        for command, stage, action in (
+            ("settings", "plan", "tool-stage-private-preview-settings"),
+            ("service", "plan", "tool-create-private-preview"),
+            ("service", "plan-start", "tool-start-private-preview"),
+            ("service", "plan-retire", "tool-retire-private-preview"),
+        ):
+            result = self.run_entrypoint(command, stage)
+            self.assertEqual(result["actions"], [action])
+
+    def test_real_gate_still_requires_owner_foreground_confirmation(self):
+        result = self.run_entrypoint("settings", "apply", write=True)
+        self.assertTrue(result["foreground_required"])
+        self.assertTrue(
+            all(
+                action == "tool-stage-private-preview-settings"
+                for action in result["actions"]
+            )
+        )
+
+    def test_real_action_validation_rejects_unknown_malformed_and_unsafe_effects(self):
+        valid = {
+            "action": "tool-stage-private-preview-settings",
+            "place_sha256": "a" * 64,
+            "plan_sha256": "b" * 64,
+            "effect": "Stage the isolated private preview settings.",
+        }
+        self.assertEqual(len(pg.gate.effect_sha(valid)), 64)
+        invalid = [
+            {**valid, "action": "tool-stage-private-preview-setting"},
+            {**valid, "place_sha256": "bad"},
+            {**valid, "effect": ""},
+            {
+                **valid,
+                "effect": "Stage password=" + "synthetic-private-value",
+            },
+            {**valid, "progress_sha256": "bad"},
+        ]
+        for effect in invalid:
+            with self.assertRaises(pg.gate.GateRefused):
+                pg.gate.effect_sha(effect)
+        with tempfile.TemporaryDirectory() as work:
+            with self.assertRaises(pg.gate.GateRefused):
+                pg.gate.match_effect(valid, Path(work) / "missing.json")
+
+
 if __name__ == "__main__":
     unittest.main(argv=[sys.argv[0]])
