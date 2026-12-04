@@ -109,6 +109,32 @@ with tempfile.TemporaryDirectory() as work:
                 assert release.pg.gate.effect_sha(effect) and plan['previous_hashes']=={'001.sql':'1'*64}
             assert observed_db.call_count==int(attached is not None)
 
+    # Cleanup remains possible if the running release or source is retired.
+    # It binds the saved approval and original place to the exact attempt.
+    cleanup=prepare()
+    cleanup.stage='cleanup'
+    directory=root/cleanup.exchange
+    planned=dict(operation='e'*64,server='123',hashes={'001.sql':'d'*64})
+    effect=dict(action='tool-rehearse-release',place_sha256=release.pg.fingerprint(place),
+                plan_sha256=release.pg.fingerprint(planned),effect='Dispose of this reviewed scratch.')
+    attempt=directory/'live-copy-attempt.json'
+    attempt.write_text(json.dumps(dict(id=directory.name,target=planned,effect=effect)))
+    with patch.object(release.pg,'current_place',return_value=(place,None)), \
+         patch.object(release.pg.gate,'match_effect') as check,patch.object(release.pg,'place_lock',return_value=nullcontext()), \
+         patch.object(release,'selection') as source,patch.object(release,'remote') as remote:
+        assert release.run(cleanup)==0
+        check.assert_called_once_with(effect,cleanup.approval)
+        remote.assert_called_once_with(place,planned,stage='cleanup')
+        source.assert_not_called()
+        attempt.write_text(json.dumps(dict(id=directory.name,target=dict(planned,server='456'),effect=effect)))
+        try:
+            release.run(cleanup)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Changed cleanup target reused the original approval.')
+        assert remote.call_count==1
+
     import live_copy_node
     net='a'*64
     attached_target=dict(target,active_service='service01',active_image=active['image_id'],attachment={'network':net})
