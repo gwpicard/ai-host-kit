@@ -369,6 +369,107 @@ class Lifecycle(unittest.TestCase):
             self.assertFalse(any("/gate" in mount for mount in parsed[role]["volumes"]))
 
 
+class PrivateAccessDNS(unittest.TestCase):
+    def run_access(self, addresses, expected=None):
+        import socket
+        import private_preview_access as access
+
+        with tempfile.TemporaryDirectory() as work:
+            folder = Path(work)
+            for name in ("gate", "outside"):
+                path = folder / name
+                path.write_text(name * 12)
+                path.chmod(0o600)
+            args = SimpleNamespace(
+                gate_password_file=folder / "gate",
+                outsider_password_file=folder / "outside",
+                commit="c" * 40,
+                receipt=folder / "receipt.json",
+            )
+            place = {"place": {"name": "fixture"}}
+            plan = {"fixture": "reservation"}
+            packet = {
+                "profile": {"origin": "https://preview.fixture.ts.net"},
+                "db_packet": {"migration": {"uuid": "preview-database"}},
+            }
+            selected = (
+                place,
+                object(),
+                plan,
+                packet,
+                {},
+                "b" * 64,
+                folder / "service.json",
+                {"state": "running", "uuid": "preview-service"},
+            )
+            rows = [
+                (
+                    socket.AF_INET6 if ":" in value else socket.AF_INET,
+                    socket.SOCK_STREAM,
+                    socket.IPPROTO_TCP,
+                    "",
+                    (value, 443),
+                )
+                for value in addresses
+            ]
+            healthy = dict(status="ok", commit=args.commit, database="ok", jobs="ok")
+            with patch.object(
+                access.service, "selection", return_value=selected
+            ), patch.object(
+                access.service, "observe", return_value={"uuid": "preview-service"}
+            ), patch.object(
+                access.service, "remote"
+            ), patch.object(
+                access.socket, "getaddrinfo", return_value=rows
+            ), patch.object(
+                access,
+                "observe",
+                side_effect=[(401, None), (200, healthy), (401, None), (401, None)],
+            ) as observed:
+                if expected is None:
+                    with self.assertRaises(pg.Refused):
+                        access.execute(args)
+                    observed.assert_not_called()
+                    self.assertFalse(args.receipt.exists())
+                else:
+                    access.execute(args)
+                    self.assertEqual(len(observed.call_args_list), 4)
+                    self.assertTrue(
+                        all(
+                            call.args[1] == expected for call in observed.call_args_list
+                        )
+                    )
+                    self.assertEqual(
+                        json.loads(args.receipt.read_text())["reviewer_status"], 200
+                    )
+
+    def test_real_execute_accepts_dual_stack_and_ipv6_only_and_prefers_ipv4(self):
+        for addresses, expected in (
+            (["100.64.0.2"], "100.64.0.2"),
+            (["fd7a:115c:a1e0::2", "100.64.0.2"], "100.64.0.2"),
+            (["fd7a:115c:a1e0::2"], "fd7a:115c:a1e0::2"),
+        ):
+            self.run_access(addresses, expected)
+
+    def test_real_execute_rejects_outside_or_mixed_dns_before_http(self):
+        for addresses in (
+            [],
+            ["192.168.1.1"],
+            ["10.0.0.1"],
+            ["100.63.255.255"],
+            ["100.128.0.1"],
+            ["fd00::1"],
+            ["fd7a:115c:a1df::1"],
+            ["2001:4860:4860::8888"],
+            ["100.64.0.2", "2001:4860:4860::8888"],
+            ["fd7a:115c:a1e0::2", "192.168.1.1"],
+            ["::ffff:100.64.0.2"],
+            ["fd7a:115c:a1e0::2%en0"],
+            ["not-an-address"],
+        ):
+            self.run_access(addresses)
+
+
 class RealActionGuard(unittest.TestCase):
     def run_entrypoint(self, command, stage, write=False):
         import subprocess

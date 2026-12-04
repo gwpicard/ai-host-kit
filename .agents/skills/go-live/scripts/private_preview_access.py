@@ -39,6 +39,32 @@ def password(path):
     return value
 
 
+def tailnet_address(addresses):
+    try:
+        parsed = [ipaddress.ip_address(value) for value in addresses]
+    except ValueError:
+        raise pg.Refused(
+            "The private preview must resolve only to Tailscale addresses."
+        ) from None
+    networks = (
+        ipaddress.ip_network("100.64.0.0/10"),
+        ipaddress.ip_network("fd7a:115c:a1e0::/48"),
+    )
+    pg.require(
+        parsed
+        and all(
+            getattr(address, "scope_id", None) is None
+            and any(
+                address.version == network.version and address in network
+                for network in networks
+            )
+            for address in parsed
+        ),
+        "The private preview must resolve only to Tailscale addresses.",
+    )
+    return str(min(parsed, key=lambda address: (address.version, int(address))))
+
+
 def observe(host, address, secret=None):
     with socket.create_connection((address, 443), timeout=5) as raw:
         with ssl.create_default_context().wrap_socket(
@@ -90,12 +116,7 @@ def execute(args):
             host, 443, type=socket.SOCK_STREAM, proto=socket.IPPROTO_TCP
         )
     }
-    network = ipaddress.ip_network("100.64.0.0/10")
-    pg.require(
-        addresses and all(ipaddress.ip_address(a) in network for a in addresses),
-        "The private preview must resolve only to Tailscale addresses.",
-    )
-    address = sorted(addresses)[0]
+    address = tailnet_address(addresses)
     reviewer = password(args.gate_password_file)
     outsider = password(args.outsider_password_file)
     pg.require(reviewer != outsider, "Supply a different outside test credential.")
