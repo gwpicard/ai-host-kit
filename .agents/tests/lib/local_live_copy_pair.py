@@ -99,7 +99,13 @@ with tempfile.TemporaryDirectory() as work:
             # and terminal consent. Run the actual snapshot, restore, migration,
             # cleanup, Host publisher and installed Build reader on every iteration.
             def stand_in(_place,target):
-                return copy.rehearse(target,local_preview.INIT,source)
+                try:
+                    return copy.rehearse(target,local_preview.INIT,source)
+                except (OSError,ValueError,sp.SubprocessError) as exc:
+                    import traceback
+                    trace=[(Path(frame.filename).name,frame.name,frame.lineno) for frame in traceback.extract_tb(exc.__traceback__)]
+                    print('Fixture stopped at',type(exc).__name__,trace,flush=True)
+                    raise
             with patch.object(release,'selection',return_value=({},target,{})), \
                  patch.object(release.pg,'place_lock',return_value=nullcontext()), \
                  patch.object(release.pg.gate,'approve_effect'),patch.object(release.pg.gate,'match_effect'), \
