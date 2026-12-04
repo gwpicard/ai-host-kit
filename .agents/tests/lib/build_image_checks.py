@@ -101,4 +101,30 @@ esac
     (repo / 'existing').write_text('other-context')
     assert send('123').returncode == 42
     assert (repo / 'builds').read_text() == 'built\n'
-print('Verified committed build context, native build, same-image retry and collision refusal.')
+    # The read-only route must never build an image or change the service.
+    executable('docker', """
+[ "$#" = 5 ] && [ "$1" = image ] && [ "$2" = inspect ] && [ "$3" = --format ] || exit 99
+[ "$4" = '{{.Id}}|{{index .Config.Labels "org.ai-host-kit.context"}}|{{index .Config.Labels "org.opencontainers.image.revision"}}' ] || exit 99
+[ "$5" = "$IMAGE_TAG" ] || exit 99
+cat "$WORK/inspect-row"
+""")
+    image_tag = 'ai-host-kit/test:' + commit
+    image_id = 'sha256:' + 'b' * 64
+    info = repo / 'inspect-row'
+    inspect_env = dict(env, IMAGE_TAG=image_tag)
+
+    def inspect(server='123'):
+        return subprocess.run(['sh', '-c', stage.REMOTE_INSPECT, 'inspect', server, image_tag, digest, commit],
+                              capture_output=True, env=inspect_env, stdin=subprocess.DEVNULL)
+
+    assert inspect().returncode == 44
+    info.write_text('|'.join((image_id, digest, commit)))
+    assert inspect().stdout.decode().strip() == image_id
+    assert inspect('456').returncode == 40
+    for invalid in [(image_id, digest, '0' * 40), (image_id, '0' * 64, commit),
+                    ('invalid', digest, commit), ('sha256:' + 'g' * 64, digest, commit)]:
+        info.write_text('|'.join(invalid))
+        response = inspect()
+        assert response.returncode == 42 and not response.stdout
+    assert (repo / 'builds').read_text() == 'built\n' and runtime.read_text() == 'running'
+print('Verified committed build context, same-image retry, collision refusal and read-only recovery of a matching image ID.')

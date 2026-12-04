@@ -44,6 +44,23 @@ docker image inspect --format '{{.Id}}' "$image"
 """
 
 
+# Inspect one tag in one Docker call so the ID and both labels refer to the same image.
+REMOTE_INSPECT = r"""
+set -eu
+server=$1 image=$2 context=$3 revision=$4
+id=$(curl --noproxy '*' -fsS --max-time 5 http://169.254.169.254/hetzner/v1/metadata/instance-id)
+[ "$id" = "$server" ] || exit 40
+fmt='{{.Id}}|{{index .Config.Labels "org.ai-host-kit.context"}}|{{index .Config.Labels "org.opencontainers.image.revision"}}'
+row=$(docker image inspect --format "$fmt" "$image") || exit 44
+image_id=${row%%|*}
+[ "$row" = "$image_id|$context|$revision" ] || exit 42
+digest=${image_id#sha256:}
+case "$digest" in *[!0-9a-f]*|'') exit 42;; esac
+[ "${#digest}" = 64 ] && [ "$image_id" = "sha256:$digest" ] || exit 42
+printf '%s\n' "$image_id"
+"""
+
+
 class BuildRefused(ValueError):
     """A fixed diagnostic suitable for display."""
 
@@ -109,20 +126,20 @@ def build_effect(place_path, tool, commit, context):
                               plan_sha256=context, effect=summary)
 
 
-def build(place, image, dockerfile, context, commit, archive):
+def remote_image_id(place, script, arguments, stdin, timeout):
     bootstrap(place)
     infra = place['infrastructure']
     address = tailnet_address(infra['tailnet_ipv4'])
-    command = shlex.join(['sh', '-c', REMOTE_BUILD, 'host-kit', str(infra['server_id']),
-                          image, dockerfile, context, commit])
+    command = shlex.join(['sh', '-c', script, 'host-kit', str(infra['server_id']), *arguments])
     result = subprocess.run(['tailscale', 'ssh', 'root@' + address, command],
-                            stdin=archive, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                            env=tailscale_env(), timeout=3600)
+                            stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                            env=tailscale_env(), timeout=timeout)
     reasons = {40: 'The server identity changed.', 41: 'Another build holds this image lock.',
-               42: 'The existing image tag belongs to another context.',
-               43: 'Docker could not build the image from the approved archive.'}
+               42: 'The retained image identity or source labels differ.',
+               43: 'Docker could not build the image from the approved archive.',
+               44: 'Docker could not inspect the selected local image tag.'}
     if result.returncode:
-        raise BuildRefused(reasons.get(result.returncode, 'The remote build did not finish. Check the place before retrying.'))
+        raise BuildRefused(reasons.get(result.returncode, 'The image operation did not finish. Check the place before retrying.'))
     image_id = result.stdout.decode('ascii').strip()
     if not re.fullmatch(r'sha256:[0-9a-f]{64}', image_id):
         raise BuildRefused('The server did not return a verifiable Docker image ID.')
@@ -131,7 +148,7 @@ def build(place, image, dockerfile, context, commit, archive):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command', choices=['plan', 'build'])
+    parser.add_argument('command', choices=['plan', 'build', 'inspect'])
     parser.add_argument('--repo', required=True, type=Path)
     parser.add_argument('--commit', required=True)
     parser.add_argument('--place', required=True, type=Path)
@@ -143,6 +160,10 @@ def main():
         tool, dockerfile, context = prepare_source(args.repo, args.commit, archive)
         place, image, effect = build_effect(args.place, tool, args.commit, context)
         gate.effect_sha(effect)
+        if args.command == 'inspect':
+            image_id = remote_image_id(place, REMOTE_INSPECT, [image, context, args.commit], subprocess.DEVNULL, 45)
+            print('Verified image:', image, image_id)
+            return
         if args.command == 'plan':
             print(effect['effect'])
             print('Source commit:', args.commit)
@@ -154,7 +175,7 @@ def main():
         if host_fit.read('place-record', args.place) != place or local_state(args.place) != 'apply recorded locally; current provider state unverified':
             raise BuildRefused('The selected place changed during approval.')
         print('Checking the place and building the image. This can take several minutes.', flush=True)
-        image_id = build(place, image, dockerfile, context, args.commit, archive)
+        image_id = remote_image_id(place, REMOTE_BUILD, [image, dockerfile, context, args.commit], archive, 3600)
         print('Verified image:', image, image_id)
 
 
