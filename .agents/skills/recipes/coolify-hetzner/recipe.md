@@ -227,6 +227,11 @@ Coolify Compose service. Its read-only `change-live/scripts/rollback_readiness.p
 checks the instance identity, running web and worker image IDs, build labels,
 Git ancestry and matching committed SQL and job declarations across the two
 verified releases. With one release it reports the missing previous target.
+For this private service, the procedure in `change-live/private-update.md`
+reviews the exact Compose definition and restart separately. It checks the
+current database and both images before either operation and records the
+target after the private HTTPS health endpoint and both running roles agree.
+The fixture rehearses a release and rollback on the same service.
 A current image observation does not establish a retention policy, and a
 matching SQL ledger does not establish application compatibility.
 

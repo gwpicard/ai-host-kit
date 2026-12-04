@@ -32,6 +32,8 @@ COOLIFY_WRITES = {
     ('POST', 'services/{uuid}/envs'): SERVICE_VARIABLE_FIELDS,
     ('PATCH', 'services/{uuid}/envs'): SERVICE_VARIABLE_FIELDS,
     ('POST', 'services/{uuid}/start'): frozenset(),
+    ('PATCH', 'services/{uuid}'): frozenset({'docker_compose_raw'}),
+    ('POST', 'services/{uuid}/restart'): frozenset(),
 }
 
 
@@ -123,6 +125,9 @@ class API:
                 'The request names a field that Coolify 4.7.5 ignores or refuses on this route; nothing was sent.')
         require(('{uuid}' in route) == (uuid is not None) and (uuid is None or (isinstance(uuid,str) and bool(uuid))),
                 'A Coolify write needs exactly the resource identity its route names; nothing was sent.')
+        if (method,route)==('PATCH','services/{uuid}'):
+            require(set(body)=={'docker_compose_raw'} and isinstance(body['docker_compose_raw'],str) and body['docker_compose_raw'],
+                    'A service definition update requires only the reviewed Compose source.')
         if route == 'databases/postgresql':
             require(set(body) == fields and body['is_public'] is False and body['instant_deploy'] is True,
                     'A PostgreSQL request must name the full target and start a private database.')
