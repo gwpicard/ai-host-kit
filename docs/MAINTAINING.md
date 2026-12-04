@@ -148,6 +148,12 @@ The destination must be new and outside the source repository. Packaging stamps
 both plugin manifests and `.ai-host-kit-version`, and puts full skill copies
 in `agent-plugin/skills/`. It publishes nothing. Version `0.0.1` is the initial
 beta version. Every version below `1.0.0` requires the README beta notice.
+At `1.0.0` and above, the builder applies the reviewed stable scope in the
+README, philosophy, promises, compatibility guide and plugin descriptions.
+`prepare-stable.sh` applies the same text. Rebuilding the stamped tag produces
+the same package. Source can keep its development version and beta wording.
+This transformation does not establish a recipe's proof. Before publishing,
+check the recorded run and release notes against the completed live evidence.
 
 Before choosing a release's version, confirm that every pull request merged
 since the last release has a category:

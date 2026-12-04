@@ -324,7 +324,52 @@ def stable_release(work):
     refused(prepare + ['v0.1.1', source], tree, 'not newer than v0.1.1')
     run(prepare + ['v0.2.0-rc.1', source], cwd=tree)
     refused(prepare + ['v0.2.0-beta', source], tree, 'not newer than v0.2.0-rc.1')
-    print('Releases are stamped consistently on local commits, never pushed, and keep stable a fast-forward.')
+    # First stable release from beta source uses the same reviewed scope as the packer.
+    source_read = lambda name: (tree / name).read_text()
+    beta_prose = ('README.md', 'docs/PHILOSOPHY.md', 'docs/PROMISES.md', 'docs/COMPATIBILITY.md')
+    beta_before = {name: source_read(name) for name in beta_prose}
+    for version in ('0.9.9', '1.0.0-rc.1'):
+        stamped = kit.stamp_versions(source_read, version)
+        assert not set(beta_prose) & set(stamped), 'a beta release changed its prose'
+        assert all(json.loads(stamped[name])['description'].startswith('Beta ')
+                   for name in kit.VERSION_JSON)
+    stable_text = kit.stamp_versions(source_read, '1.0.0')
+    assert kit.stamp_versions(lambda name: stable_text.get(name, source_read(name)), '1.0.0') == stable_text
+    assert '## Install the beta' not in stable_text['README.md']
+    assert 'no host is proven' not in stable_text['docs/PHILOSOPHY.md']
+    assert 'scripts have offline checks only' not in stable_text['docs/PROMISES.md']
+    assert 'Installing the beta' not in stable_text['docs/COMPATIBILITY.md']
+    assert all(not json.loads(stable_text[name])['description'].startswith('Beta ')
+               for name in kit.VERSION_JSON)
+    for name in beta_prose:
+        try:
+            kit.stamp_versions(lambda current: source_read(current) + '\n' + source_read(current)
+                               if current == name else source_read(current), '1.0.0')
+        except ValueError as exc:
+            assert 'reviewed release wording' in str(exc)
+        else:
+            raise AssertionError('duplicate release prose was accepted')
+    package = work / 'stable-from-source'
+    run(['./.agents/tools/build-release.sh', 'v1.0.0', package], cwd=tree)
+    run(prepare + ['v1.0.0'], cwd=tree)
+    release = run(['git', 'rev-parse', 'release/v1.0.0'], cwd=tree).stdout.strip()
+    changed = set(run(['git', 'diff', '--name-only', later, release], cwd=tree).stdout.split())
+    assert changed == set(kit.VERSION_FILES) | set(beta_prose), changed
+    assert {name: source_read(name) for name in beta_prose} == beta_before
+    assert run(['git', 'rev-parse', 'HEAD'], cwd=tree).stdout.strip() == later
+    run(['git', 'worktree', 'add', '-q', checkout, 'release/v1.0.0'], cwd=tree)
+    run(['./.agents/tools/validate-kit.sh'], cwd=checkout)
+    rebuilt = work / 'stable-from-tag'
+    run(['./.agents/tools/build-release.sh', 'v1.0.0', rebuilt], cwd=checkout)
+    def package_bytes(folder):
+        return {str(path.relative_to(folder)): (path.read_bytes(), path.stat().st_mode & 0o777)
+                for path in folder.rglob('*') if path.is_file()}
+    assert package_bytes(package) == package_bytes(rebuilt), 'source and stamped-tag packages differ'
+    for name, text in stable_text.items():
+        assert (checkout / name).read_text() == text
+    run(['git', 'worktree', 'remove', checkout], cwd=tree)
+    assert not run(['git', 'status', '--porcelain'], cwd=tree).stdout
+    print('Release stamps preserve beta source, produce reviewed stable scope, and rebuild identical packages.')
 
 
 def yaml_document(path):
