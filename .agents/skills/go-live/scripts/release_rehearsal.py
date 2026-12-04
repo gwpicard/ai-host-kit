@@ -94,12 +94,12 @@ def selection(args,root,folder,request,record):
                 effect=(f"Read all tables and rows in one consistent snapshot of the active {target['database']} database on {record['place']} "
                         f"(server {target['server']}, database {target['uuid']}). Run migration image {target['image'][7:19]} "
                         f"for commit {args.commit[:12]} on that copy using fresh credentials and verify its ledger and queues. "
-                        "Start the snapshot after approval; wait up to 100 seconds for the copy and 75 seconds for the migration. "
+                        "The snapshot starts after approval. Allow up to 100 seconds for the copy and 75 seconds for the migration. "
                         "The database archive streams directly into a temporary PostgreSQL database on this same server’s "
                         "memory-backed Docker filesystem. The candidate image can read every copied row and change that copy. "
                         "The scratch containers share only loopback, with logging disabled. Docker administrators on the server "
                         "can inspect them until cleanup. Remove the containers and their data before reporting the result. "
-                        "The live database and running application receive no migration or release."))
+                        "Applying the migration and deploying a live release require separate approval."))
     return place,target,effect
 
 
