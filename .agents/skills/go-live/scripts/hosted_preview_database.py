@@ -8,6 +8,7 @@ import secrets
 import shlex
 import subprocess
 import sys
+from types import SimpleNamespace
 from urllib.error import URLError
 
 sys.dont_write_bytecode = True
@@ -39,9 +40,27 @@ def select(args, *, open_head):
     live_receipt = pg.host_fit.rv.read_json(args.live_database)
     pg.require(live_receipt.get('state') == 'verified', 'Select the verified live database for this tool.')
     pg.verify(place, api, live, live_receipt)
+    live_place = place
+    target = live
+    destination_record = args.place
+    pg.require(
+        args.preview_place is not None or args.preview_secrets is None,
+        'A separate preview credential file needs an explicit preview place.',
+    )
+    if args.preview_place is not None:
+        destination_record = args.preview_place
+        destination_args = SimpleNamespace(place=destination_record, secrets=args.preview_secrets)
+        place, api, target = pg.load_target(destination_args, tool)
+        pg.require(
+            place['infrastructure']['server_id'] != live_place['infrastructure']['server_id']
+            and place['infrastructure']['tailnet_ipv4'] != live_place['infrastructure']['tailnet_ipv4'],
+            'The separate preview place must identify a different server and tailnet address.',
+        )
     env_uuid = pg.identity(args.preview_environment)
-    pg.require(env_uuid != live['environment_uuid'], 'Choose a preview environment separate from production.')
-    env = read(api, 'projects/' + live['project_uuid'] + '/' + env_uuid)
+    pg.require(
+        env_uuid != target['environment_uuid'], 'Choose a preview environment separate from production.'
+    )
+    env = read(api, 'projects/' + target['project_uuid'] + '/' + env_uuid)
     pg.require(
         env.get('uuid') == env_uuid
         and isinstance(env.get('name'), str)
@@ -53,7 +72,7 @@ def select(args, *, open_head):
     identity = dict(repository=repo, pull=pull['number'], pull_id=pull['id'], commit=args.commit)
     resource = 'preview-pr-' + str(pull['number']) + '-' + pg.fingerprint(identity)[:20]
     body = dict(
-        live,
+        target,
         environment_uuid=env_uuid,
         name=resource,
         postgres_db=resource.replace('-', '_'),
@@ -69,12 +88,16 @@ def select(args, *, open_head):
         tool=tool['tool']['name'],
         place=place['place']['name'],
         place_sha256=pg.fingerprint(place),
+        live_place=live_place['place']['name'],
+        live_place_sha256=pg.fingerprint(live_place),
+        live_server=live_place['infrastructure']['server_id'],
+        preview_server=place['infrastructure']['server_id'],
         live_uuid=pg.identity(live_receipt.get('uuid')),
         live_environment=live['environment_uuid'],
         preview_environment_id=env['id'],
         body=body,
     )
-    return place, api, binding, args.place.with_name(resource)
+    return place, api, binding, destination_record.with_name(resource)
 
 
 def planned(path, binding, *, create):
@@ -102,7 +125,8 @@ def review(plan):
         effect=f"Reserve stopped private PostgreSQL resource {body['name']} for {binding['repository']} "
         f"pull request {binding['pull']} at {binding['commit']} on {binding['place']}. "
         f"Coolify environment {body['environment_uuid']} gets database {body['postgres_db']}. "
-        f"The recorded live database {binding['live_uuid']} stays separate. Coolify generates its "
+        f"The preview server is {binding['preview_server']}. The recorded live database {binding['live_uuid']} "
+        f"on {binding['live_place']} (server {binding['live_server']}) stays separate. Coolify generates its "
         "administrator password. Coolify and server administrators can manage the reservation. "
         "Record a one-use marker on the server. No containers start, live data is not copied, "
         "and nobody receives a preview address. The resource remains in Coolify until removed.",
@@ -121,7 +145,7 @@ def stopped_on_server(place, uuid):
         [
             'sh',
             '-ec',
-            'test "$(curl -fsS --max-time 5 http://169.254.169.254/hetzner/v1/metadata/instance-id)" = "$1"\n'
+            'test "$(curl --noproxy "*" -fsS --max-time 5 http://169.254.169.254/hetzner/v1/metadata/instance-id)" = "$1"\n'
             'docker ps -aq --no-trunc --filter "name=^/${2}$"',
             'preview',
             str(infra['server_id']),
@@ -235,6 +259,8 @@ if __name__ == '__main__':
     parser.add_argument('--commit', required=True)
     parser.add_argument('--preview-environment', required=True)
     parser.add_argument('--secrets', type=Path)
+    parser.add_argument('--preview-place', type=Path)
+    parser.add_argument('--preview-secrets', type=Path)
     parser.add_argument('--approval', type=Path)
     args = parser.parse_args()
     if (args.stage == 'reserve') != bool(args.approval):

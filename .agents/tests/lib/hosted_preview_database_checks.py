@@ -20,7 +20,10 @@ pg = preview.pg
 test = TestCase()
 commit = 'a' * 40
 pr = dict(state='OPEN', headRefOid=commit, number=12, id='PR_example')
-tool = dict(tool={'name': 'test-app'}, previews={'wanted': True, 'data': 'separate-database', 'review_note': 'Use synthetic records'})
+tool = dict(
+    tool={'name': 'test-app'},
+    previews={'wanted': True, 'data': 'separate-database', 'review_note': 'Use synthetic records'},
+)
 live = dict(
     name='test-app-postgres',
     postgres_db='test_app',
@@ -32,13 +35,14 @@ live = dict(
     server_uuid='server',
     destination_uuid='dest',
 )
-place = {'place': {'name': 'kit-test'}, 'infrastructure': {'tailnet_ipv4': '100.100.100.10'}}
+place = {'place': {'name': 'kit-test'}, 'infrastructure': {'server_id': 12, 'tailnet_ipv4': '100.100.100.10'}}
 claims = {}
 
 
 class Provider(pg.API):
-    def __init__(self):
-        super().__init__(place, '', 'fixture')
+    def __init__(self, selected=place, target=live):
+        self.target = target
+        super().__init__(selected, '', 'fixture')
         self.rows = []
         self.env = dict(uuid='previews', name='previews', id=3)
         self.writes = 0
@@ -48,7 +52,7 @@ class Provider(pg.API):
     def request(self, method, url, token):
         assert method == 'GET'
         route = url.split('/api/v1/', 1)[1]
-        if route == 'projects/project/previews':
+        if route == 'projects/' + self.target['project_uuid'] + '/previews':
             return dict(self.env, postgresqls=self.rows)
         if route == 'databases/independent':
             return self.rows[0]
@@ -68,7 +72,10 @@ class Provider(pg.API):
                 environment_id=3,
                 status='exited:unhealthy',
                 public_port=None,
-                destination={'uuid': 'dest', 'server': {'uuid': 'server'}},
+                destination={
+                    'uuid': self.target['destination_uuid'],
+                    'server': {'uuid': self.target['server_uuid']},
+                },
             )
         )
         if self.lost:
@@ -78,12 +85,13 @@ class Provider(pg.API):
         return response
 
     def stopped(self, selected, uuid):
-        assert selected == place and uuid == 'independent'
+        assert selected == self.record and uuid == 'independent'
         pg.require(not self.container_exists, 'container started')
 
 
 def marker(place_record, slot, digest, stage, *, purpose):
-    assert place_record == place and purpose == 'preview'
+    assert purpose == 'preview'
+    slot = (place_record['infrastructure']['server_id'], slot)
     if stage == 'spend':
         pg.require(slot not in claims, 'claim already spent')
         claims[slot] = digest
@@ -103,6 +111,8 @@ def exercise(folder):
         commit=commit,
         preview_environment='previews',
         live_database=live_path,
+        preview_place=None,
+        preview_secrets=None,
         secrets=None,
         approval=folder / 'approved',
     )
@@ -121,7 +131,7 @@ def exercise(folder):
 
         pulls = mock(preview, 'pull_state', return_value=('fixture/tool', pr))
         mock(preview.migrate, 'committed_inputs', return_value=(tool, {}))
-        mock(pg, 'load_target', return_value=(place, api, live))
+        target_loader = mock(pg, 'load_target', return_value=(place, api, live))
         mock(pg, 'verify', side_effect=verified)
         mock(pg, 'place_lock', return_value=nullcontext())
         mock(preview, 'claim_marker', side_effect=marker)
@@ -219,6 +229,42 @@ def exercise(folder):
             (normal,) = folder.glob('preview-pr-13-*.reservation.json')
             assert pg.host_fit.rv.read_json(normal)['state'] == 'reserved'
             assert api.writes == 2 and len(claims) == 2
+        second_place = {
+            'place': {'name': 'preview-site'},
+            'infrastructure': {'server_id': 13, 'tailnet_ipv4': '100.100.100.13'},
+        }
+        second_target = dict(
+            live, project_uuid='preview-project', server_uuid='other-server', destination_uuid='other-dest'
+        )
+        second_api = Provider(second_place, second_target)
+        second_api.lost = False
+        mock(second_api.opener, 'open', side_effect=second_api.send)
+        args.preview_secrets = folder / 'preview-credentials'
+        with test.assertRaises(pg.Refused):
+            stage('plan')
+        args.preview_place = alternate / 'separate-place.json'
+        with test.assertRaises(pg.Refused):
+            stage('plan')
+
+        def choose(target_args, handover):
+            if target_args.place == place_path:
+                assert target_args.secrets is None
+                return place, api, live
+            assert target_args.place == args.preview_place and target_args.secrets == args.preview_secrets
+            return second_place, second_api, second_target
+
+        target_loader.side_effect = choose
+        mock(preview, 'stopped_on_server', side_effect=second_api.stopped)
+        with patch.dict(pr, number=14, id='PR_other_place'):
+            args.pull_request = 14
+            stage('plan')
+            stage('reserve')
+            (remote_plan,) = alternate.glob('preview-pr-14-*.plan.json')
+            binding = pg.host_fit.rv.read_json(remote_plan)['binding']
+            assert binding['place_sha256'] != binding['live_place_sha256']
+            assert binding['live_server'] == 12 and binding['preview_server'] == 13
+            assert second_api.writes == 1 and api.writes == 2
+            assert not list(folder.glob('preview-pr-14-*'))
         for invalid in [
             dict(instant_deploy=True),
             dict(is_public=True),
