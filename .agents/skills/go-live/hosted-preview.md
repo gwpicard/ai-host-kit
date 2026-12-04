@@ -119,3 +119,79 @@ For retirement, use a separate short-lived Coolify token restricted to the **one
 Run `retire` with the same arguments and a new `--approval "$retirement_approval"`. Keep the preview environment unchanged during this operation. Coolify’s storage endpoint rejects the unlink if the registered volume has a backup schedule. Host Kit then queues removal of the database definition and configuration with provider volume deletion, network deletion and general Docker cleanup disabled. It verifies provider absence before removing the unused, matching Docker volume and the preview database credentials. Server-side operation markers remain for replay protection.
 
 If Coolify is still processing the deletion or a response was lost, run `reconcile` with the same arguments and the original approval. A submitted provider request is never resent. A resource that still exists after an uncertain request needs inspection. After success, use `check` with the same arguments and no approval to re-read the provider and server. This database receipt covers the storage definition, provider configuration, data volume and staged credentials. Keep the separate route and application removal evidence for the preview as a whole. [Coolify database and storage API](https://github.com/coollabsio/coolify/blob/v4.7.5/app/Http/Controllers/Api/DatabasesController.php)
+
+## Run a private preview on the existing tailnet
+
+For the private Coolify recipe, the web, worker and access gate can share the
+existing recorded server. Choose a separate non-production environment, a new
+private Tailscale service name and a dedicated private file bucket. Keep the
+public firewall closed. The preview storage key must be denied access to the
+live application and infrastructure state buckets. Reuse an approved SMTP
+sender through protected inputs. This path supports the PostgreSQL template on
+port 3000 with invited email sign-in. Its committed handover must match those
+choices, including its mail processing region.
+
+Complete the reservation, start and migration stages above. Then use
+`private_preview_settings.py plan` with the same arguments and `--image-id`,
+plus `--config <private-runtime-profile>`, `--live-files-plan
+<verified-live-file-plan>`, `--gate-password-file <protected-password>` and one
+or more `--runtime-key <protected-file>` arguments. The profile follows
+`runtime_profile.py`, including the separate bucket and recorded SMTP region.
+Use a new random gate password with at least 24 characters in an owner-only
+file with mode `0600`. Keep it outside source, chat and command arguments.
+The effect names the server, source, image, storage and sign-in scope. Run
+`apply` with a new approval to stage role settings and the gateway. Use
+`check` or `reconcile` after an interrupted transfer. `resume` requires a new
+approval and fills only a matching incomplete attempt.
+
+Run `private_preview_service.py plan` with the same selection arguments. Review
+its effect, then run `create` with a new approval. This creates a stopped
+service in the preview environment. Run `plan-start`, then `start` with a
+separate approval to start the application and gateway and register private
+HTTPS. It downloads the pinned official Node image if absent. Use `check` to
+verify the exact containers, images, database network, read-only mounts and
+private route. Reconcile an uncertain create with `reconcile`. A submitted
+create or start is never repeated. The start approval also covers stopping
+this exact revision when its pull request closes, merges or changes head.
+
+The Host-owned password gate protects every route, including the health check,
+sign-in and callbacks. In the browser, enter username `reviewer` and the
+private gate password when prompted. The gateway runs in a separate official
+Node image pinned by digest. Only the gateway mounts its salted verifier.
+The application and worker receive no gate credential, and the proxy removes
+its Authorization header before forwarding. Responses from preview code
+cannot grant access through the gate. The application’s own invited email
+sign-in takes place behind that independent gate and retains its separate
+identity and permission checks.
+
+Run `private_preview_access.py` with the same selection arguments,
+`--gate-password-file`, `--outsider-password-file` and a new `--receipt`.
+The outside file contains a different random password, with the same private
+file protection. The check verifies private TLS, health at the selected commit,
+admission with the approved credential, and refusal without it and with the
+different credential. Record the app’s actual invited user sign-in separately.
+This password-gate result does not establish a company directory or a named
+outside person’s identity.
+
+Once the pull request revision ends, run `private_preview_service.py
+close-if-finished` with its original start approval. While the revision is
+open it changes nothing. After closure it submits one stop with general Docker
+cleanup disabled. Use `reconcile` to confirm the stopped state. Run
+`plan-retire`, review the exact service and runtime files, then use `retire`
+with a new approval. Supply a separate Coolify Delete token restricted to that
+one preview service through `COOLIFY_PREVIEW_SERVICE_RETIRE_TOKEN` in the
+protected place settings or its hidden prompt. Keep the ordinary team token.
+The pinned API cannot report its current token scope, so check that restriction
+in Coolify.
+
+The closure and retirement paths use saved immutable ownership and the observed
+service. A stopped or failed preview database and an unavailable local gate
+password do not block stopping or deleting the preview application. Retirement
+preserves the separate database and shared networks. It queues service deletion
+with provider volume deletion and broad Docker cleanup disabled. Use
+`reconcile` with the original retirement approval until the provider is
+absent, its owned containers and local Tailscale route are gone, and its exact
+unused runtime files are removed. A submitted deletion is never resent. Use
+`check-retired` for the final read. Then stop and retire the preview database
+through its separate commands above and handle its dedicated file bucket under
+the approved retention policy.

@@ -20,6 +20,8 @@ def public_tree(profile):
     rows = {"web": {"settings", "start", "auth", "mail"}, "worker": {"settings", "start"}}
     if profile["staff"] != "none":
         rows["web"].add("staff")
+    if "preview" in profile:
+        rows["gate"] = {"config.json", "gate.mjs"}
     return rows
 
 
@@ -100,6 +102,9 @@ def render(profile, commit, values, auth):
             "set -eu\n. /run/kit-database/settings\n. /run/kit/settings\n"
             "exec sh scripts/entrypoint.sh " + role + "\n"
         ).encode()
+    if "preview" in profile:
+        result["gate/config.json"] = json.dumps(profile["preview"]["gate"], sort_keys=True).encode()
+        result["gate/gate.mjs"] = profile["preview"]["source"].encode()
     return result
 
 
@@ -196,7 +201,10 @@ def service_claim(mode, packet, store, root, group):
 def run(stage):
     public = json.loads(sys.stdin.buffer.readline(256 * 1024))
     db_packet = public["db_packet"]
-    node.require(os.geteuid() == 0 and node.execute("credentials-observe", db_packet)["state"] == "verified")
+    checker = node.execute
+    if "preview_reservation_sha256" in db_packet["migration"]:
+        checker = node.preview_execute
+    node.require(os.geteuid() == 0 and checker("credentials-observe", db_packet)["state"] == "verified")
     uuid = node.Database(db_packet["migration"]).uuid
     store = Path("/root") / (".ai-host-kit-" + uuid + "-db")
     root = store.with_name(".ai-host-kit-" + uuid + "-runtime-app")

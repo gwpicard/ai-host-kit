@@ -67,6 +67,16 @@ def exchange(mode, place, packet, values=None):
         "exec(compile(sys.argv[1],'migration_node.py','exec'),m.__dict__); "
         "exec(compile(sys.argv[2],'runtime_node.py','exec'))"
     )
+    preview = "preview_reservation_sha256" in packet.get("db_packet", {}).get("migration", {})
+    if preview:
+        loader = (
+            "import sys,types; m=types.ModuleType('migration_node'); sys.modules[m.__name__]=m; "
+            "exec(compile(sys.argv[1],'migration_node.py','exec'),m.__dict__); "
+            "p=types.ModuleType('preview_migration_node'); "
+            "exec(compile(sys.argv[3],'preview_migration_node.py','exec'),p.__dict__); "
+            "m.preview_execute=p.execute; "
+            "exec(compile(sys.argv[2],'runtime_node.py','exec'))"
+        )
     command = shlex.join(
         [
             "python3",
@@ -75,6 +85,7 @@ def exchange(mode, place, packet, values=None):
             loader,
             (base / "migration_node.py").read_text(),
             (base / "runtime_node.py").read_text(),
+            *([(base / "preview_migration_node.py").read_text()] if preview else []),
             mode,
         ]
     )

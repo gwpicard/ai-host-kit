@@ -34,6 +34,7 @@ COOLIFY_WRITES = {
     ('POST', 'databases/{uuid}/start'): frozenset(),
     ('POST', 'databases/{uuid}/stop'): frozenset({'docker_cleanup'}),
     ('POST', 'services/{uuid}/start'): frozenset(),
+    ('POST', 'services/{uuid}/stop'): frozenset({'docker_cleanup'}),
     ('PATCH', 'services/{uuid}'): frozenset({'docker_compose_raw'}),
     ('POST', 'services/{uuid}/restart'): frozenset(),
 }
@@ -130,6 +131,9 @@ class API:
         if (method,route)==('PATCH','services/{uuid}'):
             require(set(body)=={'docker_compose_raw'} and isinstance(body['docker_compose_raw'],str) and body['docker_compose_raw'],
                     'A service definition update requires only the reviewed Compose source.')
+        if route == 'services/{uuid}/stop':
+            require(body == {'docker_cleanup': False} and body['docker_cleanup'] is False,
+                    'Stop only the selected service and disable server-wide Docker cleanup.')
         if route == 'databases/{uuid}/stop':
             require(body == {'docker_cleanup': False} and body['docker_cleanup'] is False,
                     'Stop only the selected database and disable server-wide Docker cleanup.')
@@ -181,6 +185,15 @@ class API:
             expected = 'Database deletion request queued.'
         reply = self.request('DELETE', self.coolify_url(route), token)
         require(reply == {'message': expected}, 'The preview retirement reply was uncertain. Inspect the saved attempt.')
+
+    def retire_preview_service(self, uuid, token):
+        """Queue removal of one stopped preview service with shared cleanup disabled."""
+        require(re.fullmatch(r'[A-Za-z0-9-]{1,64}', uuid) and token and token != self.coolify_token,
+                'Use a separate token restricted to the selected preview service.')
+        route = 'services/' + uuid + '?delete_configurations=true&delete_volumes=false&docker_cleanup=false&delete_connected_networks=false'
+        reply = self.request('DELETE', self.coolify_url(route), token)
+        require(reply == {'message': 'Service deletion request queued.'},
+                'The service removal reply was uncertain. Inspect the saved attempt.')
 
     def create_project(self, name):
         return self.coolify_write('POST','projects',dict(name=name))

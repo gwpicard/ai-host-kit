@@ -121,3 +121,11 @@ deployment history. The CLI keeps sensitive values masked by default.
 and [automatic deployments](https://coolify.io/docs/applications/deployments/automatic-deployments)
 describe those controls. The field names and read commands were checked
 against [the CLI source](https://github.com/coollabsio/coolify-cli/tree/7306d7b50439a0b0a6f209d8d99635ab6d7bb3f6).
+
+The private preview service lifecycle follows the pinned Coolify 4.7.5
+[service controller](https://github.com/coollabsio/coolify/blob/v4.7.5/app/Http/Controllers/Api/ServicesController.php)
+and [API routes](https://github.com/coollabsio/coolify/blob/v4.7.5/routes/api.php).
+Stopping supplies `docker_cleanup=false`. Service retirement retains provider
+volumes and connected networks, removes only the selected service configuration,
+and disables broad Docker cleanup. The independent gateway uses a salted password verifier and a separately pinned
+official Node runtime. It strips its credential before forwarding to preview code.
