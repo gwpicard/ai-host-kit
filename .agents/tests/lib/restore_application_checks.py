@@ -21,6 +21,7 @@ import restore_reader as reader
 
 
 def focused(folder):
+    folder = folder.resolve()
     result = b"owner-read other-user-refused uninvited-refused\n"
     fixture = dict(
         image="sha256:" + "b" * 64, source_commit="a" * 40, handover_sha256="e" * 64, context_sha256="c" * 64
