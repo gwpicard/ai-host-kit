@@ -1,6 +1,7 @@
 """Create, start, inspect and retire one private pull request preview service."""
 
 import argparse
+import copy
 import json
 from pathlib import Path
 import shlex
@@ -250,6 +251,22 @@ def observe(api, body, receipt):
     return row
 
 
+def same_service(left, right):
+    def snapshot(row):
+        value = copy.deepcopy(row)
+        if isinstance(value, dict):
+            servers = (value.get("server"), (value.get("destination") or {}).get("server"))
+            for server in servers:
+                if isinstance(server, dict):
+                    # Coolify refreshes only these server heartbeat timestamps
+                    # while the stopped service's identity and definition stay fixed.
+                    server.pop("sentinel_updated_at", None)
+                    server.pop("updated_at", None)
+        return value
+
+    return snapshot(left) == snapshot(right)
+
+
 def effect(place, plan, packet, body, binding, kind, uuid=None):
     details = {
         "create": "Create the stopped preview web, worker and access gateway in the selected non-production environment.",
@@ -426,7 +443,7 @@ def execute(args):
     with pg.place_lock(place):
         pg.require(
             same_selection(selection(args), selected)
-            and observe(api, body, saved) == row,
+            and same_service(observe(api, body, saved), row),
             "The preview target changed during approval.",
         )
         pg.gate.match_effect(reviewed, args.approval)
@@ -478,7 +495,7 @@ def execute(args):
                 "Use a separate service-scoped retirement token.",
             )
             pg.require(
-                observe(api, body, saved) == row and not active(args, plan),
+                same_service(observe(api, body, saved), row) and not active(args, plan),
                 "The preview changed while obtaining its retirement credential.",
             )
             pg.save(path, dict(saved, state="deleting"))

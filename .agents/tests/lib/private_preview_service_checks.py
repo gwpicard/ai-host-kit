@@ -345,6 +345,128 @@ class Lifecycle(unittest.TestCase):
             self.assertEqual(reply.returncode, 0, reply.stderr)
             self.assertIn("--preview-environment", reply.stdout)
 
+    def stopped_service(self):
+        self.started()
+        self.open = False
+        self.go("close-if-finished", "start-approval")
+        self.go("reconcile")
+        self.api.row["server"].update(
+            sentinel_updated_at="before",
+            updated_at="before",
+            ip="100.64.0.2",
+            status="ready",
+        )
+        self.api.row["destination"]["server"] = copy.deepcopy(self.api.row["server"])
+
+    def test_retirement_tolerates_only_server_heartbeat_ticks_during_both_prompts(self):
+        self.stopped_service()
+
+        def tick(value):
+            self.api.row["server"].update(sentinel_updated_at=value, updated_at=value)
+            self.api.row["destination"]["server"].update(
+                sentinel_updated_at=value, updated_at=value
+            )
+
+        def approve(effect, path):
+            self.approvals[str(path)] = effect
+            tick("after-approval")
+
+        def token(*_):
+            tick("after-token")
+            return "retire-fixture"
+
+        with patch.object(pg.gate, "approve_effect", side_effect=approve), patch.object(
+            pg.gate, "secret", side_effect=token
+        ):
+            self.go("retire", "retire-approval")
+        self.assertEqual(self.state(), "deleting")
+        self.assertEqual(self.api.calls[-1][0], "DELETE")
+        self.go("reconcile", "retire-approval")
+        self.go("check-retired")
+        self.assertEqual(self.state(), "retired")
+
+    def test_changed_role_state_or_definition_during_approval_or_token_stops_delete(
+        self,
+    ):
+        self.stopped_service()
+        original = copy.deepcopy(self.api.row)
+        for phase in ("approval", "token"):
+            for label, change in (
+                ("server-identity", lambda r: r["server"].update(uuid="other")),
+                ("server-address", lambda r: r["server"].update(ip="100.64.0.9")),
+                ("server-state", lambda r: r["server"].update(status="unavailable")),
+                ("service-state", lambda r: r.update(status="running:healthy")),
+                ("definition", lambda r: r.update(docker_compose_raw="changed")),
+                ("hardening", lambda r: r.update(redact_all_env_values_in_logs=False)),
+                (
+                    "route",
+                    lambda r: r["applications"][0].update(
+                        fqdn="https://outside.invalid"
+                    ),
+                ),
+                ("role-state", lambda r: r["applications"][0].update(status="running")),
+                (
+                    "role-image",
+                    lambda r: r["applications"][0].update(image="other-image"),
+                ),
+            ):
+                self.api.row = copy.deepcopy(original)
+                before = len(self.api.calls)
+
+                def approve(effect, path):
+                    self.approvals[str(path)] = effect
+                    if phase == "approval":
+                        change(self.api.row)
+
+                def token(*_):
+                    if phase == "token":
+                        change(self.api.row)
+                    return "retire-fixture"
+
+                with self.subTest(phase=phase, change=label), patch.object(
+                    pg.gate, "approve_effect", side_effect=approve
+                ), patch.object(pg.gate, "secret", side_effect=token):
+                    with self.assertRaises(pg.Refused):
+                        self.go("retire", "retire-approval")
+                self.assertEqual(len(self.api.calls), before)
+                self.assertEqual(self.state(), "stopped")
+        self.api.row = original
+
+    def test_service_comparison_does_not_mutate_or_ignore_other_metadata_paths(self):
+        self.stopped_service()
+        row = copy.deepcopy(self.api.row)
+        changed = copy.deepcopy(row)
+        for server in (changed["server"], changed["destination"]["server"]):
+            server.update(sentinel_updated_at="later", updated_at="later")
+        self.assertTrue(preview.same_service(row, changed))
+        self.assertEqual(self.api.row, row)
+        self.assertEqual(row["server"]["updated_at"], "before")
+        for label, change in (
+            ("top-timestamp", lambda r: r.update(updated_at="later")),
+            (
+                "child-timestamp",
+                lambda r: r["applications"][0].update(updated_at="later"),
+            ),
+            (
+                "nested-server-uuid",
+                lambda r: r["destination"]["server"].update(uuid="other"),
+            ),
+            (
+                "nested-server-address",
+                lambda r: r["destination"]["server"].update(ip="100.64.0.9"),
+            ),
+            (
+                "unknown-hardening",
+                lambda r: r["server"].update(settings={"privileged": True}),
+            ),
+        ):
+            altered = copy.deepcopy(row)
+            change(altered)
+            with self.subTest(change=label):
+                self.assertFalse(preview.same_service(row, altered))
+        self.assertTrue(preview.same_service(None, None))
+        self.assertFalse(preview.same_service(None, row))
+
     def test_gate_runtime_and_mount_are_independent_from_the_pr_image(self):
         packet = {
             "db_packet": {
