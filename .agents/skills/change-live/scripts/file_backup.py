@@ -78,8 +78,14 @@ def revision(headers):
     return {'size': int(size), 'etag': etag, 'modified': modified}
 
 
+def require_local_region(tool, region):
+    pg.require(tool['residency'] == 'any' or tool['residency'] == region,
+               'The declared location of this computer must meet the handover data residency requirement.')
+
+
 def selection(args):
     tool = pg.host_fit.handover(args.handover)
+    require_local_region(tool, args.local_region)
     place, _ = pg.current_place(args.place)
     pg.bootstrap(place)
     pg.gate.configure_secrets(args.secrets, place['place']['name'])
@@ -146,6 +152,7 @@ def selection(args):
         handover_sha256=pg.fingerprint(tool),
         place_sha256=pg.fingerprint(place),
         source=source,
+        capture_region=args.local_region,
         source_plan_sha256=pg.fingerprint(app_plan),
         bucket=args.backup_bucket,
         region=region,
@@ -179,7 +186,8 @@ def capture_effect(binding):
         f"Copy {src['size']} private file bytes from bucket {src['bucket']}, object {key} ({src['region']}, "
         f"entity tag {src['etag']}, modified {src['modified']}) for {binding['tool']} on {binding['place']}. "
         f"Write one version in bucket {binding['bucket']} ({binding['region']}) at {backup_key(binding)} with the "
-        "configured backup writer. The operator's machine handles the bytes in memory. The backup reader, writer "
+        "configured backup writer. The operator's machine handles the bytes in memory in the declared region "
+        f"{binding['capture_region']}. The backup reader, writer "
         "and storage administrators can access the copy. Record one spent operation on the place server. "
         "If another writer uses this reserved key at the same time, this upload may become its current version. "
         "Both versions remain stored and the kit stops for inspection. "
@@ -292,9 +300,11 @@ def capture(work, binding, place, app, reader, writer):
 
 def recovery_reader(args, binding):
     place = pg.host_fit.read('place-record', args.place)
+    tool = pg.host_fit.handover(args.handover)
+    require_local_region(tool, args.local_region)
     pg.require(
         pg.fingerprint(place) == binding['place_sha256']
-        and pg.fingerprint(pg.host_fit.handover(args.handover)) == binding['handover_sha256'],
+        and pg.fingerprint(tool) == binding['handover_sha256'],
         'Use the original hosting records for this backup.',
     )
     endpoint = 'https://' + binding['region'] + '.your-objectstorage.com'
@@ -347,6 +357,7 @@ def main():
     common = argparse.ArgumentParser(add_help=False)
     for name in ('handover', 'place', 'backup-key', 'work'):
         common.add_argument('--' + name, required=True, type=Path)
+    common.add_argument('--local-region', required=True, choices=('eu', 'uk', 'other'))
     stages = parser.add_subparsers(dest='stage', required=True)
     for stage in ('plan', 'capture', 'reconcile', 'export'):
         sub = stages.add_parser(stage, parents=[common])
@@ -398,6 +409,8 @@ def main():
         return
     binding = record(work / 'plan.json')
     if args.stage == 'capture':
+        pg.require(binding.get('capture_region') == args.local_region,
+                   'The saved plan must declare the current computer region. Make a fresh plan if needed.')
         effect = capture_effect(binding)
         pg.gate.approve_effect(effect, args.approval)
         live, place, app, reader, writer = selection(args)
@@ -421,9 +434,10 @@ def main():
     effect = dict(
         action='tool-export-file',
         place_sha256=binding['place_sha256'],
-        receipt_sha256=pg.fingerprint([backup, str(work)]),
+        receipt_sha256=pg.fingerprint([backup, str(work), args.local_region]),
         effect=f"Download the exact version in backup.json from bucket {binding['bucket']}, key {backup_key(binding)}, to "
-        f"the private folder you supplied with --work as object.bin. The file contains {binding['source']['size']} "
+        f"the private folder you supplied with --work as object.bin in the declared region {args.local_region}. "
+        f"The file contains {binding['source']['size']} "
         "private application bytes. Check their SHA-256 and keep a local recovery receipt. "
         "The operator can read the export. Storage requests and transfer can cost money.",
     )

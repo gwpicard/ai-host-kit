@@ -2,13 +2,15 @@
 
 This procedure copies one file of up to 8 MiB from a declared private, unversioned application bucket into a separate private, versioned Hetzner bucket. It reads through the operator's computer. The source stays in place. The backup reader, writer and storage administrators can access the copy. Requests, transfer and retained versions can incur charges. Check the bucket's lifecycle and cost before approving. The operation has no automatic expiry.
 
+Use `--local-region` to declare whether this computer is in the EU (`eu`), UK (`uk`) or elsewhere (`other`). The kit checks your declaration against the handover. This applies when the bytes pass through memory as well as when you save an export.
+
 Choose a private evidence directory outside Git with mode `0700`. Keep it for recovery. In a separate owner-only file with mode `0600`, enter the exact application object key on one line. The key can have slash-separated folders and ASCII letters, numbers, underscores, dots, tildes and hyphens. For each declared application bucket, use the saved file plan from the go-live file check and its original protected credential file. The backup reader and writer files each contain just `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. The writer must match the one configured in Coolify. Use the private bucket policy described in [database backups](database-backups.md).
 
 Run the following command using the Host Kit Python environment. Replace each placeholder. Repeat `--application-files` for every declared bucket, then select the one that contains the file with `--declared`. Add `--secrets <protected-place-file>` if the place uses a non-default credential location.
 
 ```sh
 python3 <change-live-skill>/scripts/file_backup.py plan \
-  --handover <handover-file> --place <place-record> --work <private-directory> \
+  --handover <handover-file> --place <place-record> --work <private-directory> --local-region <region> \
   --declared <logical-app-bucket> --object-file <private-file-containing-object-key> \
   --application-files <saved-app-file-plan> <protected-app-key> \
   --storage-uuid <coolify-storage-uuid> --backup-bucket <versioned-bucket> \
@@ -25,7 +27,7 @@ If the upload result is uncertain, use the original directory and run:
 
 ```sh
 python3 <change-live-skill>/scripts/file_backup.py reconcile \
-  --handover <handover-file> --place <place-record> --work <private-directory> \
+  --handover <handover-file> --place <place-record> --work <private-directory> --local-region <region> \
   --backup-key <protected-backup-reader>
 ```
 
@@ -35,7 +37,7 @@ To recover the bytes into a file in that same private directory, run:
 
 ```sh
 python3 <change-live-skill>/scripts/file_backup.py export \
-  --handover <original-handover-file> --place <original-place-record> --work <private-directory> \
+  --handover <original-handover-file> --place <original-place-record> --work <private-directory> --local-region <region> \
   --backup-key <protected-backup-reader> --approval <private-directory>/export-approval.json
 ```
 
