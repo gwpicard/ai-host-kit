@@ -1,22 +1,28 @@
 """Rehearse the same-server restore and candidate migration against a seeded disposable PostgreSQL."""
 import argparse
+from contextlib import nullcontext
 import hashlib
+import json
 import os
 from pathlib import Path
 import subprocess as sp
 import sys
+import shutil
+from unittest.mock import patch
 import tempfile
 import time
 from uuid import uuid4
 
 ROOT=Path(__file__).resolve().parents[3]
 parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--reader',type=Path,required=True,help='Installed Build request-result.cjs')
 parser.add_argument('--host-scripts',type=Path,default=ROOT/'.agents/skills/go-live/scripts')
 parser.add_argument('--database-image',required=True)
 args=parser.parse_args()
 sys.path.insert(0,str(args.host_scripts.resolve()))
 import live_copy_node as copy
 import local_preview
+import release_rehearsal as release
 
 context=local_preview.output(['docker','context','inspect','--format','{{.Endpoints.docker.Host}}'])
 if not os.environ.get('DOCKER_HOST',context).startswith('unix:///'):
@@ -77,12 +83,36 @@ with tempfile.TemporaryDirectory() as work:
         fixture=run(['docker','create','--pull=never','--network=none','--entrypoint','sh',base,'-c','true'])
         good=candidate('good',pipeline)
         bad=candidate('failed',pipeline.replace('ALTER TABLE public.notes ADD COLUMN migrated','ALTER TABLE nonexistent ADD COLUMN migrated'))
+        project=folder/'tool'
+        hosting=project/'hosting'
+        hosting.mkdir(parents=True)
+        contracts=ROOT/'.agents/tests/fixtures/contracts'
+        for record in ('handover','host-record'):
+            shutil.copyfile(contracts/record/'valid.json',hosting/(record+'.json'))
+        commit=hashlib.sha1(b'disposable candidate').hexdigest()
         for image, ledger, wanted in ((good,prior,'passed'),(bad,prior,'failed'),(good,{'001.sql':'f'*64},'failed')):
-            operation=hashlib.sha256(os.urandom(24)).hexdigest()
-            result=copy.rehearse(dict(plan,operation=operation,image=image,previous_hashes=ledger),local_preview.INIT,source)
+            exchange=run(['node',str(args.reader),'prepare-release',str(project),commit,'true'])
+            operation=hashlib.sha256(exchange.encode()).hexdigest()
+            target=dict(plan,operation=operation,image=image,previous_hashes=ledger)
+            selected=argparse.Namespace(project=project,exchange=exchange,approval=folder/(operation+'.json'),stage='run')
+            # The disposable local source takes the place of the provider lookup
+            # and terminal consent. Run the actual snapshot, restore, migration,
+            # cleanup, Host publisher and installed Build reader on every iteration.
+            def stand_in(_place,target):
+                return copy.rehearse(target,local_preview.INIT,source)
+            with patch.object(release,'selection',return_value=({},target,{})), \
+                 patch.object(release.pg,'place_lock',return_value=nullcontext()), \
+                 patch.object(release.pg.gate,'approve_effect'),patch.object(release.pg.gate,'match_effect'), \
+                 patch.object(release,'remote',side_effect=stand_in):
+                assert release.run(selected)==3
+            outcome=sp.run(['node',str(args.reader),'read-release',str(project),exchange],capture_output=True,text=True)
+            result=json.loads(outcome.stdout)
+            assert outcome.returncode==3 and result['read']=='usable' and result['status']=='held',result
             assert result['rehearsal']==wanted,result
             if wanted=='passed':
-                assert result['migrations']==2
+                assert result['migrations']==2 and result['reason']=='awaiting-approval'
+            else:
+                assert result['reason']=='rehearsal-failed'
             labels='org.ai-host-kit.live-copy='+operation
             assert not run(['docker','ps','-aq','--filter','label='+labels])
             assert database.sql('SELECT value FROM public.notes;')=='fixture-row'
