@@ -15,10 +15,11 @@ sys.dont_write_bytecode = True
 from restore_drill import Scratch, Refused, require, run, save
 
 NODE = "node:22.23.2-alpine3.23"
+NODE_DIGEST = "sha256:72c5815a06aed9a2273aea5628d74d348af57843a7b547af2fe53dd3e4b95261"
 PROBE = Path(__file__).with_name("restore_file_port.mjs")
 # Only the dependency stage can use the network. The source and test driver
 # are added after npm finishes. No application lifecycle scripts are run.
-DOCKERFILE = f"""FROM {NODE}
+DOCKERFILE = f"""FROM {NODE}@{NODE_DIGEST}
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund --ignore-scripts
