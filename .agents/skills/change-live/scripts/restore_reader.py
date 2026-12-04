@@ -1,6 +1,7 @@
 """Build a local recovery reader from one checked-in portable starter revision."""
 
 import argparse
+import gzip
 import hashlib
 import io
 import json
@@ -108,7 +109,9 @@ def build(repo, commit, receipt):
                 str(iid),
                 "-",
             ],
-            data=content,
+            # Docker also accepts a plain Dockerfile on stdin. The gzip magic
+            # identifies this as a build context even when a Git PAX header comes first.
+            data=gzip.compress(content, mtime=0),
             env=scratch.env,
             timeout=900,
         )
