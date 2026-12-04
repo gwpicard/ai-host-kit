@@ -723,6 +723,7 @@ def typed(tty, prompt, optional=False, expected=None):
         except UnicodeError:
             raise InputRefused('Paste a single-line text value in the terminal encoding.') from None
         finally:
+            termios.tcflush(tty.fileno(), termios.TCIFLUSH)
             termios.tcsetattr(tty.fileno(), termios.TCSANOW, old)
             tty.write('\n')
             tty.flush()

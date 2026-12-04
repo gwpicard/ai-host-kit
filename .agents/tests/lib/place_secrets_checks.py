@@ -61,6 +61,7 @@ def terminal_pastes():
             gate=approval.load()
             with gate.terminal() as tty:
                 first=gate.typed(tty,'First (hidden): ')
+                assert not select.select([tty.fileno()], [], [], 0)[0], 'A pasted tail remained queued after hidden input'
                 second=gate.typed(tty,'Second (hidden): ')
                 third=gate.typed(tty,'Third (hidden): ')
                 longest=gate.typed(tty,'Longest (hidden): ')
