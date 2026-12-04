@@ -19,7 +19,7 @@ KIT_VERSION = '0.0.1'
 # action_deploy at v4.7.5.
 SERVICE_VARIABLE_FIELDS = frozenset({'key', 'value', 'is_literal', 'is_multiline', 'is_shown_once', 'comment'})
 COOLIFY_WRITES = {
-    ('POST', 'databases/postgresql'): frozenset({'name', 'image', 'postgres_db', 'is_public', 'instant_deploy',
+    ('POST', 'databases/postgresql'): frozenset({'name', 'description', 'image', 'postgres_db', 'is_public', 'instant_deploy',
                                                 'server_uuid', 'destination_uuid', 'project_uuid', 'environment_uuid'}),
     ('POST', 'databases/{uuid}/backups'): frozenset({'enabled', 'save_s3', 'dump_all', 'frequency', 'databases_to_backup',
         's3_storage_uuids', 'disable_local_backup', 'database_backup_retention_amount_s3',
@@ -129,8 +129,13 @@ class API:
             require(set(body)=={'docker_compose_raw'} and isinstance(body['docker_compose_raw'],str) and body['docker_compose_raw'],
                     'A service definition update requires only the reviewed Compose source.')
         if route == 'databases/postgresql':
-            require(set(body) == fields and body['is_public'] is False and body['instant_deploy'] is True,
-                    'A PostgreSQL request must name the full target and start a private database.')
+            live = set(body) == fields - {'description'} and body['instant_deploy'] is True
+            preview = (set(body) == fields and body['instant_deploy'] is False
+                       and re.fullmatch(r'Host Kit preview reservation [0-9a-f]{64}', body.get('description', ''))
+                       and re.fullmatch(r'preview-pr-[1-9][0-9]*-[0-9a-f]{20}', body['name'])
+                       and body['postgres_db'] == body['name'].replace('-', '_'))
+            require(body.get('is_public') is False and (live or preview),
+                    'Choose the complete private PostgreSQL deployment or a stopped preview reservation.')
         if route == 'databases/{uuid}/backups':
             require(set(body) == fields and body['save_s3'] is True and body['enabled'] is True
                     and body['dump_all'] is False and body['disable_local_backup'] is True

@@ -1,7 +1,6 @@
 """Plan, create or reconcile the first Coolify S3 backup schedule for a verified private database."""
 import argparse
 import os
-import shlex
 from pathlib import Path
 import subprocess
 import sys
@@ -12,6 +11,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'check-live/scripts'))
 import backup_status as backups
 from backup_status import pg
+from remote_claim import claim_marker
 
 
 def settings(database, storage, interval, retention, recovery_window):
@@ -73,44 +73,6 @@ def observed(api, binding, expected_uuid):
     uuid = pg.identity(row.get('uuid'))
     pg.require(expected_uuid is None or uuid == expected_uuid, 'The observed schedule identity differs from the saved one.')
     return uuid
-
-
-# An exclusive remote directory limits this database to one create across operators.
-# Checking the instance in the same SSH invocation binds the marker to the selected server.
-MARKER = r"""
-import os, stat, sys, urllib.request
-from pathlib import Path
-stage, server_id, database, digest = sys.argv[1:]
-opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-with opener.open('http://169.254.169.254/hetzner/v1/metadata/instance-id', timeout=4) as response:
-    if response.read(64).decode().strip() != server_id: sys.exit(1)
-root = Path('/var/lib/ai-host-kit-backup-claims')
-if stage == 'spend': root.mkdir(mode=0o700, exist_ok=True)
-directory = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-info = os.fstat(directory)
-if info.st_uid != 0 or stat.S_IMODE(info.st_mode) != 0o700: sys.exit(1)
-if stage == 'spend':
-    os.mkdir(database, 0o700, dir_fd=directory)
-    os.fsync(directory)
-db = os.open(database, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
-if stage == 'spend':
-    fd = os.open('effect', os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=db)
-    with os.fdopen(fd, 'w') as stream:
-        stream.write(digest); stream.flush(); os.fsync(stream.fileno())
-    os.fsync(db)
-else:
-    fd = os.open('effect', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=db)
-    if not stat.S_ISREG(os.fstat(fd).st_mode) or os.read(fd, 65).decode() != digest: sys.exit(1)
-"""
-
-
-def claim_marker(place, slot, digest, stage):
-    infra = place['infrastructure']
-    args = ['python3', '-c', MARKER, stage, str(infra['server_id']), pg.identity(slot), digest]
-    host = 'root@' + pg.tailnet_address(infra['tailnet_ipv4'])
-    result = subprocess.run(['tailscale', 'ssh', host, shlex.join(args)], stdin=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=pg.tailscale_env(), timeout=20)
-    pg.require(result.returncode == 0, 'Could not verify the one-use backup marker on this server. Inspect the attempt.')
 
 
 def marker(place, binding, stage):
