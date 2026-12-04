@@ -18,3 +18,20 @@ The plan checks the running database and versioned destination. It stops if the 
 If submission stops, run `reconcile` with the original inputs and without the approval flag. It reads the schedule and the remote marker before updating the local receipt. An interrupted or conflicting attempt needs inspection. Once the first scheduled transfer has run, use the backup status check in the check-live skill, back up the application files separately and run the timed restore drill. A schedule receipt records configuration only.
 
 The status check reads one narrow version listing for the execution's dump filename and checks the metadata of the named version and the current object. Give the reader access to list versions and read object metadata for that bucket. If the bucket contains several versions of the same execution's dump, the result stays unverified. Coolify records the filename and byte count without recording the S3 version ID or an upload checksum. A metadata match identifies a version to test in the restore drill. [Coolify backup job](https://github.com/coollabsio/coolify/blob/v4.7.5/app/Jobs/DatabaseBackupJob.php) and [Hetzner versioning](https://docs.hetzner.com/storage/object-storage/howto-protect-objects/protect-versioning/)
+
+## Export the database for a restore drill
+
+The export copies the entire database, including any staff or sign-in records, from the hosted bucket to the operator’s computer. Use a private, unsynced folder on a computer whose location meets the tool’s residency requirement. Choose a folder that belongs to the operator, lies outside Git and has mode `0700`. Set `--local-region` to `eu`, `uk` or `other` according to the computer’s actual location. This is the operator’s declaration.
+
+First select the current retained version. This step reads the database receipt, schedule and storage metadata. It saves the source, version and intended destination in `database-export-plan.json` without downloading the archive.
+
+```sh
+python3 <change-live-skill>/scripts/database_export.py plan \
+  --handover <handover-file> --place <place-record> --database-receipt <database-receipt> \
+  --storage-uuid <coolify-storage-uuid> --backup-bucket <bucket> --backup-key <reader-file> \
+  --work <private-restore-folder> --local-region <computer-region> --secrets <protected-place-file>
+```
+
+Use the same arguments with `export` and add `--approval <new-file-in-private-restore-folder>`. Review the version, amount of data, destination and declared location in the terminal. The download checks the version, size and archive header and saves `database.dump` and `database-export-receipt.json`. Its SHA-256 measures the bytes this computer received. Coolify’s upload receipt supplies no independent checksum. Use the [restore drill](restore.md) to check data you know was present at backup time.
+
+After an interrupted export, keep the plan and repeat the export with a fresh approval. It accepts an existing dump only when its private contents match a fresh read of that version. A different latest transfer requires a new plan in another private folder. An abrupt shutdown can leave a private temporary file starting with `.database-export-`. After review, remove it and any local copy no longer needed.

@@ -7,7 +7,7 @@ docker pull postgres@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97
 docker pull rustfs/rustfs@sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2
 ```
 
-Choose a private folder outside Git. Save the dump as `database.dump`, the downloaded object as `object.bin` and its recovery manifest as `restore.json`. Set all three files to mode `0600`. Use the source row and object recorded when the backup was taken. Keep the names, row identifier and object key private. Fill in these fields in the manifest.
+For a Coolify backup, follow the [database export procedure](database-backups.md#export-the-database-for-a-restore-drill) to select its retained version and save the archive. Choose a private folder outside Git. Save the dump as `database.dump`, the downloaded object as `object.bin` and its recovery manifest as `restore.json`. Set all three files to mode `0600`. Use the source row and object recorded when the backup was taken. Keep the names, row identifier and object key private. Fill in these fields in the manifest.
 
 | Field | Source |
 |---|---|

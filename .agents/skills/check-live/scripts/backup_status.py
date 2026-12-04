@@ -124,7 +124,7 @@ def listed_version(client, bucket, key, send, *, allow_absent=False):
     return version_id, size, modified, etag
 
 
-def retained_object(client, storage, target, database_uuid, execution, send):
+def retained_version(client, storage, target, database_uuid, execution, send):
     # Coolify 4.7.5 stores the absolute dump filename. Both S3 upload paths
     # use that filename as the object key after removing its leading slash.
     run = pg.identity(execution['uuid'])
@@ -152,7 +152,12 @@ def retained_object(client, storage, target, database_uuid, execution, send):
                    headers.get('Content-Length') == size and headers.get('ETag') == etag and
                    parsedate_to_datetime(headers.get('Last-Modified', '')) == modified.replace(microsecond=0),
                    'The selected version is missing, deleted, unreadable or has changed since the listing.')
-    return key, version_id
+    return dict(key=key, version=version_id, etag=etag, size=int(size), modified=modified.isoformat())
+
+
+def retained_object(client, storage, target, database_uuid, execution, send):
+    retained = retained_version(client, storage, target, database_uuid, execution, send)
+    return retained['key'], retained['version']
 
 
 def backup_principals(policy, bucket, keys):
@@ -234,9 +239,7 @@ def check_bucket(args, api, tool, *, for_schedule=False):
     return client, storage
 
 
-def check(args):
-    pg.require(bool(args.backup_bucket) == bool(args.backup_key) and (not args.backup_bucket or args.storage_uuid),
-               'Supply the backup bucket, protected reader key and selected storage UUID together.')
+def latest_transfer(args):
     tool=pg.host_fit.handover(args.handover)
     place,api,body=pg.load_target(args,tool)
     receipt=pg.host_fit.rv.read_json(args.database_receipt)
@@ -246,6 +249,13 @@ def check(args):
     schedules=api.request('GET',api.coolify_url(route),api.coolify_token)
     code, message, latest = inspect(schedules, body['postgres_db'], args.storage_uuid,
                                     tool['recovery']['max_data_loss_hours'], datetime.now(timezone.utc))
+    return code, message, latest, tool, place, api, body, receipt
+
+
+def check(args):
+    pg.require(bool(args.backup_bucket) == bool(args.backup_key) and (not args.backup_bucket or args.storage_uuid),
+               'Supply the backup bucket, protected reader key and selected storage UUID together.')
+    code, message, latest, tool, _, api, body, receipt = latest_transfer(args)
     if code or not args.backup_bucket:
         return code, message
     client, storage = check_bucket(args, api, tool)
