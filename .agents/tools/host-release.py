@@ -21,6 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 REPOSITORY = 'gwpicard/ai-host-kit'
 STABLE_VERSION = re.compile(r'v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 COMMIT = re.compile(r'[0-9a-f]{40}')
+MAINTAINER_IDENTITY = {'GIT_AUTHOR_NAME': 'Guillaume Picard', 'GIT_AUTHOR_EMAIL': 'gwpicard@gmail.com',
+                       'GIT_COMMITTER_NAME': 'Guillaume Picard', 'GIT_COMMITTER_EMAIL': 'gwpicard@gmail.com'}
 
 
 def require(value, message):
@@ -59,6 +61,28 @@ def allowed_repository():
 def version(value):
     require(STABLE_VERSION.fullmatch(value), 'Published versions must be stable vMAJOR.MINOR.PATCH values.')
     return value
+
+
+def maintainer_identity():
+    require(all(os.environ.get(key) == value for key, value in MAINTAINER_IDENTITY.items()),
+            'Set the explicit maintainer author and committer identity; guessed Git identity is not accepted.')
+
+
+def remote_tag(tag, expected=None):
+    version(tag)
+    commit = api('commits/' + tag).get('sha')
+    require(isinstance(commit, str) and COMMIT.fullmatch(commit)
+            and (expected is None or commit == expected), 'The current remote tag differs from the verified release commit.')
+    return commit
+
+
+def refresh_refs(tag, expected):
+    # A non-forcing fetch rejects a retargeted local tag rather than hiding it.
+    command(['git', 'fetch', '--no-tags', 'origin',
+             'refs/heads/main:refs/remotes/origin/main',
+             'refs/heads/stable:refs/remotes/origin/stable',
+             'refs/tags/' + tag + ':refs/tags/' + tag])
+    require(git('rev-parse', tag + '^{commit}') == expected, 'The fetched tag changed after the remote read.')
 
 
 def identity(tag, expected=None):
@@ -147,7 +171,6 @@ def files(folder):
 def archive_matches(archive, folder):
     """Compare untrusted archive paths, bytes and modes without extracting it."""
     expected = files(folder)
-    directories = {'.'} | {str(p) for name in expected for p in PurePosixPath(name).parents if str(p) != '.'}
     seen = set()
     require(archive.stat().st_size <= 64 * 1024 * 1024, 'Release archive exceeds its size bound.')
     with tarfile.open(archive, 'r:gz') as stream:
@@ -157,9 +180,6 @@ def archive_matches(archive, folder):
             name = raw[2:] if raw.startswith('./') else raw
             require(not PurePosixPath(name).is_absolute() and '..' not in PurePosixPath(name).parts
                     and '\\' not in name, 'Unsafe release archive path.')
-            if member.isdir():
-                require(name in directories, 'Unexpected archive directory.')
-                continue
             require(member.isfile() and name in expected and name not in seen, 'Unexpected, duplicate or linked archive member.')
             seen.add(name)
             data, mode = expected[name]
@@ -172,6 +192,7 @@ def archive_matches(archive, folder):
 def prepare(tag, output):
     allowed_repository()
     version(tag)
+    maintainer_identity()
     require(not output.exists() and output.parent.is_dir(), 'Use a new asset folder outside the source.')
     require(ROOT != output and ROOT not in output.parents, 'Assets must be outside the maintainer source.')
     require(not git('status', '--porcelain') and git('rev-parse', 'HEAD') == git('rev-parse', 'origin/main'),
@@ -204,10 +225,12 @@ def prepare(tag, output):
     print('Prepared draft ' + tag + '. Review its notes and three assets before publishing. Stable was not changed.')
 
 
-def verify(tag, event=None):
+def verify(tag, event=None, expected=None):
     allowed_repository()
-    provenance = identity(tag)
-    release_metadata(tag, provenance['release_commit'], event)
+    current_tag = remote_tag(tag, expected)
+    refresh_refs(tag, current_tag)
+    provenance = identity(tag, current_tag)
+    metadata = release_metadata(tag, current_tag, event)
     with tempfile.TemporaryDirectory(prefix='host-release-verify-') as scratch:
         folder = Path(scratch)
         payload = folder / 'payload'
@@ -221,6 +244,13 @@ def verify(tag, event=None):
         provenance.update(archive=archive.name, archive_sha256=sha)
         require(json.loads(receipt.read_text()) == provenance, 'Published release provenance differs from reviewed source.')
         archive_matches(archive, payload)
+    # Bound the successful read to the still-current remote tag and asset identities.
+    remote_tag(tag, current_tag)
+    after = release_metadata(tag, current_tag, event)
+    def assets(row):
+        return sorted((item.get('name'), item.get('id'), item.get('size'), item.get('digest'), item.get('updated_at'))
+                      for item in row['assets'])
+    require(assets(after) == assets(metadata), 'Release assets changed during verification; inspect before retrying.')
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as stream:
             stream.write('commit=' + provenance['release_commit'] + '\n')
@@ -231,8 +261,8 @@ def verify(tag, event=None):
 def promote(tag, expected):
     allowed_repository()
     require(COMMIT.fullmatch(expected), 'Supply the exact verified commit.')
-    identity(tag, expected)
-    release_metadata(tag, expected)
+    # The earlier job is necessary, but its downloads must not be a stale write permit.
+    require(verify(tag, expected=expected) == expected, 'Fresh publication verification differs from the earlier verified commit.')
     current = api('git/ref/heads/stable')['object']['sha']
     if current == expected:
         print('Stable already names this verified release.')

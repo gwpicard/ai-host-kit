@@ -204,6 +204,10 @@ Run `prepare release` from Actions with the stable version, such as `v1.0.1`.
 The workflow checks out current main and calls:
 
 ```sh
+GIT_AUTHOR_NAME='Guillaume Picard' \
+GIT_AUTHOR_EMAIL='gwpicard@gmail.com' \
+GIT_COMMITTER_NAME='Guillaume Picard' \
+GIT_COMMITTER_EMAIL='gwpicard@gmail.com' \
 python3 -B .agents/tools/host-release.py prepare v1.0.1 /private/tmp/ai-host-kit-release-assets
 ```
 
@@ -213,7 +217,9 @@ allowlisted archive, its SHA-256 file and a source-provenance JSON file. It
 pushes only the new annotated tag and creates a draft Release with those
 three assets and the versioned notes. It does not update stable. It refuses
 an existing tag, dirty source, missing notes, unknown release category or a
-version that does not increase. A partial failure may leave a tag or draft;
+version that does not increase. The workflow and bootstrap command explicitly
+set the maintainer's author and committer identity; guessed or missing identity
+is refused. A partial failure may leave a tag or draft;
 inspect actual refs and assets before deciding on recovery. Never overwrite
 a tag or blindly rerun preparation.
 
@@ -227,12 +233,20 @@ The published checksum and provenance must match as well. A retargeted tag,
 source, draft or asset fails verification.
 
 Only `promote-stable`, which needs that successful verification, has contents
-write permission. It rechecks the published tag and provenance, requires a
-newer Semantic Version and fast-forward ancestry, and updates only
+write permission. It refreshes main, stable and the tag, confirms the current
+remote tag's peeled commit against the earlier verified commit, and repeats
+the published archive, checksum, provenance and executable-mode checks.
+It then requires a newer Semantic Version and fast-forward ancestry, and updates only
 `refs/heads/stable` with `force: false`. Repeating promotion of the same
 verified commit is a no-op. A failed verification leaves stable unchanged.
 The release is already public at this point; a red verification does not
 unpublish it. Inspect the failure before any separately approved repair.
+
+These are bounded read-back checks, not an atomic transaction across tags,
+Releases, assets and the stable ref. A change after the final remote read is
+still possible. GitHub's non-forcing ref update protects fast-forward ancestry;
+it cannot lock every release object during promotion. Check the final public
+refs and asset download after the workflow completes as well.
 
 Both main and stable protections must name their literal branch refs, rather
 than follow the default branch. Main requires a source pull request and checks.

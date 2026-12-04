@@ -1,5 +1,6 @@
 """Offline release contracts with real Git stamping and synthetic GitHub replies."""
 import copy
+import hashlib
 import importlib.util
 import io
 import json
@@ -58,7 +59,8 @@ class ReleaseChecks(unittest.TestCase):
             with self.assertRaises(ValueError): M.archive_matches(self.archive(name=name), self.payload)
 
     def test_duplicate_and_link_refuse(self):
-        for kwargs in [dict(duplicate=True), dict(kind=tarfile.SYMTYPE), dict(kind=tarfile.LNKTYPE)]:
+        for kwargs in [dict(duplicate=True), dict(kind=tarfile.SYMTYPE), dict(kind=tarfile.LNKTYPE),
+                       dict(name='.', kind=tarfile.DIRTYPE, mode=0)]:
             with self.assertRaises(ValueError): M.archive_matches(self.archive(**kwargs), self.payload)
 
     def test_missing_file_refuses(self):
@@ -103,6 +105,14 @@ class ReleaseChecks(unittest.TestCase):
             with patch.object(M, 'git', side_effect=AssertionError('no read or write required')):
                 with self.assertRaises(ValueError): M.allowed_repository()
 
+    def test_explicit_maintainer_identity_required(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ValueError): M.maintainer_identity()
+        with patch.dict(os.environ, M.MAINTAINER_IDENTITY, clear=True):
+            M.maintainer_identity()
+        with patch.dict(os.environ, dict(M.MAINTAINER_IDENTITY, GIT_AUTHOR_EMAIL='unknown@example.invalid'), clear=True):
+            with self.assertRaises(ValueError): M.maintainer_identity()
+
     def promotion(self, previous='v1.0.0', ancestry=True, current=None):
         calls = []
         before = current or 'b' * 40
@@ -111,7 +121,7 @@ class ReleaseChecks(unittest.TestCase):
             return dict(object=dict(sha=before if len(calls) == 1 else self.commit))
         def ancestry_check(*args, **kwargs):
             if not ancestry: raise subprocess.CalledProcessError(1, args[0])
-        with patch.object(M, 'allowed_repository'), patch.object(M, 'identity'), patch.object(M, 'release_metadata'), \
+        with patch.object(M, 'allowed_repository'), patch.object(M, 'verify', return_value=self.commit), \
              patch.object(M, 'api', side_effect=api), patch.object(M, 'command', return_value=(previous+'\n').encode()), \
              patch.object(M.subprocess, 'run', side_effect=ancestry_check):
             M.promote('v1.0.1', self.commit)
@@ -133,10 +143,106 @@ class ReleaseChecks(unittest.TestCase):
     def test_existing_exact_stable_is_noop(self):
         self.assertEqual(self.promotion(current=self.commit), [('git/ref/heads/stable', None)])
 
+    def test_promotion_rechecks_current_remote_tag_and_downloaded_assets(self):
+        archive = self.archive()
+        server = self.work / 'server'
+        server.mkdir()
+        name = 'ai-host-kit-v1.0.1.tar.gz'
+        provenance = dict(schema=1, release_commit=self.commit, source_commit='c' * 40)
+        current_tag = [self.commit]
+        calls = []
+        def publish(data, override=None):
+            (server / name).write_bytes(data)
+            sha = hashlib.sha256(data).hexdigest()
+            (server / (name + '.sha256')).write_text(sha + '  ' + name + '\n')
+            row = dict(provenance, archive=name, archive_sha256=sha)
+            if override: row.update(override)
+            (server / 'ai-host-kit-v1.0.1.provenance.json').write_text(json.dumps(row))
+        publish(archive.read_bytes())
+        def api(path, payload=None):
+            calls.append((path, payload))
+            if path == 'commits/v1.0.1': return dict(sha=current_tag[0])
+            if path == 'releases/tags/v1.0.1': return copy.deepcopy(self.metadata)
+            if path == 'git/ref/heads/stable':
+                patched = any(p == 'git/refs/heads/stable' for p, _ in calls)
+                return dict(object=dict(sha=self.commit if patched else 'b' * 40))
+            if path == 'git/refs/heads/stable': return {}
+            raise AssertionError('unexpected API route')
+        def download(*args, **kwargs):
+            self.assertEqual(args[:2], ('release', 'download'))
+            source = server / args[args.index('--pattern') + 1]
+            destination = Path(args[args.index('--dir') + 1]) / source.name
+            shutil.copyfile(source, destination)
+        def package(commit, destination):
+            self.assertEqual(commit, self.commit)
+            shutil.copytree(self.payload, destination)
+        with patch.object(M, 'allowed_repository'), patch.object(M, 'refresh_refs'), \
+             patch.object(M, 'identity', return_value=provenance), patch.object(M, 'api', side_effect=api), \
+             patch.object(M, 'gh', side_effect=download), patch.object(M, 'package', side_effect=package), \
+             patch.object(M, 'command', return_value=b'v1.0.0\n'), patch.object(M.subprocess, 'run'):
+            self.assertEqual(M.verify('v1.0.1'), self.commit)
+            calls.clear()
+            current_tag[0] = 'd' * 40
+            with self.assertRaises(ValueError): M.promote('v1.0.1', self.commit)
+            self.assertFalse(any(payload is not None for _, payload in calls))
+            current_tag[0] = self.commit
+            calls.clear()
+            publish(archive.read_bytes(), dict(source_commit='e' * 40))
+            with self.assertRaises(ValueError): M.promote('v1.0.1', self.commit)
+            self.assertFalse(any(payload is not None for _, payload in calls))
+            calls.clear()
+            # Even consistent replacement checksum/provenance cannot permit changed modes.
+            changed = self.archive(mode=0o644).read_bytes()
+            publish(changed)
+            with self.assertRaises(ValueError): M.promote('v1.0.1', self.commit)
+            self.assertFalse(any(payload is not None for _, payload in calls))
+            calls.clear()
+            publish(self.archive().read_bytes())
+            M.promote('v1.0.1', self.commit)
+            writes = [(path, payload) for path, payload in calls if payload is not None]
+            self.assertEqual(writes, [('git/refs/heads/stable', dict(sha=self.commit, force=False))])
+
+    def test_fetch_is_nonforcing_and_binds_expected_tag(self):
+        with patch.object(M, 'command') as command, patch.object(M, 'git', return_value=self.commit):
+            M.refresh_refs('v1.0.1', self.commit)
+            arguments = command.call_args.args[0]
+            self.assertEqual(arguments[:4], ['git', 'fetch', '--no-tags', 'origin'])
+            self.assertTrue(all(not str(value).startswith('+') for value in arguments))
+            self.assertIn('refs/heads/main:refs/remotes/origin/main', arguments)
+            self.assertIn('refs/heads/stable:refs/remotes/origin/stable', arguments)
+        with patch.object(M, 'command'), patch.object(M, 'git', return_value='b' * 40):
+            with self.assertRaises(ValueError): M.refresh_refs('v1.0.1', self.commit)
+
+    def test_real_fetch_rejects_lightweight_replacement_to_same_commit(self):
+        remote = self.work / 'synthetic-remote.git'
+        seed = self.work / 'synthetic-seed'
+        clone = self.work / 'synthetic-checkout'
+        seed.mkdir()
+        def git(folder, *args):
+            return subprocess.check_output(['git', *args], cwd=folder, stderr=subprocess.DEVNULL).decode().strip()
+        git(self.work, 'init', '-q', '--bare', '-b', 'main', str(remote))
+        git(seed, 'init', '-q', '-b', 'main')
+        git(seed, 'config', 'user.name', 'Guillaume Picard')
+        git(seed, 'config', 'user.email', 'release-check@example.invalid')
+        (seed / 'fixture').write_text('Synthetic local Git transport only.\n')
+        git(seed, 'add', '-A'); git(seed, 'commit', '-qm', 'Synthetic source')
+        commit = git(seed, 'rev-parse', 'HEAD')
+        git(seed, 'tag', '-a', 'v1.0.1', '-m', 'Synthetic annotated tag')
+        git(seed, 'remote', 'add', 'origin', str(remote))
+        git(seed, 'push', '-q', 'origin', 'main', 'main:stable', 'refs/tags/v1.0.1')
+        git(self.work, 'clone', '-q', str(remote), str(clone))
+        with patch.object(M, 'ROOT', clone):
+            M.refresh_refs('v1.0.1', commit)
+            # Change only the disposable bare fixture, never a provider or public ref.
+            git(remote, 'update-ref', 'refs/tags/v1.0.1', commit)
+            with self.assertRaises(subprocess.CalledProcessError): M.refresh_refs('v1.0.1', commit)
+            self.assertEqual(git(clone, 'cat-file', '-t', 'refs/tags/v1.0.1'), 'tag')
+
     def test_workflow_gates_and_permissions(self):
         prepare = (ROOT / '.github/workflows/prepare-release.yml').read_text()
         verify = (ROOT / '.github/workflows/verify-release.yml').read_text()
         self.assertIn('workflow_dispatch:', prepare)
+        for key, value in M.MAINTAINER_IDENTITY.items(): self.assertIn(key + ': ' + value, prepare)
         self.assertNotIn('push:', prepare)
         self.assertIn('types: [published]', verify)
         self.assertIn('needs: verify', verify)
@@ -156,8 +262,12 @@ class ReleaseChecks(unittest.TestCase):
             path = tree / name
             path.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(ROOT / name, path)
+        environment = {key: value for key, value in os.environ.items()
+                       if not key.startswith(('GIT_AUTHOR_', 'GIT_COMMITTER_'))}
+        environment.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull)
         def git(*args):
-            return subprocess.check_output(['git', *args], cwd=tree, stderr=subprocess.DEVNULL).decode().strip()
+            return subprocess.check_output(['git', *args], cwd=tree, env=environment,
+                                           stderr=subprocess.DEVNULL).decode().strip()
         git('init', '-q', '-b', 'main')
         git('config', 'user.name', 'Guillaume Picard')
         git('config', 'user.email', 'release-check@example.invalid')
@@ -166,13 +276,23 @@ class ReleaseChecks(unittest.TestCase):
         git('remote', 'add', 'origin', 'https://github.com/' + M.REPOSITORY + '.git')
         git('update-ref', 'refs/remotes/origin/main', source)
         git('update-ref', 'refs/remotes/origin/stable', source)
-        subprocess.check_output([sys.executable, '-B', '.agents/tools/kit.py', 'prepare-stable', 'v1.0.1'], cwd=tree)
+        git('config', '--unset', 'user.email')
+        git('config', '--unset', 'user.name')
+        git('config', 'user.useConfigOnly', 'true')
+        missing = subprocess.run([sys.executable, '-B', '.agents/tools/kit.py', 'prepare-stable', 'v1.0.1'],
+                                 cwd=tree, env=environment, capture_output=True)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertEqual(git('tag', '--list'), '')
+        environment.update(M.MAINTAINER_IDENTITY)
+        subprocess.check_output([sys.executable, '-B', '.agents/tools/kit.py', 'prepare-stable', 'v1.0.1'], cwd=tree, env=environment)
+        self.assertEqual(git('show', '-s', '--format=%an <%ae> %cn <%ce>', 'v1.0.1^{commit}'),
+                         'Guillaume Picard <gwpicard@gmail.com> Guillaume Picard <gwpicard@gmail.com>')
         first = git('rev-parse', 'v1.0.1^{commit}')
         with patch.object(M, 'ROOT', tree):
             self.assertEqual(M.identity('v1.0.1')['source_commit'], source)
             with self.assertRaises(ValueError): M.identity('v1.0.1', 'c' * 40)
             git('update-ref', 'refs/remotes/origin/stable', first)
-            subprocess.check_output([sys.executable, '-B', '.agents/tools/kit.py', 'prepare-stable', 'v1.0.2'], cwd=tree)
+            subprocess.check_output([sys.executable, '-B', '.agents/tools/kit.py', 'prepare-stable', 'v1.0.2'], cwd=tree, env=environment)
             second = M.identity('v1.0.2')
             self.assertEqual(second['prior_stable_parent'], first)
             git('tag', 'v1.0.3', source)
