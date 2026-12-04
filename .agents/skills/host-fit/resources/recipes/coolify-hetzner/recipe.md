@@ -4,8 +4,8 @@ Deploy target: Coolify on Hetzner
 Family: Coolify
 Command-line tools: OpenTofu 1.13.2, Python 3, Tailscale
 Last checked: 2026-12-04, conditional template declarations and retained trial observations
-Last proven: Never
-Proven on: No complete recorded real run
+Last proven: 2026-12-04
+Proven on: Private Coolify 4.7.5 on Hetzner in Falkenstein; invited-email access
 Plan terms: Not checked
 Provisioning: tofu/hetzner-server
 Regions: Germany and Finland for this server and object storage pair
