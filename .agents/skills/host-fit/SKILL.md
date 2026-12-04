@@ -44,10 +44,14 @@ Residency comes from the handover. A known job duration supplies long_work;
 more than 300 seconds counts as long work for this suggestion only.
 
 Call `suggest` with the same inputs. Show the host, proof status, trade-off,
-extra lines and alternatives. No preference follows the managed route. Call
-`fit --handover FILE --recipe HOST` for every recipe, including the chosen
-host. An unlisted existing provider uses `--recipe existing` and reports
-unknown fit without inventing a recipe. Show every returned line, including unknowns and unsatisfied conditions.
+extra lines and alternatives. No preference follows the managed route. Run
+`fit-report --handover FILE --answers hosting/host-fit-answers.tmp.json`.
+It saves every need and its status for every recipe in a local text file.
+Link the returned report in the reply that suggests a host, before asking what
+the person chooses. Explain the deciding trade-off and any unmet need there.
+The report includes the unknowns so the person can inspect the complete
+comparison. Use `fit --handover FILE --recipe HOST` for one recipe on request;
+`--recipe existing` checks an unlisted provider without inventing a recipe.
 `menu` lists only recipes whose `PROVEN.md` meets the [recorded-run format](proof-format.md)
 and reports malformed or incomplete records; today it is empty. Suggestions
 from stubs must always be described as not yet proven.

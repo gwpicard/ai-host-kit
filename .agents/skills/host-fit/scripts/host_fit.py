@@ -3,6 +3,8 @@ import argparse
 import contextlib
 from datetime import date
 import io
+import hashlib
+import os
 import json
 from pathlib import Path
 import re
@@ -327,9 +329,33 @@ def check_recipes(recipes=RECIPES):
     return {'checked': True}
 
 
+def fit_report(handover_record, include_existing):
+    recipes = HOSTS + (('existing',) if include_existing else ())
+    lines = []
+    for name in recipes:
+        recipe = RECIPES / name if name in HOSTS else None
+        lines += [name, *[row['line'] for row in fit(handover_record, recipe)], '']
+    data = ('\n'.join(lines) + '\n').encode()
+    directory = Path('hosting')
+    if not directory.is_dir() or directory.is_symlink():
+        raise ValueError('Use the hosting folder in the current project.')
+    path = directory / ('host-fit-' + hashlib.sha256(data).hexdigest()[:16] + '.txt')
+    with tempfile.TemporaryDirectory(dir=directory) as scratch:
+        staging = Path(scratch) / 'report'
+        with open(staging, 'xb') as out:
+            os.chmod(staging, 0o600)
+            out.write(data)
+        try:
+            os.link(staging, path)
+        except FileExistsError:
+            if path.is_symlink() or not path.is_file() or path.stat().st_size != len(data) or path.read_bytes() != data:
+                raise ValueError('A different file already occupies the report path. Inspect it before continuing.')
+    return str(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['fit', 'questions', 'suggest', 'menu', 'check-recipes', 'warnings', 'record'])
+    parser.add_argument('action', choices=['fit', 'fit-report', 'questions', 'suggest', 'menu', 'check-recipes', 'warnings', 'record'])
     parser.add_argument('--handover', type=Path)
     parser.add_argument('--recipe', choices=CHOICES)
     parser.add_argument('--place', type=Path, default='hosting/place-record.json')
@@ -353,6 +379,10 @@ def main():
                 raise ValueError('answers: expected an object')
             if args.action in ('fit', 'warnings', 'record') and not args.recipe:
                 raise ValueError('recipe: supply --recipe')
+            if args.action == 'fit-report':
+                include_existing = existing_host(place) == 'existing' or a.get('cloud') in ('aws', 'google-cloud')
+                print(fit_report(h, include_existing))
+                return 0
             if args.action == 'fit':
                 print('\n'.join(row['line'] for row in fit(h, RECIPES / args.recipe if args.recipe != 'existing' else None)))
                 return 0
