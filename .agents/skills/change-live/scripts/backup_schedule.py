@@ -32,11 +32,11 @@ def target(args):
     record = pg.host_fit.rv.read_json(args.database_receipt)
     pg.require(record.get('state') == 'verified', 'Select a verified database receipt.')
     pg.verify(place, api, db, record)
-    endpoint, region = backups.check_bucket(args, api, tool)
+    endpoint, region, key_set = backups.check_bucket(args, api, tool, for_schedule=True)
     body = settings(db['postgres_db'], args.storage_uuid, args.interval_hours, args.retention_days,
                     tool['recovery']['max_data_loss_hours'])
     binding = dict(database_uuid=pg.identity(record['uuid']), handover=pg.fingerprint(tool), bucket=args.backup_bucket,
-                   place=pg.fingerprint(place), endpoint=endpoint, region=region, body=body)
+                   place=pg.fingerprint(place), endpoint=endpoint, region=region, protected_key_set=key_set, body=body)
     effect = dict(action='tool-schedule-backup', place_sha256=binding['place'], plan_sha256=pg.fingerprint(binding),
                   effect=(f"Schedule recurring backups of database {db['postgres_db']} ({record['uuid']}) on "
                           f"{place['place']['name']} to {args.backup_bucket} in {region} through Coolify storage {args.storage_uuid}. "
@@ -131,6 +131,7 @@ def main():
     parser.add_argument('stage', choices=['plan','create','reconcile'])
     for name in ('place','handover','database-receipt','backup-key'):
         parser.add_argument('--'+name, type=Path, required=True)
+    parser.add_argument('--application-files', type=Path, action='append', nargs=2, default=[], metavar=('FILE_PLAN', 'APP_KEY'))
     for name in ('storage-uuid','backup-bucket'):
         parser.add_argument('--'+name, required=True)
     parser.add_argument('--interval-hours', type=int, required=True, choices=[1,6,12,24])

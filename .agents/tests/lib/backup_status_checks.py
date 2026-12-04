@@ -76,3 +76,35 @@ for wrong in [b'<VersioningConfiguration/>', enabled.replace(b'Enabled',b'Suspen
     else:
         raise AssertionError(wrong)
 print('Passed same-destination, TLS, separate state, region and enabled bucket versioning checks.')
+
+bucket='example-backups'
+arns=['arn:aws:iam:::user/p123:reader-key','arn:aws:iam:::user/p123:writer-key']
+deny=dict(Effect='Deny',Action='s3:*',Resource=['arn:aws:s3:::'+bucket,'arn:aws:s3:::'+bucket+'/*'],
+          NotPrincipal={'AWS':arns})
+keys={'reader-key','writer-key'}
+checks.backup_principals({'Statement':[deny]},bucket,keys)
+for delta in [dict(Effect='Allow'),dict(Condition={}),dict(Action='s3:ListBucket'),dict(Resource=deny['Resource'][:1]),
+              dict(NotPrincipal={'AWS':arns+['arn:aws:iam:::user/p123:application-key']}),
+              dict(NotPrincipal={'AWS':'*'}),dict(NotPrincipal={'AWS':[arns[0],arns[1].replace('p123','p999')]})]:
+    try: checks.backup_principals({'Statement':[dict(deny,**delta)]},bucket,keys)
+    except checks.pg.Refused: pass
+    else: raise AssertionError('unsafe backup principals accepted')
+print('Passed bucket and object privacy checks, including public reads with private listing and extra key exclusions.')
+
+from types import SimpleNamespace
+from unittest.mock import patch
+args=SimpleNamespace(application_files=[('plan','app-key')],backup_bucket=bucket)
+tool={'files':{'port':'s3','buckets':[{'name':'attachments'}]}}
+place={'name':'test-place'}
+pair=('application-key','fixture-only')
+target=dict(handover_sha256=checks.pg.fingerprint(tool),place_sha256=checks.pg.fingerprint(place),
+            credential_sha256=checks.pg.fingerprint(pair),declared='attachments',bucket='application-bucket')
+for selected, exceptions, paths, ok in [(target, keys, args.application_files, True),
+        (dict(target,bucket=bucket), keys, args.application_files, False),
+        (target, keys | {pair[0]}, args.application_files, False),
+        (target, keys, [], False), (dict(target,place_sha256='0'*64),keys,args.application_files,False)]:
+    with patch.object(checks,'s3_pair',return_value=pair), patch.object(checks.pg.host_fit.rv,'read_json',return_value={'target':selected}):
+        try: checks.separate_files(SimpleNamespace(application_files=paths,backup_bucket=bucket), tool, place, exceptions)
+        except checks.pg.Refused: assert not ok
+        else: assert ok
+print('Passed separation of the selected backup destination, keys and existing application file plan.')
