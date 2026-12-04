@@ -30,6 +30,7 @@ for changes in [dict(status='failed'),dict(s3_uploaded=False),dict(s3_uploaded=N
 assert outcome([dict(config,executions=[dict(run,database_name='other')])])==2
 later_failure=dict(run,created_at=now.isoformat(),s3_uploaded=False)
 assert outcome([dict(config,executions=[run,later_failure])])==1
+assert outcome([dict(config,executions=[run,dict(later_failure,database_name=None)])])==2
 print('Passed verification of the database, destination, freshness and latest transfer outcome, including a failed upload with a successful local dump.')
 
 connection = dict(uuid='my-store', type='s3', region='fsn1', endpoint='https://fsn1.your-objectstorage.com',
@@ -114,3 +115,95 @@ for selected, exceptions, paths, ok in [(target, keys, args.application_files, T
         except checks.pg.Refused: assert not ok
         else: assert ok
 print('Passed separation of the selected backup destination, keys and existing application file plan.')
+
+# Exercise the public check against pinned Coolify records and real signed S3
+# request objects. The transport inspects metadata requests and serves fixtures.
+from copy import deepcopy
+from email.utils import format_datetime
+from urllib.parse import parse_qs, urlsplit
+from xml.etree import ElementTree as ET
+
+changed_at = (now - timedelta(minutes=45)).replace(microsecond=0)
+uuid = 'database-id'
+resource = {'name': 'tool-postgres', 'postgres_db': 'tool'}
+key = f'data/coolify/backups/databases/team-1/tool-postgres-{uuid}/pg-dump-tool-{int(now.timestamp())-3600}-run-id.dmp'
+execution = dict(run, uuid='run-id', filename='/'+key, finished_at=(now-timedelta(minutes=40)).isoformat())
+verified_storage = dict(connection, updated_at=stamp)
+version_id = 'v.abc+12/3='
+root = ET.Element('ListVersionsResult', xmlns='http://s3.amazonaws.com/doc/2006-03-01/')
+for tag, text in [('Name', bucket), ('Prefix',key), ('IsTruncated','false')]:
+    ET.SubElement(root, tag).text = text
+version = ET.SubElement(root, 'Version')
+for tag, value in {'Key':key,'IsLatest':'true','VersionId':version_id,'Size':'100','ETag':'"abc-2"',
+                   'LastModified':changed_at.isoformat()}.items():
+    ET.SubElement(version, tag).text = value
+header = {'Content-Length':'100','x-amz-version-id':version_id,'ETag':'"abc-2"',
+          'Last-Modified':format_datetime(changed_at, usegmt=True)}
+
+
+def requests_for(xml, replies, code=200):
+    calls=[]
+    def send(request):
+        url = urlsplit(request.full_url)
+        query = parse_qs(url.query,keep_blank_values=True)
+        assert request.get_header('Authorization') and request.data is None
+        assert url.scheme == 'https' and url.netloc == 'fsn1.your-objectstorage.com'
+        calls.append(request.get_method())
+        if calls == ['GET']:
+            assert url.path == '/'+bucket and query == {'prefix':[key], 'max-keys':['2'], 'versions':['']}
+            return code, {}, xml
+        assert calls in (['GET','HEAD'],['GET','HEAD','HEAD']) and url.path == '/'+bucket+'/'+key
+        assert query == ({'versionId':[version_id]} if len(calls) == 2 else {})
+        return replies[len(calls)-2]
+    return send, calls
+
+
+def check_version(*, listing=None, replies=None, row=execution, storage=verified_storage, ok=False, status=200):
+    send, calls = requests_for(ET.tostring(root if listing is None else listing),
+                               replies or [(200,header,b''), (200,header,b'')], status)
+    try:
+        value = checks.retained_object(client,storage,resource,uuid,row,send)
+    except checks.pg.Refused:
+        assert not ok
+    else:
+        assert ok and value == (key,version_id) and calls == ['GET','HEAD','HEAD']
+
+
+check_version(ok=True)
+check_version(status=403)
+for path in ('Name','Prefix','IsTruncated','Version/Key','Version/VersionId','Version/IsLatest','Version/Size','Version/LastModified'):
+    wrong = deepcopy(root)
+    wrong.find(path).text = {'IsTruncated':'true','Version/Size':'101','Version/LastModified':now.isoformat(),
+                             'Version/VersionId':'null'}.get(path,'wrong')
+    check_version(listing=wrong)
+for variant in ('deleted','second-version','absent','duplicate-prefix','stale'):
+    wrong = deepcopy(root)
+    if variant == 'deleted': ET.SubElement(wrong,'DeleteMarker')
+    elif variant == 'second-version': wrong.append(deepcopy(version))
+    elif variant == 'absent': wrong.remove(wrong.find('Version'))
+    elif variant == 'duplicate-prefix': ET.SubElement(wrong,'Prefix').text = key
+    else: wrong.find('Version/LastModified').text = (now-timedelta(days=2)).isoformat()
+    check_version(listing=wrong)
+for change in [{'uuid':'other'}, {'filename':'/'+key.replace(uuid,'foreign')}, {'filename':'/'+key.replace('tool-','../',1)},
+               {'filename':None}, {'filename':'/'+key.replace('pg-dump-tool-','pg-dump-other-')}]:
+    check_version(row=dict(execution, **change))
+check_version(storage=dict(verified_storage, updated_at=now.isoformat()))
+for response in [(404,{},b''),(405,{},b''),(200,dict(header, **{'x-amz-delete-marker':'true'}),b''),
+                 (200,dict(header, **{'x-amz-version-id':'replacement'}),b''),
+                 (200,dict(header, **{'Content-Length':'99'}),b''),
+                 (200,dict(header, **{'Last-Modified':format_datetime(now, usegmt=True)}),b''),
+                 (200,dict(header, ETag='"replacement"'),b'')]:
+    check_version(replies=[response, (200,header,b'')])
+    check_version(replies=[(200,header,b''),response])
+
+send, calls = requests_for(ET.tostring(root),[(200,header,b''),(200,header,b'')])
+args = SimpleNamespace(backup_bucket=bucket,backup_key='reader',storage_uuid='my-store',handover='handover',database_receipt='db')
+api = SimpleNamespace(request=lambda *args: [dict(config,executions=[execution])],coolify_url=lambda route: route,coolify_token='fixture')
+with patch.object(checks.pg.host_fit,'handover',return_value={'recovery':{'max_data_loss_hours':24}}), \
+     patch.object(checks.pg,'load_target',return_value=({},api,resource)), \
+     patch.object(checks.pg.host_fit.rv,'read_json',return_value={'state':'verified','uuid':uuid}), \
+     patch.object(checks.pg,'verify'), patch.object(checks,'check_bucket',return_value=(client,verified_storage)), \
+     patch.object(checks.files,'send',side_effect=send):
+    code, message = checks.check(args)
+    assert code == 0 and version_id in message and key in message and calls == ['GET','HEAD','HEAD']
+print('Passed metadata correlation with the retained dump version and refusals for stale, deleted, ambiguous and mismatched versions.')

@@ -2,6 +2,7 @@
 import argparse
 import json
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 import sys
 import re
@@ -25,15 +26,15 @@ def inspect(schedules, database, storage, max_hours, now):
     pg.require(isinstance(schedules,list) and all(isinstance(s,dict) for s in schedules),
                'Coolify returned an unreadable backup schedule list.')
     if not schedules:
-        return 2,'No Coolify backup schedule exists for this database.'
+        return 2,'No Coolify backup schedule exists for this database.', None
     if storage is None:
-        return 2,f'Coolify returned {len(schedules)} schedule(s). Select the intended Coolify storage UUID to verify the transfer.'
+        return 2,f'Coolify returned {len(schedules)} schedule(s). Select the intended Coolify storage UUID to verify the transfer.', None
     pg.identity(storage)
     matches = [s for s in schedules if s.get('enabled') is True and s.get('save_s3') is True
                and s.get('dump_all') is False and s.get('databases_to_backup') in (None,'',database,[database])
                and s.get('s3_storage_uuids') == [storage]]
     if len(matches) != 1:
-        return 2,'Expected one enabled single-database schedule writing to the selected storage destination.'
+        return 2,'Expected one enabled single-database schedule writing to the selected storage destination.', None
     schedule=matches[0]
     pg.require(isinstance(schedule.get('frequency'),str) and schedule['frequency'].strip(),
                'The selected schedule has no recorded frequency.')
@@ -42,18 +43,19 @@ def inspect(schedules, database, storage, max_hours, now):
                'The schedule execution history could not be read.')
     candidates=[e for e in executions if e.get('database_name') == database]
     if not candidates:
-        return 2,'The selected schedule has no recorded execution for this database.'
+        return 2,'The selected schedule has no recorded execution for this database.', None
     latest=max(candidates,key=lambda e:timestamp(e['created_at']))
     started=timestamp(latest['created_at'])
-    if sum(timestamp(e['created_at']) == started for e in candidates) != 1 or timestamp(schedule['updated_at']) > started:
-        return 2,'The latest transfer cannot be matched to the current schedule settings.'
+    if (sum(timestamp(e['created_at']) >= started for e in executions) != 1
+            or timestamp(schedule['updated_at']) > started):
+        return 2,'The latest transfer cannot be matched to the current schedule settings.', None
     if (latest.get('status') != 'success' or latest.get('s3_uploaded') is not True
             or latest.get('s3_storage_deleted') is not False or type(latest.get('size')) is not int or latest['size'] <= 0):
-        return 1,'The latest database execution lacks a successful transfer to the selected storage destination.'
+        return 1,'The latest database execution lacks a successful transfer to the selected storage destination.', None
     finished=timestamp(latest['finished_at'])
     if not started <= finished <= now or (now-started).total_seconds() > max_hours*3600:
-        return 1,'The latest database transfer is outside the declared recovery window.'
-    return 0,'Coolify reports a successful database transfer within the recovery window. Object versioning, file backups and restoration remain unverified.'
+        return 1,'The latest database transfer is outside the declared recovery window.', None
+    return 0,'Coolify reports a successful database transfer within the recovery window. Object versioning, file backups and restoration remain unverified.', latest
 
 
 def destination(storage, uuid, bucket, backend):
@@ -83,6 +85,64 @@ def versioning(app, bucket, region, send):
     namespace = tree.tag[:-len('VersioningConfiguration')]
     pg.require([node.text for node in tree.findall(namespace + 'Status')] == ['Enabled'],
                'Versioning is missing, suspended or unreadable on the selected backup bucket.')
+
+
+def retained_object(client, storage, target, database_uuid, execution, send):
+    # Coolify 4.7.5 stores the absolute dump filename. Both S3 upload paths
+    # use that filename as the object key after removing its leading slash.
+    run = pg.identity(execution['uuid'])
+    database_folder = target['name'] + '-' + pg.identity(database_uuid)
+    pattern = (r'/data/coolify/backups/databases/[a-z0-9-]+-[0-9]+/' + re.escape(database_folder) +
+               '/pg-dump-' + re.escape(target['postgres_db']) + r'-[0-9]{10,12}-' + re.escape(run) + r'\.dmp')
+    filename = execution.get('filename')
+    pg.require(isinstance(filename, str) and len(filename) <= 1024 and re.fullmatch(pattern, filename),
+               'The dump filename does not identify this PostgreSQL database and backup execution.')
+    key = filename[1:]
+    bucket = storage['bucket']
+    started = timestamp(execution['created_at'])
+    finished = timestamp(execution['finished_at'])
+    pg.require(timestamp(storage['updated_at']) <= finished,
+               'The storage connection changed after the Coolify backup execution.')
+    query = {'versions': '', 'prefix': key, 'max-keys': '2'}
+    code, _, data = send(client.request('GET', bucket, query=query))
+    pg.require(code == 200 and 0 < len(data) <= 4096 and b'<!' not in data,
+               'Could not read the bounded version listing for this backup filename.')
+    tree = ElementTree.fromstring(data)
+    name = 'ListVersionsResult'
+    ns = '{http://s3.amazonaws.com/doc/2006-03-01/}'
+    pg.require(tree.tag in (name, ns + name), 'The backup bucket returned an unexpected listing.')
+    ns = tree.tag[:-len(name)]
+
+    def field(element, tag):
+        nodes = element.findall(ns + tag)
+        pg.require(len(nodes) == 1 and nodes[0].text is not None, 'The version listing has ambiguous metadata.')
+        return nodes[0].text
+
+    versions = tree.findall(ns + 'Version')
+    pg.require(field(tree, 'Name') == bucket and field(tree, 'Prefix') == key and
+               field(tree, 'IsTruncated') == 'false' and len(versions) == 1 and
+               not tree.findall(ns + 'DeleteMarker') and not tree.findall(ns + 'CommonPrefixes'),
+               'Expected one retained backup version in the selected bucket with no deletion or incomplete listing.')
+    version = versions[0]
+    version_id = field(version, 'VersionId')
+    etag = field(version, 'ETag')
+    size = str(execution['size'])
+    modified = timestamp(field(version, 'LastModified'))
+    pg.require(field(version, 'Key') == key and field(version, 'IsLatest') == 'true' and
+               re.fullmatch(r'[A-Za-z0-9._+/=-]{1,256}', version_id) and version_id != 'null' and
+               field(version, 'Size') == size and started.replace(microsecond=0) <= modified <= finished and
+               re.fullmatch(r'"[\x21\x23-\x7e]{1,128}"', etag),
+               'The stored version, key, size or modification time does not match the Coolify execution.')
+    # Confirm the named version is readable and still current. Neither read
+    # downloads dump content. An S3 ETag need not be a digest of those bytes.
+    for selector in ({'versionId': version_id}, {}):
+        code, headers, _ = send(client.request('HEAD', bucket, key, query=selector))
+        pg.require(code == 200 and headers.get('x-amz-version-id') == version_id and
+                   headers.get('x-amz-delete-marker', 'false') == 'false' and
+                   headers.get('Content-Length') == size and headers.get('ETag') == etag and
+                   parsedate_to_datetime(headers.get('Last-Modified', '')) == modified.replace(microsecond=0),
+                   'The selected version is missing, deleted, unreadable or has changed since the listing.')
+    return key, version_id
 
 
 def backup_principals(policy, bucket, keys):
@@ -161,7 +221,7 @@ def check_bucket(args, api, tool, *, for_schedule=False):
         backup_principals(policy, args.backup_bucket, keys)
         separate_files(args, tool, place, keys)
         return endpoint, region, pg.fingerprint(sorted(keys))
-    return endpoint, region
+    return client, storage
 
 
 def check(args):
@@ -174,13 +234,15 @@ def check(args):
     pg.verify(place,api,body,receipt)
     route='databases/'+pg.identity(receipt['uuid'])+'/backups'
     schedules=api.request('GET',api.coolify_url(route),api.coolify_token)
-    code, message = inspect(schedules, body['postgres_db'], args.storage_uuid,
-                            tool['recovery']['max_data_loss_hours'], datetime.now(timezone.utc))
+    code, message, latest = inspect(schedules, body['postgres_db'], args.storage_uuid,
+                                    tool['recovery']['max_data_loss_hours'], datetime.now(timezone.utc))
     if code or not args.backup_bucket:
         return code, message
-    check_bucket(args, api, tool)
-    return 0, ('Verified the latest Coolify database transfer and enabled versioning at its selected Hetzner bucket. '
-               'File backups, individual object versions, retention and restoration remain unverified.')
+    client, storage = check_bucket(args, api, tool)
+    key, version = retained_object(client, storage, body, receipt['uuid'], latest, files.send)
+    return 0, (f"The latest Coolify execution matches the metadata of version {version} at "
+               f"s3://{args.backup_bucket}/{key}. Coolify records no upload checksum or S3 version ID. "
+               'Restoration, application files and the retention period remain unverified.')
 
 
 if __name__ == '__main__':
