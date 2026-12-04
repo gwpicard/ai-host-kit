@@ -15,7 +15,7 @@ from urllib.error import URLError
 from xml.etree import ElementTree
 
 sys.dont_write_bytecode = True
-from file_backup import backups, files, pg, private_folder, record, store, unsigned_denied
+from file_backup import backups, check_local_region, files, pg, private_folder, record, store, unsigned_denied
 from restore_drill import MIB, Refused as PrivateFileRefused
 
 LIMIT = 128 * MIB
@@ -27,15 +27,15 @@ RECEIPT = 'database-export-receipt.json'
 def select(args, work):
     code, message, execution, tool, place, api, target, database = backups.latest_transfer(args)
     pg.require(code == 0, message)
-    pg.require(tool['residency'] == 'any' or tool['residency'] == args.local_region,
-               'The declared location of this computer must meet the handover data residency requirement.')
+    check_local_region(tool, args.local_region)
     pg.require(5 <= execution['size'] <= LIMIT, 'The restore drill accepts database archives up to 128 MiB.')
     client, storage = backups.check_bucket(args, api, tool)
     retained = backups.retained_version(client, storage, target, database['uuid'], execution, files.send)
     unsigned_denied(client, args.backup_bucket, retained['key'], version=retained['version'])
     selected = dict(tool=tool['tool']['name'], place=place['place']['name'], place_sha256=pg.fingerprint(place),
                     handover_sha256=pg.fingerprint(tool), database_uuid=database['uuid'], database=target['postgres_db'],
-                    execution=execution['uuid'], storage_uuid=args.storage_uuid, bucket=args.backup_bucket,
+                    execution=execution['uuid'], started_at=execution['created_at'], finished_at=execution['finished_at'],
+                    storage_uuid=args.storage_uuid, bucket=args.backup_bucket,
                     region=storage['region'], **retained,
                     residency=tool['residency'], local_region=args.local_region, destination=str(work / DUMP))
     return selected, client

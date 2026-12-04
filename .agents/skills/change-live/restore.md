@@ -20,3 +20,24 @@ For a Coolify backup, follow the [database export procedure](database-backups.md
 Run `python3 <change-live-skill>/scripts/restore_drill.py --backup <private-folder> --receipt <new-local-file>`. The kit starts two disposable containers on the local Docker engine. Their data resides in memory and neither container has an external network connection. The kit restores the dump and object, checks their contents, deletes the selected row and file from this copy and confirms both are absent. It restores the archive again into a second database and bucket, checks the row and object digests and verifies that an anonymous read is refused. It removes the containers before saving the receipt. If a machine shutdown interrupts cleanup, look for containers bearing the `ai-host-kit.restore` label and check their ownership before removal.
 
 The receipt gives the export digests, elapsed time and the operator-supplied tool and place. It cannot establish when a hosted backup ran, which provider account produced the files, or whether the application can serve them after a move. Keep the live address and the host record's backup and restore checks pending until those facts have been verified against the actual deployment.
+
+## Bind both exports to the original file row
+
+For the portable PostgreSQL starter, a row in `public.files` identifies an object by `files/<row UUID>`. Its storage scope binds that row to the application’s original S3 endpoint, region and bucket. Use one private restore folder for the database and application file exports. Declare this computer’s actual region on both exports. Keep the file capture plan in that folder.
+
+While the source database is available, observe the row independently of the dump. This reads its owner, storage scope and digest through the verified database on the place server. The row text stays on that server.
+
+```sh
+python3 <change-live-skill>/scripts/restore_pair.py observe-row \
+  --handover <handover-file> --place <place-record> --database-receipt <database-receipt> \
+  --work <private-restore-folder> --local-region <computer-region> --secrets <protected-place-file>
+```
+
+Once both exact versions have been exported, prepare the restore manifest:
+
+```sh
+python3 <change-live-skill>/scripts/restore_pair.py prepare \
+  --work <private-restore-folder> --local-region <computer-region>
+```
+
+This checks the two exports against the same handover, place, backup bucket and storage registration. It checks the original file revision predates the database execution and that both local files match their receipts. The resulting `restore.json` selects the independently observed row and the original file key for the drill above. The database and object store took their snapshots independently. Recovering a matching row and file demonstrates recovery for that pair. An application read and access refusal need a separate check through the application.

@@ -8,12 +8,14 @@ Run the following command using the Host Kit Python environment. Replace each pl
 
 ```sh
 python3 <change-live-skill>/scripts/file_backup.py plan \
-  --handover <handover-file> --place <place-record> --work <private-directory> \
+  --handover <handover-file> --place <place-record> --work <private-directory> --local-region <computer-region> \
   --declared <logical-app-bucket> --object-file <private-file-containing-object-key> \
   --application-files <saved-app-file-plan> <protected-app-key> \
   --storage-uuid <coolify-storage-uuid> --backup-bucket <versioned-bucket> \
   --backup-key <protected-backup-reader> --writer-key <protected-backup-writer>
 ```
+
+Declare the actual location of this computer as `eu`, `uk` or `other` for every stage. The computer handles private file bytes when capturing, reconciling and exporting. A restricted handover requires a matching location.
 
 The plan checks the source size, entity tag and modification time. It checks that an anonymous request cannot read the file, the backup keys cannot read it, the application key cannot list the backup bucket and the state bucket refuses the three credentials. The backup bucket policy must exclude everyone except the named backup keys. The reader needs permission to list versions and read the selected version. The writer needs to inspect the bucket and upload an object. The checks do not establish that either key has only those permissions.
 
@@ -25,7 +27,7 @@ If the upload result is uncertain, use the original directory and run:
 
 ```sh
 python3 <change-live-skill>/scripts/file_backup.py reconcile \
-  --handover <handover-file> --place <place-record> --work <private-directory> \
+  --handover <handover-file> --place <place-record> --work <private-directory> --local-region <computer-region> \
   --backup-key <protected-backup-reader>
 ```
 
@@ -35,7 +37,7 @@ To recover the bytes into a file in that same private directory, run:
 
 ```sh
 python3 <change-live-skill>/scripts/file_backup.py export \
-  --handover <original-handover-file> --place <original-place-record> --work <private-directory> \
+  --handover <original-handover-file> --place <original-place-record> --work <private-directory> --local-region <computer-region> \
   --backup-key <protected-backup-reader> --approval <private-directory>/export-approval.json
 ```
 

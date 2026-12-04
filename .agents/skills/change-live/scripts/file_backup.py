@@ -48,6 +48,13 @@ def private_folder(path):
     return path
 
 
+def check_local_region(tool, local_region):
+    allowed = tool['residency']
+    pg.require(local_region in ('eu', 'uk', 'other', 'undeclared')
+               and (allowed == 'any' or allowed == local_region),
+               'The declared location of this computer must meet the handover data residency requirement.')
+
+
 def object_name(name):
     pg.require(
         0 < len(name) <= 512
@@ -80,6 +87,7 @@ def revision(headers):
 
 def selection(args):
     tool = pg.host_fit.handover(args.handover)
+    check_local_region(tool, args.local_region)
     place, _ = pg.current_place(args.place)
     pg.bootstrap(place)
     pg.gate.configure_secrets(args.secrets, place['place']['name'])
@@ -142,6 +150,7 @@ def selection(args):
     )
     binding = dict(
         tool=tool['tool']['name'],
+        capture_region=args.local_region,
         place=place['place']['name'],
         handover_sha256=pg.fingerprint(tool),
         place_sha256=pg.fingerprint(place),
@@ -179,7 +188,8 @@ def capture_effect(binding):
         f"Copy {src['size']} private file bytes from bucket {src['bucket']}, object {key} ({src['region']}, "
         f"entity tag {src['etag']}, modified {src['modified']}) for {binding['tool']} on {binding['place']}. "
         f"Write one version in bucket {binding['bucket']} ({binding['region']}) at {backup_key(binding)} with the "
-        "configured backup writer. The operator's machine handles the bytes in memory. The backup reader, writer "
+        f"configured backup writer. The operator's machine handles the bytes in memory in the declared location "
+        f"{binding['capture_region']}. The backup reader, writer "
         "and storage administrators can access the copy. Record one spent operation on the place server. "
         "If another writer uses this reserved key at the same time, this upload may become its current version. "
         "Both versions remain stored and the kit stops for inspection. "
@@ -292,9 +302,11 @@ def capture(work, binding, place, app, reader, writer):
 
 def recovery_reader(args, binding):
     place = pg.host_fit.read('place-record', args.place)
+    tool = pg.host_fit.handover(args.handover)
+    check_local_region(tool, args.local_region)
     pg.require(
         pg.fingerprint(place) == binding['place_sha256']
-        and pg.fingerprint(pg.host_fit.handover(args.handover)) == binding['handover_sha256'],
+        and pg.fingerprint(tool) == binding['handover_sha256'],
         'Use the original hosting records for this backup.',
     )
     endpoint = 'https://' + binding['region'] + '.your-objectstorage.com'
@@ -311,7 +323,7 @@ def recovery_reader(args, binding):
     return place, files.S3(endpoint, binding['region'], pair)
 
 
-def export(work, binding, reader, backup):
+def export(work, binding, reader, backup, local_region):
     started = time.monotonic()
     data = read_version(reader, binding, backup['version'], backup)
     path = work / 'object.bin'
@@ -331,15 +343,19 @@ def export(work, binding, reader, backup):
         store(
             dict(
                 backup=pg.fingerprint(backup),
+                local_region=local_region,
+                destination_sha256=pg.fingerprint(str(work / 'object.bin')),
                 sha256=backup['sha256'],
                 verified_at=datetime.now(timezone.utc).isoformat(),
                 elapsed_seconds=round(time.monotonic() - started, 3),
             ),
             path,
         )
-    pg.require(
-        record(path)['backup'] == pg.fingerprint(backup), 'Existing restore receipt belongs to a different backup.'
-    )
+    receipt = record(path)
+    pg.require(receipt['backup'] == pg.fingerprint(backup) and receipt['sha256'] == backup['sha256']
+               and receipt.get('local_region', 'undeclared') == local_region
+               and receipt.get('destination_sha256', pg.fingerprint(str(work / 'object.bin'))) == pg.fingerprint(str(work / 'object.bin')),
+               'Existing restore receipt belongs to a different backup, location or destination.')
 
 
 def main():
@@ -347,6 +363,7 @@ def main():
     common = argparse.ArgumentParser(add_help=False)
     for name in ('handover', 'place', 'backup-key', 'work'):
         common.add_argument('--' + name, required=True, type=Path)
+    common.add_argument('--local-region', choices=('eu', 'uk', 'other'), default='undeclared')
     stages = parser.add_subparsers(dest='stage', required=True)
     for stage in ('plan', 'capture', 'reconcile', 'export'):
         sub = stages.add_parser(stage, parents=[common])
@@ -421,15 +438,15 @@ def main():
     effect = dict(
         action='tool-export-file',
         place_sha256=binding['place_sha256'],
-        receipt_sha256=pg.fingerprint([backup, str(work)]),
+        receipt_sha256=pg.fingerprint([backup, str(work), args.local_region]),
         effect=f"Download the exact version in backup.json from bucket {binding['bucket']}, key {backup_key(binding)}, to "
         f"the private folder you supplied with --work as object.bin. The file contains {binding['source']['size']} "
         "private application bytes. Check their SHA-256 and keep a local recovery receipt. "
-        "The operator can read the export. Storage requests and transfer can cost money.",
+        f"The operator can read the export in the declared location {args.local_region}. Storage requests and transfer can cost money.",
     )
     pg.gate.approve_effect(effect, args.approval)
     pg.gate.match_effect(effect, args.approval)
-    export(work, binding, reader, backup)
+    export(work, binding, reader, backup, args.local_region)
     print('Recovered the selected version into object.bin and verified its SHA-256.')
 
 

@@ -19,7 +19,7 @@ skills = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / '.agents/skills'
 sys.path.insert(0, str(skills / 'change-live/scripts'))
 import file_backup as app
 
-tool = {'tool': {'name': 'kit-test'}}
+tool = {'tool': {'name': 'kit-test'}, 'residency': 'eu'}
 place = {'place': {'name': 'test-place'}}
 pairs = {role: (role + '-key', role + '-secret') for role in ('app', 'writer', 'reader')}
 endpoint = 'https://fsn1.your-objectstorage.com'
@@ -174,6 +174,7 @@ with tempfile.TemporaryDirectory() as temp:
         argv = [
             'file_backup',
             stage,
+            '--local-region', 'eu',
             '--work',
             str(work),
             '--backup-key',
@@ -238,6 +239,7 @@ with tempfile.TemporaryDirectory() as temp:
             refused(lambda: cli('plan'))
         fixture.leak_source_to = set()
         assert not list(evidence.iterdir()) and fixture.puts == 0
+        refused(lambda: cli('plan', extra=('--local-region', 'other')))
         cli('plan')
         plan = app.record(evidence / 'plan.json')
         assert (
@@ -303,7 +305,7 @@ with tempfile.TemporaryDirectory() as temp:
         assert all(stat.S_IMODE(path.stat().st_mode) == 0o600 for path in evidence.iterdir())
         assert not any(path.read_bytes().find(pairs['app'][1].encode()) >= 0 for path in evidence.iterdir())
         (evidence / 'object.bin').write_bytes(b'local edits')
-        refused(lambda: app.export(evidence, plan, clients['reader'], backup))
+        refused(lambda: app.export(evidence, plan, clients['reader'], backup, 'eu'))
         assert (evidence / 'object.bin').read_bytes() == b'local edits'
         fixture.lost = False
         fixture.data = source_data
