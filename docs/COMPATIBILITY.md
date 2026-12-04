@@ -1,7 +1,7 @@
 # Installing the beta kit
 
 AI Host Kit is beta. Its four commands are `/setup-hosting`, `/go-live`,
-`/check-live` and `/change-live`. See the [Coolify on Hetzner recipe](../.agents/skills/recipes/coolify-hetzner/recipe.md)
+`/check-live` and `/change-live`. See the [Coolify on Hetzner recipe](../.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md)
 for the hosting operations available in this version.
 
 Choose one route per project. Install from the project folder. You can install

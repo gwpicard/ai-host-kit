@@ -28,7 +28,7 @@ suggests a host and saves a local choice record. The experimental Coolify on
 Hetzner path can then prepare an empty place through separate approvals; only
 offline checks have run. `/check-live` can run the Coolify on Hetzner recipe's sampled
 read-only Place checks. Tool health checks, `/go-live` and `/change-live` remain
-stubs. The [offline Place recipe](.agents/skills/recipes/coolify-hetzner/recipe.md)
+stubs. The [offline Place recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md)
 records its commands and live-check limits. No host is proven.
 
 ## Install the beta
