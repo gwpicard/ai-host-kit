@@ -88,6 +88,7 @@ def versioning(app, bucket, region, send):
 def backup_principals(policy, bucket, keys):
     # Hetzner documents an unconditional Deny with NotPrincipal for a per-key allowlist.
     # It overrides bucket and object ACL grants to everyone outside that list.
+    pg.require(len(keys) == 2, 'Use separate credentials for the Coolify backup writer and the local backup reader.')
     resources = {'arn:aws:s3:::' + bucket, 'arn:aws:s3:::' + bucket + '/*'}
     for statement in policy.get('Statement', []):
         if not isinstance(statement, dict) or set(statement) - {'Sid','Effect','Action','Resource','NotPrincipal'}:
