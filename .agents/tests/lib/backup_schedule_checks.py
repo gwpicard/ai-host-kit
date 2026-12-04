@@ -15,7 +15,8 @@ import backup_schedule as app
 
 body = app.settings('my_db', 'my-storage', 12, 7, 24)
 assert body['frequency'] == '0 */12 * * *' and body['database_backup_retention_days_s3'] == 7
-for period,retention in [(48,7),(12,0),(24,7)]:
+assert app.settings('my_db', 'my-storage', 12, 2147483647, 24)['database_backup_retention_days_s3'] == 2147483647
+for period,retention in [(48,7),(12,0),(24,7),(12,2147483648)]:
     try:
         app.settings('my_db', 'my-storage', period, retention, 12)
     except app.pg.Refused:

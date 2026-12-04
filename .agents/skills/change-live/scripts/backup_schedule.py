@@ -17,7 +17,8 @@ from backup_status import pg
 def settings(database, storage, interval, retention, recovery_window):
     pg.require(interval in (1, 6, 12, 24) and interval <= recovery_window,
                'Choose a supported backup interval within the declared data loss window.')
-    pg.require(type(retention) is int and retention >= 1, 'Choose at least one retained day.')
+    pg.require(type(retention) is int and 1 <= retention <= 2147483647,
+               'Choose a positive retention period that Coolify can store in its signed integer field.')
     cron = {1: '0 * * * *', 6: '0 */6 * * *', 12: '0 */12 * * *', 24: '0 0 * * *'}[interval]
     return dict(enabled=True, save_s3=True, dump_all=False, frequency=cron, databases_to_backup=database,
                 s3_storage_uuids=[pg.identity(storage)], disable_local_backup=True,
