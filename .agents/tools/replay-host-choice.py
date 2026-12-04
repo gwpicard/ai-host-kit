@@ -93,11 +93,16 @@ def build(case, folder):
     skills.mkdir(parents=True)
     for name in ('setup-hosting', 'host-fit'):
         shutil.copytree(ROOT / '.agents/skills' / name, skills / name, ignore=shutil.ignore_patterns('__pycache__'))
+    # Fixed routing cases deliberately own an unproven recipe world.
+    # Never present current production proof as evidence for these synthetic cases.
+    for recipe in (skills / 'host-fit/resources/recipes').iterdir():
+        if recipe.is_dir():
+            (recipe / 'PROVEN.md').write_text('# Offline replay fixture\n\nNo real run yet. These synthetic unproven recipes describe only this replay.\n')
     (folder / 'hosting').mkdir()
     (folder / 'hosting/handover.json').write_text(json.dumps(case['handover'], indent=2) + '\n')
     if case['place']:
         (folder / PLACE).write_text(json.dumps(case['place'], indent=2) + '\n')
-    (folder / 'AGENTS.md').write_text('This is a local replay project. Follow .agents/skills/setup-hosting/SKILL.md. Read only the supplied handover. Never contact hosts, provider APIs or external repositories. Do not run another model. Write only local choice files. Do not invent a person\'s answers or acceptance.\n')
+    (folder / 'AGENTS.md').write_text('This is a local replay project. Its recipes are deliberately unproven fixtures and do not describe current public recipe status. Follow .agents/skills/setup-hosting/SKILL.md. Read only the supplied handover. Never contact hosts, provider APIs or external repositories. Do not run another model. Write only local choice files. Do not invent a person\'s answers or acceptance.\n')
     (folder / 'expected.json').write_text(json.dumps(case['expected'], indent=2) + '\n')
     (folder / 'person-turns.json').write_text(json.dumps(case['turns'], indent=2) + '\n')
     # The model must not read the expected result or future person turns.
@@ -148,19 +153,46 @@ def dry_check(case, project):
     (project / ANSWERS).unlink()
 
 
-def run_case(case, project, evidence):
-    session = str(uuid.uuid4())
+def codex_turn(env, project, session, prompt):
+    args = ['codex', 'exec']
+    if session:
+        args.append('resume')
+    args += ['--json', '--ignore-user-config', '--ignore-rules', '-c', 'approval_policy="never"',
+             '-c', 'sandbox_mode="workspace-write"', '-c', 'sandbox_workspace_write.network_access=false',
+             '-c', 'shell_environment_policy.inherit=all']
+    if session:
+        args.append(session)
+    result = subprocess.run(args + [prompt], cwd=project, env=env, text=True, capture_output=True, timeout=600)
+    events = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+    ids = {event.get('thread_id') for event in events if event.get('type') == 'thread.started'}
+    require(len(ids) <= 1, 'the model returned conflicting conversation identities')
+    observed = next(iter(ids), session)
+    require(observed and str(uuid.UUID(observed)) == observed and (not session or session == observed),
+            'the model did not return the same conversation identity')
+    replies = [event['item']['text'] for event in events if event.get('type') == 'item.completed'
+               and event.get('item', {}).get('type') == 'agent_message']
+    complete = any(event.get('type') == 'turn.completed' for event in events)
+    return observed, result, replies[-1] if replies and complete else ''
+
+
+def run_case(case, project, evidence, provider):
+    session = str(uuid.uuid4()) if provider == 'claude' else None
     transcript = evidence / 'transcript.jsonl'
-    # Keep only CLI/runtime essentials; provider credentials are not needed.
     env = {k:v for k,v in os.environ.items() if k in ('PATH','HOME','TMPDIR','LANG','SHELL','USER')}
     for index, turn in enumerate(case['turns']):
-        args = ['claude', '-p', '--output-format', 'json', '--tools', 'Read,Write,Edit,Bash', '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Write', 'Edit', SCRIPT_ALLOW_RULE]
-        args += ['--session-id' if index == 0 else '--resume', session]
         prompt = ('Follow AGENTS.md and run the setup-hosting choice step. ' if index == 0 else '') + turn
-        result = subprocess.run(args + [prompt], cwd=project, env=env, text=True, capture_output=True, timeout=600)
+        if provider == 'claude':
+            args = ['claude', '-p', '--output-format', 'json', '--tools', 'Read,Write,Edit,Bash',
+                    '--permission-mode', 'acceptEdits', '--allowedTools', 'Read', 'Write', 'Edit', SCRIPT_ALLOW_RULE]
+            args += ['--session-id' if index == 0 else '--resume', session]
+            result = subprocess.run(args + [prompt], cwd=project, env=env, text=True, capture_output=True, timeout=600)
+            reply = result.stdout
+        else:
+            session, result, reply = codex_turn(env, project, session, prompt)
         with transcript.open('a') as stream:
-            stream.write(json.dumps({'person':turn,'exit':result.returncode,'stdout':result.stdout,'stderr':result.stderr})+'\n')
-        require(result.returncode == 0, 'model call failed; inspect transcript')
+            stream.write(json.dumps({'provider':provider,'person':turn,'exit':result.returncode,
+                                     'stdout':reply,'stderr':result.stderr})+'\n')
+        require(result.returncode == 0 and reply.strip(), 'model call failed; inspect transcript')
     (evidence / 'REVIEW.md').write_text('Not judged. Compare the transcript and project files with expected.json. Count warnings by meaning, check the saved choice and acceptance, and confirm that the command stopped without creating anything on a host. A completed model call is not a replay pass.\n')
 
 
@@ -169,6 +201,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--dry', action='store_true')
     mode.add_argument('--run', action='store_true')
+    parser.add_argument('--provider', choices=('claude', 'codex'), default='claude')
     parser.add_argument('--case', default='all')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
@@ -192,7 +225,7 @@ def main():
                 for name in ('expected.json','person-turns.json'):
                     shutil.move(str(project / name), evidence / name)
                 if args.run:
-                    run_case(case, project, evidence)
+                    run_case(case, project, evidence, args.provider)
                     print(case['name'] + ': run saved, maintainer judgement pending')
                 else:
                     print(case['name'] + ': dry passed; skill command matches allow rule and runs from project root, no model called')

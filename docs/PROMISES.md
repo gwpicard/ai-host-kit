@@ -47,9 +47,10 @@ the hosting promises above.
 
 ## Approval gate limits
 
-The saved-plan gate is built and tested locally. The experimental empty-Place scripts have offline checks only. The broad promises above remain unproven: future
-host scripts, API writes and directory changes must use an approval mechanism
-before they can back those promises.
+The saved-plan gate has local checks. The [recorded private trial](../.agents/skills/host-fit/resources/recipes/coolify-hetzner/PROVEN.md)
+covers supervised provisioning and selected application operations. These
+observations do not establish the broad promises above. Further host scripts,
+API writes and directory changes need their own approval mechanisms and checks.
 
 | Local approval promise | Mechanism and evidence |
 |---|---|
@@ -110,6 +111,8 @@ under `permissions` in the person's Claude Code settings, replacing
 }
 ```
 
+Use the local `secrets-status` command for a set or blank inventory. It accepts the same protected file as the Place commands and prints only supported names, their status and their uses.
+
 For a custom path, use that exact path in the rule. A Read deny rule does not
 stop arbitrary shell code from reading a file; it is not operating-system
 isolation. These tests do not exercise Claude Code's permission engine.
@@ -136,7 +139,7 @@ synthetic values and transports, with no provider or password-manager account.
 
 ## Offline Place checks
 
-The Coolify on Hetzner recipe remains off the menu. `place.sh` exercises the
+The menu reader admits a recipe only from a complete recorded run. `place.sh` exercises the
 provider-mocked module, one-off key rendering, a local S3 stand-in, named-effect
 approval, claim confirmation and registration read-back, lanes, ownership,
 node reads, sampled ports including 8080, scope declarations, docktail port
@@ -157,3 +160,11 @@ Hetzner locking or versioning, or either real-run outcome.
 The recipe owns the key-retention warning and approval sequence. A one-off
 key is still a secret while unused and unexpired. No broad hosting promise
 above changes to a guarantee.
+
+A locally exported PostgreSQL dump and a private object can be rehearsed with
+`change-live/scripts/restore_drill.py`. The rehearsal verifies a row and file,
+deletes them in a scratch copy, restores both into separate targets, checks the
+digests and confirms that an anonymous file download is refused. The local
+receipt records elapsed time after cleanup. The input manifest supplies the
+place and tool names. A hosted schedule, provider backup identity and live
+restore evidence still need verification before recording a live address.

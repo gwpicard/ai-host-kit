@@ -16,16 +16,18 @@ CATEGORIES = ('feature', 'enhancement', 'bug', 'documentation', 'chore', 'skip-r
               'release-major', 'release-minor', 'release-patch')
 
 
-def run(args, cwd=ROOT, expected=0, env=None, input=None):
+def run(args, cwd=ROOT, expected=0, env=None, input=None, separate_stderr=False):
     merged = dict(os.environ, PYTHONDONTWRITEBYTECODE='1')
     # Disposable runners must not append their planted failures to the real job summary.
     merged.pop('GITHUB_STEP_SUMMARY', None)
     if env:
         merged.update(env)
     result = subprocess.run([str(x) for x in args], cwd=cwd, env=merged, input=input,
-                            text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+                            text=True, stdout=subprocess.PIPE,
+                            stderr=subprocess.PIPE if separate_stderr else subprocess.STDOUT)
     if expected is not None:
-        assert result.returncode == expected, f'{args[0]} exited {result.returncode}:\n{result.stdout}'
+        diagnostics = result.stdout + (result.stderr or '')
+        assert result.returncode == expected, f'{args[0]} exited {result.returncode}:\n{diagnostics}'
     return result
 
 
@@ -66,7 +68,13 @@ def source_rules(work):
     # A line saying beta elsewhere does not replace the warning block.
     mutation('README.md', lambda t: '\n'.join(s for s in t.splitlines() if not s.startswith('>')) + '\nBeta.\n', 'README beta notice is required')
     # A warning hidden in an HTML comment is not visible to readers.
-    mutation('README.md', lambda t: t.replace('> **Beta', '<!--\n> **Beta').replace('> host is proven yet. Do not rely on it for a tool people depend on.', '> host is proven yet. Do not rely on it for a tool people depend on.\n-->'), 'README beta notice is required')
+    mutation('README.md', lambda t: t.replace('> **Beta', '<!--\n> **Beta').replace('> its stated scope. Do not rely on it for a tool people depend on.', '> its stated scope. Do not rely on it for a tool people depend on.\n-->'), 'README beta notice is required')
+    # Keep every beta caution, even after a recipe records a completed run.
+    for phrase in ('commands, file formats and host recipes will change without notice.',
+                   "the selected recipe's recorded run and operating limits.",
+                   'Evidence covers only',
+                   'Do not rely on it for a tool people depend on.'):
+        mutation('README.md', lambda t, phrase=phrase: t.replace(phrase, ''), 'README beta notice is required')
     mutation('README.md', lambda t: t + '\nIssue ' + chr(35) + '7\n', 'issue or pull request number')
     mutation('README.md', lambda t: t + '\nowner/repo' + chr(35) + '7\n', 'issue or pull request number')
     mutation('README.md', lambda t: t + '\nhttps://github.com/example/tool/pull/' + '12345\n', 'issue or pull request number')
@@ -112,7 +120,7 @@ def source_rules(work):
     # Rewrapping the warning preserves it.
     p = tree / 'README.md'
     original = p.read_text()
-    p.write_text(original.replace('and no\n> host is proven yet.', 'and no host is proven yet.'))
+    p.write_text(original.replace('Read\n> the selected recipe', 'Read the selected recipe'))
     run(validator, cwd=tree)
     p.write_text(original)
     # A future stable version may remove the warning, but a different beta cannot.
@@ -165,16 +173,40 @@ def release_builder(work):
     # A plugin root is resolved once from the skill's installed location.
     spec = importlib.util.spec_from_file_location('replay', ROOT / '.agents/tools/replay-host-choice.py')
     replay = importlib.util.module_from_spec(spec); spec.loader.exec_module(replay)
+    # The canonical proof reader owns which recipes are admitted and why.
+    # The CLI and both installed layouts must preserve JSON and warnings on their streams.
+    source_script = ROOT / '.agents/skills/host-fit/scripts/host_fit.py'
+    admission = """
+import importlib.util
+import json
+from pathlib import Path
+import sys
+
+spec = importlib.util.spec_from_file_location('host_fit', sys.argv[1])
+reader = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(reader)
+print(json.dumps(reader.menu(Path(sys.argv[2]), explain=True)))
+"""
+    canonical = run([sys.executable, '-c', admission, source_script,
+                     ROOT / '.agents/skills/recipes'], separate_stderr=True)
+    expected_menu = json.loads(canonical.stdout)
+
+    def check_menu_streams(command, cwd, layout):
+        result = run(command + ['menu'], cwd=cwd, separate_stderr=True)
+        assert json.loads(result.stdout) == expected_menu, f'{layout} menu differs from canonical proof admission'
+        assert result.stderr == canonical.stderr, f'{layout} menu warning stream differs from canonical proof admission'
+
     project = work / 'plugin project'; (project / 'hosting').mkdir(parents=True)
     shutil.copy2(ROOT / '.agents/tests/fixtures/contracts/handover/valid.json',
                  project / 'hosting/handover.json')
+    check_menu_streams([sys.executable, source_script], project, 'Source CLI')
     for route, plugin, location in (
         ('Claude Code plugin', pack, '.agents/skills'),
         ('Agent Plugins package', pack / 'agent-plugin', 'skills'),
     ):
         prefix = replay.skill_command(plugin / location / 'host-fit/SKILL.md', route)
         command = shlex.split(prefix.replace('<plugin-root>', str(plugin)))
-        assert json.loads(run(command + ['menu'], cwd=project).stdout) == []
+        check_menu_streams(command, project, route)
         run(command + ['check-recipes'], cwd=project)
         output = run(command + ['questions', '--handover', 'hosting/handover.json'], cwd=project)
         assert [q['id'] for q in json.loads(output.stdout)] == ['cloud', 'care']
@@ -324,7 +356,52 @@ def stable_release(work):
     refused(prepare + ['v0.1.1', source], tree, 'not newer than v0.1.1')
     run(prepare + ['v0.2.0-rc.1', source], cwd=tree)
     refused(prepare + ['v0.2.0-beta', source], tree, 'not newer than v0.2.0-rc.1')
-    print('Releases are stamped consistently on local commits, never pushed, and keep stable a fast-forward.')
+    # First stable release from beta source uses the same reviewed scope as the packer.
+    source_read = lambda name: (tree / name).read_text()
+    beta_prose = ('README.md', 'docs/PHILOSOPHY.md', 'docs/PROMISES.md', 'docs/COMPATIBILITY.md')
+    beta_before = {name: source_read(name) for name in beta_prose}
+    for version in ('0.9.9', '1.0.0-rc.1'):
+        stamped = kit.stamp_versions(source_read, version)
+        assert not set(beta_prose) & set(stamped), 'a beta release changed its prose'
+        assert all(json.loads(stamped[name])['description'].startswith('Beta ')
+                   for name in kit.VERSION_JSON)
+    stable_text = kit.stamp_versions(source_read, '1.0.0')
+    assert kit.stamp_versions(lambda name: stable_text.get(name, source_read(name)), '1.0.0') == stable_text
+    assert '## Install the beta' not in stable_text['README.md']
+    assert 'no host is proven' not in stable_text['docs/PHILOSOPHY.md']
+    assert 'scripts have offline checks only' not in stable_text['docs/PROMISES.md']
+    assert 'Installing the beta' not in stable_text['docs/COMPATIBILITY.md']
+    assert all(not json.loads(stable_text[name])['description'].startswith('Beta ')
+               for name in kit.VERSION_JSON)
+    for name in beta_prose:
+        try:
+            kit.stamp_versions(lambda current: source_read(current) + '\n' + source_read(current)
+                               if current == name else source_read(current), '1.0.0')
+        except ValueError as exc:
+            assert 'reviewed release wording' in str(exc)
+        else:
+            raise AssertionError('duplicate release prose was accepted')
+    package = work / 'stable-from-source'
+    run(['./.agents/tools/build-release.sh', 'v1.0.0', package], cwd=tree)
+    run(prepare + ['v1.0.0'], cwd=tree)
+    release = run(['git', 'rev-parse', 'release/v1.0.0'], cwd=tree).stdout.strip()
+    changed = set(run(['git', 'diff', '--name-only', later, release], cwd=tree).stdout.split())
+    assert changed == set(kit.VERSION_FILES) | set(beta_prose), changed
+    assert {name: source_read(name) for name in beta_prose} == beta_before
+    assert run(['git', 'rev-parse', 'HEAD'], cwd=tree).stdout.strip() == later
+    run(['git', 'worktree', 'add', '-q', checkout, 'release/v1.0.0'], cwd=tree)
+    run(['./.agents/tools/validate-kit.sh'], cwd=checkout)
+    rebuilt = work / 'stable-from-tag'
+    run(['./.agents/tools/build-release.sh', 'v1.0.0', rebuilt], cwd=checkout)
+    def package_bytes(folder):
+        return {str(path.relative_to(folder)): (path.read_bytes(), path.stat().st_mode & 0o777)
+                for path in folder.rglob('*') if path.is_file()}
+    assert package_bytes(package) == package_bytes(rebuilt), 'source and stamped-tag packages differ'
+    for name, text in stable_text.items():
+        assert (checkout / name).read_text() == text
+    run(['git', 'worktree', 'remove', checkout], cwd=tree)
+    assert not run(['git', 'status', '--porcelain'], cwd=tree).stdout
+    print('Release stamps preserve beta source, produce reviewed stable scope, and rebuild identical packages.')
 
 
 def yaml_document(path):

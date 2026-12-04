@@ -16,6 +16,32 @@ SKILL = ROOT / '.agents/skills/host-fit'
 FIXTURES = ROOT / '.agents/tests/fixtures/contracts'
 EXPECTED = ROOT / '.agents/tests/fixtures/host-fit'
 
+# Values beyond this measured private-template surface remain unknown.
+MEASURED = {
+    'image.dockerfile': (('image', 'dockerfile'), 'Customfile'),
+    'processes.web.command': (('processes', 'web', 'command'), 'serve'),
+    'processes.web.port': (('processes', 'web', 'port'), 8080),
+    'processes.worker.command': (('processes', 'worker', 'command'), 'jobs'),
+    'processes.migrate.command': (('processes', 'migrate', 'command'), 'upgrade'),
+    'processes.migrate.when': (('processes', 'migrate', 'when'), 'after-release'),
+    'health.path': (('health', 'path'), '/status'),
+    'health.checks': (('health', 'checks'), ['database']),
+    'health.commit_env': (('health', 'commit_env'), 'REVISION'),
+    'postgres.min_major': (('postgres', 'min_major'), 18),
+    'postgres.roles.migrate': (('postgres', 'roles', 'migrate'), 'administrator'),
+    'postgres.roles.app': (('postgres', 'roles', 'app'), 'owner'),
+    'files.port': (('files', 'port'), 'azure-blob'),
+    'files.buckets.*.private': (('files', 'buckets', 0, 'private'), False),
+    'files.buckets.*.link_minutes': (('files', 'buckets', 0, 'link_minutes'), 2),
+    'email.transport': (('email', 'transport'), 'api'),
+    'email.inbound': (('email', 'inbound'), True),
+    'jobs.library': (('jobs', 'library'), 'bullmq'),
+    'jobs.runner': (('jobs', 'runner'), 'in-app'),
+    'sign_in.outsiders': (('sign_in', 'outsiders'), 'none'),
+    'access': (('access',), 'public'),
+    'limits.outbound_internet': (('limits', 'outbound_internet'), False),
+}
+
 
 def load(skill=SKILL):
     sys.path.insert(0, str(skill / 'scripts'))
@@ -33,8 +59,15 @@ def fit_checks(m, work):
     for name, lines in expected.items():
         h = m.handover(FIXTURES / 'handover' / name)
         for host in m.HOSTS:
-            actual = [x['line'] for x in m.fit(h, m.RECIPES / host)]
-            assert actual == lines, (name, host, actual)
+            rows = m.fit(h, m.RECIPES / host)
+            actual = [x['line'] for x in rows]
+            unchanged = lines
+            if host == 'coolify-hetzner':
+                measured_paths = {row['line'].split(': ', 1)[0] for row in rows
+                                  if row['field'] in MEASURED or row['field'] == 'health.checks.*'}
+                actual = [line for line in actual if line.split(': ', 1)[0] not in measured_paths]
+                unchanged = [line for line in lines if line.split(': ', 1)[0] not in measured_paths]
+            assert actual == unchanged, (name, host, actual)
             assert sum(x.startswith('residency:') for x in actual) == 1
     typed = json.loads((FIXTURES / 'handover/valid.json').read_text())
     required_needs = {
@@ -87,6 +120,54 @@ def fit_checks(m, work):
     assert next(x for x in m.fit(h, recipe) if x['field'] == 'jobs.runner')['line'].endswith('; unknown')
 
 
+def measured_capability_checks(m, work):
+    recipe = m.RECIPES / 'coolify-hetzner'
+    caps = m.read('capabilities', recipe / 'capabilities.json')
+    assert set(caps) == set(MEASURED) | {'residency'}
+    h = json.loads((FIXTURES / 'handover/valid.json').read_text())
+    h['files']['buckets'][0]['link_minutes'] = 1
+    h['sign_in']['outsiders'] = 'email-link'
+    m.checked('handover', h)
+    rows = m.fit(h, recipe)
+    def matching(rows, field):
+        return [row for row in rows if row['field'] == field or
+                (field == 'health.checks' and row['field'] == 'health.checks.*')]
+    for field, (path, wrong) in MEASURED.items():
+        positive = matching(rows, field)
+        assert positive and all(row['status'] == 'met-if' and row['line'].endswith('; satisfied') for row in positive), field
+        changed = copy.deepcopy(h)
+        current = changed
+        for key in path[:-1]:
+            current = current[key]
+        current[path[-1]] = wrong
+        try:
+            m.checked('handover', changed)
+        except ValueError:
+            continue
+        negative = matching(m.fit(changed, recipe), field)
+        assert negative and all(row['status'] != 'met' and not row['line'].endswith('; satisfied') for row in negative), field
+    for key in ('migrate', 'app'):
+        changed = copy.deepcopy(h)
+        changed['postgres']['min_major'] = 18
+        assert matching(m.fit(changed, recipe), 'postgres.roles.' + key)[0]['line'].endswith('; not satisfied')
+    changed = copy.deepcopy(h)
+    changed['files']['buckets'].append(dict(changed['files']['buckets'][0], name='other', private=False))
+    assert matching(m.fit(changed, recipe), 'files.port')[0]['line'].endswith('; not satisfied')
+    for minimum in (10, 16, 17):
+        changed = copy.deepcopy(h)
+        changed['postgres']['min_major'] = minimum
+        assert matching(m.fit(changed, recipe), 'postgres.min_major')[0]['line'].endswith('; satisfied')
+    unknown = ('sign_in.staff', 'sign_in.configuration', 'sign_in.host_setup',
+               'sign_in.secret_files', 'sign_in.public_origin_env', 'sign_in.email_link',
+               'postgres.extensions', 'postgres.roles.auth', 'postgres.sign_in',
+               'config.', 'recovery.', 'previews.', 'jobs.longest_job_seconds',
+               'jobs.schedules.', 'limits.memory_mb', 'limits.longest_request_seconds',
+               'files.buckets.*.name', 'email.sender_domain', 'ai.', 'data_risk', 'residency')
+    assert all(row['status'] == 'unknown' for row in rows if row['field'].startswith(unknown))
+    assert m.check_recipes() == {'checked': True}
+    print('Measured template values passed for 22 fields; changed values were refused or unsatisfied, and unproven needs stayed unknown.')
+
+
 def question_checks(m, work):
     h = json.loads((FIXTURES / 'handover/valid.json').read_text())
     assert [x['id'] for x in m.questions(h)] == ['cloud','care']
@@ -106,6 +187,31 @@ def question_checks(m, work):
     assert all('residency' not in q['id'] for q in m.questions(h))
 
 
+@contextlib.contextmanager
+def unproven_fixture(m, work):
+    """Fixed routing cases own their proof state, independent of released recipes."""
+    recipes = work / 'unproven-recipes'
+    shutil.copytree(m.RECIPES, recipes)
+    for proof in recipes.glob('*/PROVEN.md'):
+        proof.unlink()
+    previous_recipes, previous_menu = m.RECIPES, m.menu
+    m.RECIPES = recipes
+    m.menu = lambda recipes=recipes, explain=False: previous_menu(recipes, explain)
+    try:
+        yield recipes
+    finally:
+        m.RECIPES, m.menu = previous_recipes, previous_menu
+        shutil.rmtree(recipes)
+
+
+def unproven_cases(check):
+    def isolated(m, work):
+        with unproven_fixture(m, work):
+            check(m, work)
+    return isolated
+
+
+@unproven_cases
 def suggestion_checks(m, work):
     trade = json.loads((EXPECTED / 'trade-offs.json').read_text())
     for path in sorted((ROOT / '.agents/tests/replays/host-choice').glob('*.json')):
@@ -136,13 +242,39 @@ def suggestion_checks(m, work):
     assert m.suggest(h, {'cloud':'none','care':'managed','long_work':False})['host'] == 'azure'
 
 
+def proven_suggestion_checks(m, work):
+    with unproven_fixture(m, work) as recipes:
+        target = recipes / 'coolify-hetzner'
+        invited = (EXPECTED / 'proof/valid.md').read_text().replace('Company sign-in:', 'Sign-in and access:')
+        invited += '\nSign-in scope: invited-email; experimental: google-workspace, microsoft-entra\n'
+        invited += 'Access checks: invited-viewer=passed, signed-out=refused, outsider=refused\n'
+        (target / 'PROVEN.md').write_text(invited)
+        assert m.menu() == ['coolify-hetzner']
+        for name in ('aws', 'google-cloud'):
+            case = json.loads((ROOT / '.agents/tests/replays/host-choice' / (name + '.json')).read_text())
+            result = m.suggest(case['handover'], case['expected']['answers'], case['place'])
+            assert result['host'] == 'coolify-hetzner' and result['proven']
+            assert result['proof'] == 'proven' and result['wish'] == name
+            assert 'proven for invited-email access' in '\n'.join(result['lines'])
+            assert 'experimental and unverified' in '\n'.join(result['lines'])
+        case = json.loads((ROOT / '.agents/tests/replays/host-choice/existing-place.json').read_text())
+        case['place']['place']['provider'] = 'Vercel'
+        result = m.suggest(case['handover'], case['expected']['answers'], case['place'])
+        assert result['host'] == 'vercel-postgres'
+        assert not result['proven'], 'proven alternative displaced the existing place'
+
+
 def recipe_checks(m, work):
-    assert m.menu() == []
+    assert m.menu() == sorted(p.name for p in m.RECIPES.iterdir()
+                              if p.is_dir() and not m.proof_errors(p))
     assert {p.name for p in m.RECIPES.iterdir()} == set(m.HOSTS)
     assert m.check_recipes() == {'checked':True}
     recipes = work / 'recipes'
     if recipes.exists():shutil.rmtree(recipes)
     shutil.copytree(m.RECIPES, recipes)
+    for proof in recipes.glob('*/PROVEN.md'):
+        proof.unlink()
+    assert m.menu(recipes) == []
     target = recipes / 'azure'
     (target / 'PROVEN.md').write_bytes((EXPECTED / 'proof/valid.md').read_bytes())
     assert m.menu(recipes) == ['azure']
@@ -159,6 +291,7 @@ def recipe_checks(m, work):
     else:raise AssertionError('capability without section passed')
 
 
+@unproven_cases
 def record_checks(m, work):
     case = json.loads((ROOT / '.agents/tests/replays/host-choice/uk-accepted.json').read_text())
     h, a = case['handover'], case['expected']['answers']
@@ -230,6 +363,10 @@ def replay_checks(m, work):
     script = tree / '.agents/tools/replay-host-choice.py'
     script.parent.mkdir(parents=True)
     shutil.copy2(ROOT / '.agents/tools/replay-host-choice.py', script)
+    # A complete source proof must not enter the replay's deliberately unproven world.
+    inherited_proof = tree / '.agents/skills/host-fit/resources/recipes/coolify-hetzner/PROVEN.md'
+    inherited_proof.write_bytes((EXPECTED / 'proof/valid.md').read_bytes())
+    proof_before = inherited_proof.read_bytes()
     skill = tree / '.agents/skills/host-fit/SKILL.md'
     command = [sys.executable, script, '--dry', '--case', 'azure']
     run(command)
@@ -274,7 +411,8 @@ def replay_checks(m, work):
         finally:
             path.write_text(original)
         run(command)
-    print('Replay command mutations restored; dry mode passed without a model.')
+    assert inherited_proof.read_bytes() == proof_before, 'replay changed the source proof'
+    print('Replay command mutations restored; inherited proof stayed unchanged and dry mode passed without a model.')
 
 
 def future_need_checks(m, work):
@@ -338,6 +476,37 @@ def proof_checks(m, work):
             assert line.split(':')[0] + ': needs one passed outcome with details' in m.proof_errors(target)
     proof.write_text(valid + valid.splitlines()[0] + '\n')
     assert m.menu(recipes) == []
+    # Invited-email evidence has a declared scope and three independently checked access outcomes.
+    scope = 'Sign-in scope: invited-email; experimental: google-workspace, microsoft-entra'
+    access = 'Access checks: invited-viewer=passed, signed-out=refused, outsider=refused'
+    invited = valid.replace('Company sign-in:', 'Sign-in and access:') + '\n' + scope + '\n' + access + '\n'
+    proof.write_text(invited)
+    assert m.menu(recipes) == ['azure']
+    previous_recipes, previous_menu = m.RECIPES, m.menu
+    try:
+        m.RECIPES = recipes
+        m.menu = lambda: previous_menu(recipes)
+        h = m.handover(FIXTURES / 'handover/valid.json')
+        result = m.suggest(h, {'cloud': 'azure', 'care': 'managed'})
+        assert result['proven'] and any('invited-email access' in line and 'experimental and unverified' in line for line in result['lines'])
+        (target / 'capabilities.json').write_text('{}\n')
+        assert all(row['status'] == 'unknown' for row in m.fit(h, target) if row['field'].startswith('sign_in'))
+    finally:
+        m.RECIPES, m.menu = previous_recipes, previous_menu
+    rejected = [invited.replace(scope, ''), invited.replace(scope, scope + '\n' + scope),
+                invited.replace('experimental:', 'supported:'), invited.replace('invited-email;', 'google-workspace;'),
+                invited + 'Company sign-in: passed - a viewer cannot establish company access\n',
+                invited.replace('Sign-in and access:', 'Company sign-in:'),
+                invited.replace(access, ''), invited + access + '\n']
+    for value in ('invited-viewer=passed', 'signed-out=refused', 'outsider=refused'):
+        rejected.append(invited.replace(value, value.split('=')[0] + '=unknown'))
+    for area in ('Provision', 'Deploy', 'Sign-in and access', 'Files', 'Jobs', 'Backup and restore', 'Previews', 'Rollback'):
+        line = next(line for line in invited.splitlines() if line.startswith(area + ':'))
+        rejected.extend((invited.replace(line, ''), invited.replace(line, line.replace('passed', 'failed')),
+                         invited.replace(line, line + '\n' + line), invited.replace(line, area + ': passed - No real run yet')))
+    for text in rejected:
+        proof.write_text(text)
+        assert m.menu(recipes) == [], text
     proof.unlink()
     assert m.menu(recipes) == []
 
@@ -435,7 +604,7 @@ def wildcard_checks(m, work):
         assert m.condition_result(condition, h) == outcome, items
 
 
-CHECKS = {'fit':fit_checks,'questions':question_checks,'suggestions':suggestion_checks,'recipes':recipe_checks,'records':record_checks,'schemas':schema_checks,'replays':replay_checks,
+CHECKS = {'measured capabilities':measured_capability_checks,'fit':fit_checks,'questions':question_checks,'suggestions':suggestion_checks,'proven suggestions':proven_suggestion_checks,'recipes':recipe_checks,'records':record_checks,'schemas':schema_checks,'replays':replay_checks,
           'future needs':future_need_checks, 'literal paths':path_checks, 'proof records':proof_checks,
           'required outcome markers':required_marker_checks, 'later section marker note':later_marker_note_checks,
           'later section marker outcome':later_marker_outcome_checks,
@@ -447,6 +616,9 @@ def mutations(work):
     # Each changed copy runs the same outcome assertions used above. A surviving
     # mutation is a failed check, not evidence of protection.
     mutations = [
+        ('measured web port', 'measured capabilities', 'resources/recipes/coolify-hetzner/capabilities.json', '"value": 3000', '"value": 3001'),
+        ('measured link lifetime', 'measured capabilities', 'resources/recipes/coolify-hetzner/capabilities.json', '"value": 1\n', '"value": 15\n'),
+        ('private storage condition', 'measured capabilities', 'resources/recipes/coolify-hetzner/capabilities.json', '"field": "files.buckets.*.private"', '"field": "limits.outbound_internet"'),
         ('residency line', 'fit', 'scripts/host_fit.py', "rows.append({'field': field, 'status': status, 'line': line})", "\n        if field != 'residency': rows.append({'field': field, 'status': status, 'line': line})"),
         ('unknown needs visible', 'fit', 'scripts/host_fit.py', "rows.append({'field': field, 'status': status, 'line': line})", "\n        if status != 'unknown': rows.append({'field': field, 'status': status, 'line': line})"),
         ('condition evaluation', 'fit', 'scripts/host_fit.py', "return 'satisfied' if result else 'not satisfied'", "return 'satisfied'"),

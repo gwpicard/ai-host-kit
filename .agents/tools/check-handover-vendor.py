@@ -1,5 +1,6 @@
 """Verify the handover copy against the saved AI Build Kit commit pin."""
 import argparse
+from contextlib import contextmanager
 import hashlib
 import json
 import os
@@ -46,8 +47,9 @@ def saved_pin():
         raise CouldNotCheck('the saved upstream pin could not be read') from None
 
 
-def confirmed_upstream(pin, *, _test_repository=None):
-    """Return confirmed bytes. Only tests may replace transport with a local repo.
+@contextmanager
+def confirmed_tree(pin, *, _test_repository=None):
+    """Yield the confirmed upstream repository, commit and schema bytes. Only tests may replace transport with a local repo.
 
     The override is an internal Python argument, never a pin field, CLI option
     or environment variable. The pin always names the allowed upstream repo.
@@ -68,23 +70,31 @@ def confirmed_upstream(pin, *, _test_repository=None):
             or path.is_absolute() or '..' in path.parts or str(path) != pin['path']):
         raise CouldNotCheck('the pinned schema path has the wrong form')
     with tempfile.TemporaryDirectory(prefix='ahk-upstream-') as folder:
-        git(folder, 'init', '--bare', '-q')
-        git(folder, 'check-ref-format', 'refs/heads/' + pin['ref'])
+        git(folder, 'init', '-q')
+        release = re.fullmatch(r'v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)', pin['ref'])
+        remote_ref = ('refs/tags/' if release else 'refs/heads/') + pin['ref']
+        git(folder, 'check-ref-format', remote_ref)
         repository = REPOSITORY
         protocol = 'https'
         if _test_repository is not None:
             repository = str(Path(_test_repository).resolve())
             protocol = 'file'
         transport = ('-c', 'protocol.allow=never', '-c', f'protocol.{protocol}.allow=always')
-        git(folder, *transport, 'fetch', '--no-tags', repository,
-            pin['commit'], 'refs/heads/' + pin['ref'] + ':refs/heads/confirmed')
-        commit = git(folder, 'rev-parse', pin['commit'] + '^{commit}').decode().strip()
-        if commit != pin['commit']:
-            raise CouldNotCheck('the pinned commit could not be confirmed')
-        try:
-            git(folder, 'merge-base', '--is-ancestor', commit, 'refs/heads/confirmed')
-        except CouldNotCheck:
-            raise CouldNotCheck('the pinned commit is not reachable from the named ref') from None
+        refspec = remote_ref + ':refs/confirmed/upstream'
+        if release:
+            git(folder, *transport, 'fetch', '--depth=1', '--no-tags', repository, refspec)
+            commit = git(folder, 'rev-parse', 'refs/confirmed/upstream^{commit}').decode().strip()
+            if commit != pin['commit']:
+                raise CouldNotCheck('the named release tag points to a different commit')
+        else:
+            git(folder, *transport, 'fetch', '--no-tags', repository, pin['commit'], refspec)
+            commit = git(folder, 'rev-parse', pin['commit'] + '^{commit}').decode().strip()
+            if commit != pin['commit']:
+                raise CouldNotCheck('the pinned commit could not be confirmed')
+            try:
+                git(folder, 'merge-base', '--is-ancestor', commit, 'refs/confirmed/upstream')
+            except CouldNotCheck:
+                raise CouldNotCheck('the pinned commit is not reachable from the named ref') from None
         target = commit + ':' + pin['path']
         if git(folder, 'cat-file', '-t', target).strip() != b'blob':
             raise CouldNotCheck('the pinned path is not a file')
@@ -92,9 +102,14 @@ def confirmed_upstream(pin, *, _test_repository=None):
         if blob != pin['blob']:
             raise CouldNotCheck('the upstream file does not match the pinned blob')
         published = git(folder, 'show', target)
-    if hashlib.sha256(published).hexdigest() != pin['sha256']:
-        raise CouldNotCheck('the upstream file does not match the pinned SHA-256')
-    return published
+        if hashlib.sha256(published).hexdigest() != pin['sha256']:
+            raise CouldNotCheck('the upstream file does not match the pinned SHA-256')
+        yield Path(folder), commit, published
+
+
+def confirmed_upstream(pin, *, _test_repository=None):
+    with confirmed_tree(pin, _test_repository=_test_repository) as (_, _, published):
+        return published
 
 
 def same_bytes(left, right):

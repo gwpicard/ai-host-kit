@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 COMMANDS = {'setup-hosting', 'go-live', 'check-live', 'change-live'}
 BACKGROUNDS = {'host-fit'}
 ADAPTER_DIRS = ('.claude/commands', '.cursor/commands', '.gemini/commands')
+HOST_FIT_SETUP_SCRIPTS = ('approval_gate.py', 'init-s3.py')
 PUBLIC_FILES = {'README.md', 'LICENSE', 'NOTICES', 'CONTRIBUTING.md', 'SECURITY.md',
                 '.ai-host-kit-version', 'docs/PHILOSOPHY.md', 'docs/PROMISES.md',
                 'docs/SOURCES.md', 'docs/COMPATIBILITY.md',
@@ -170,6 +171,9 @@ def adapter_files():
     for name in ('plan-identity.schema.json', 'approval-record.schema.json', 'capabilities.schema.json', 'place-record.schema.json',
                  'host-record.schema.json', 'ai-build-kit/handover.schema.json'):
         result[resources + 'contracts/' + name] = (ROOT / 'contracts' / name).read_text()
+    for name in HOST_FIT_SETUP_SCRIPTS:
+        result['.agents/skills/host-fit/scripts/' + name] = (ROOT / '.agents/skills/setup-hosting/scripts' / name).read_text()
+    result[resources + 'encryption.tf'] = (ROOT / 'tofu/encryption.tf').read_text()
     source = ROOT / '.agents/skills/recipes'
     for path in sorted(source.rglob('*')):
         if path.is_file() and '.terraform' not in path.parts and (path.suffix in ('.json', '.md', '.py', '.sh', '.tf', '.hcl') or path.name == 'secrets.example.env'):
@@ -191,6 +195,10 @@ def build_adapters(args):
     expected = adapter_files()
     if args:
         actual = {str(p.relative_to(ROOT)) for d in (*ADAPTER_DIRS, '.agents/skills/host-fit/resources', '.agents/skills/setup-hosting/resources') for p in (ROOT / d).rglob('*') if p.is_file() or p.is_symlink()}
+        for name in HOST_FIT_SETUP_SCRIPTS:
+            path = '.agents/skills/host-fit/scripts/' + name
+            if (ROOT / path).is_file():
+                actual.add(path)
         if actual != expected.keys():
             error('adapter file list has drifted; run build-adapters.sh')
         for path, text in expected.items():
@@ -261,16 +269,111 @@ def read_versions(read):
     return found
 
 
+def stable_prose(name, text):
+    """Apply the reviewed stable scope once, including when rebuilding its tag."""
+    replacements = {
+        'README.md': (
+        (
+            "> **Beta and experimental.** AI Host Kit is under active development. Its\n"
+            "> commands, file formats and host recipes will change without notice. Read\n"
+            "> the selected recipe's recorded run and operating limits. Evidence covers only\n"
+            "> its stated scope. Do not rely on it for a tool people depend on.",
+            "> **Private hosting and live operations.** Read the selected recipe's recorded\n"
+            "> run and operating limits before approving a live service. The supported\n"
+            "> sign-in scope is private invited-email access. Google Workspace and\n"
+            "> Microsoft Entra remain experimental and unverified.",
+        ),
+        (
+            "AI Host Kit will put a tool built with [AI Build Kit](https://github.com/gwpicard/ai-build-kit)\n"
+            "live on the infrastructure you choose, in accounts you or your organisation\n"
+            "control, and look after it there.",
+            "AI Host Kit helps you choose where an application runs, deploy it and look\n"
+            "after its live service in accounts you or your organisation control. It can\n"
+            "read an application handover written by [AI Build Kit](https://github.com/gwpicard/ai-build-kit).",
+        ),
+        (
+            "AI Build Kit owns what the tool is: its code, its tests and its records. It\n"
+            "writes a handover file that says what the tool needs to run. AI Host Kit will read\n"
+            "that file, set up the place where your tools run, put each tool live, and\n"
+            "keep it recoverable: backups with a tested restore, a way back to an earlier\n"
+            "version, and checks that never change anything.",
+            "AI Build Kit owns the application code, tests and development records.\n"
+            "Host Kit owns the hosting choice and live operations. Its records describe\n"
+            "the observed deployment, access and recovery results. Database and selected-file\n"
+            "backup commands require an approved destination and retention policy. The\n"
+            "recovery drill covers one selected row and file. A complete recurring file\n"
+            "backup policy needs separate setup and verification.",
+        ),
+        (
+            "Its experimental Coolify on Hetzner recipe can create a private place after you review the resources, cost and access.",
+            "Its private Coolify on Hetzner recipe can create a place after you review the resources, cost and access. Read its recorded outcomes and limits before choosing it.",
+        ),
+        (
+            "The first release acceptance targets private invited-email access.",
+            "The supported sign-in scope is private invited-email access.",
+        ),
+        ("## Install the beta", "## Install"),
+        ),
+        'docs/PHILOSOPHY.md': ((
+            "The kit is beta. Local host choice and saved-plan approval tools are built.\n"
+            "Recorded recipe runs define their checked outcomes and operating limits.\n"
+            "[PROMISES.md](PROMISES.md) records the missing mechanisms; an intention is not\n"
+            "a guarantee.",
+            "The selected recipe's recorded run defines its verified scope and limits.\n"
+            "[PROMISES.md](PROMISES.md) distinguishes local protections from broader\n"
+            "hosting promises. An intention is not a guarantee.",
+        ),),
+        'docs/PROMISES.md': (
+            (
+                "AI Host Kit is beta. Local host choice and saved-plan approval tools are built.",
+                "AI Host Kit has local protections and recipe-specific operating checks.",
+            ),
+            (
+                "The saved-plan gate has local checks. The [recorded private trial](../.agents/skills/host-fit/resources/recipes/coolify-hetzner/PROVEN.md)\n"
+                "covers supervised provisioning and selected application operations. These\n"
+                "observations do not establish the broad promises above. Further host scripts,\n"
+                "API writes and directory changes need their own approval mechanisms and checks.",
+                "The saved-plan gate is built and tested locally. The selected recipe's\n"
+                "recorded run owns the evidence for live operations. The broad promises\n"
+                "above remain unproven. Local checks and one hosted trial cannot establish\n"
+                "them for every host or failure.",
+            ),
+        ),
+        'docs/COMPATIBILITY.md': ((
+            "# Installing the beta kit\n\nAI Host Kit is beta. Its four commands are",
+            "# Installing AI Host Kit\n\nAI Host Kit's four commands are",
+        ),),
+    }
+    for beta, stable in replacements[name]:
+        if text.count(beta) == 1:
+            text = text.replace(beta, stable)
+        elif beta in text:
+            error(f'{name}: stable scope differs from the reviewed release wording')
+        if text.count(stable) != 1:
+            error(f'{name}: stable scope differs from the reviewed release wording')
+    return text
+
+
 def stamp_versions(read, version):
     """Return the new text of every version-bearing file, carrying version."""
     if not re.fullmatch(VERSION_RE, version):
         error(f'not a version number: {version}')
     read_versions(read)  # Refuse a file whose version cannot be found.
     result = {}
+    stable = version_key(version) >= version_key('1.0.0')
     for name in VERSION_JSON:
         content = parse_json(read(name), name)
         content['version'] = version
+        if stable:
+            beta = 'Beta hosting kit for choosing a host, deploying a private tool and checking its live state.'
+            description = 'Hosting kit for choosing a host, deploying a private tool and checking its live state.'
+            if content.get('description') not in (beta, description):
+                error(f'{name}: plugin description differs from the reviewed stable wording')
+            content['description'] = description
         result[name] = json.dumps(content, indent=2) + '\n'
+    if stable:
+        for name in ('README.md', 'docs/PHILOSOPHY.md', 'docs/PROMISES.md', 'docs/COMPATIBILITY.md'):
+            result[name] = stable_prose(name, read(name))
     result[VERSION_TEXT] = 'v' + version + '\n'
     for name in VERSION_CODE:
         result[name] = CODE_VERSION_RE.sub(f"KIT_VERSION = '{version}'", read(name))
@@ -365,7 +468,12 @@ def beta_notice(readme):
     blocks = re.findall(r'^>.*(?:\n>.*)*', readme, re.M)
     for block in blocks:
         words = ' '.join(re.sub(r'^> ?', '', block, flags=re.M).split())
-        if all(phrase in words for phrase in ('Beta and experimental.', 'no host is proven yet', 'Do not rely on it')):
+        required = ('Beta and experimental.',
+                    'commands, file formats and host recipes will change without notice.',
+                    "Read the selected recipe's recorded run and operating limits.",
+                    'Evidence covers only its stated scope.',
+                    'Do not rely on it for a tool people depend on.')
+        if all(phrase in words for phrase in required):
             return True
     return False
 

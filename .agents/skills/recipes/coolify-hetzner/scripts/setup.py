@@ -26,7 +26,7 @@ from console_pages import configure as configure_console, show as console_page, 
 from tailscale_reads import read_token
 import preflight
 import toolchain
-from secret_checks import docktail_pair, report as report_secrets
+from secret_checks import docktail_pair, report as report_secrets, report_presence
 
 STEPS = ['claim', 'project', 'docktail', 'oauth-id', 'oauth-secret', 'start-docktail',
          'register', 'start-register', 'record']
@@ -850,8 +850,9 @@ def guide(args, reader, gate):
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['root','init','plan','summary','approve','apply','bootstrap','prepare','run','candidate','discover','plan-destroy','retire','prepare-recovery','recover','prune-plans','preflight','install-tools','console','guide','check-secrets'])
+    parser.add_argument('command',choices=['root','init','plan','summary','approve','apply','bootstrap','prepare','run','candidate','discover','plan-destroy','retire','prepare-recovery','recover','prune-plans','preflight','install-tools','console','guide','check-secrets','secrets-status'])
     parser.add_argument('--page'); parser.add_argument('--tools-home')
+    parser.add_argument('--no-open', action='store_true', help='print console guidance without opening a browser')
     parser.add_argument('--partial',action='store_true')
     parser.add_argument('--abandon',action='store_true')
     parser.add_argument('--attempt-effect')
@@ -878,7 +879,18 @@ def main(argv=None):
             if args.config:
                 config=reader.read_json(args.config)
                 context.update(place=config['place']['name'],canary=config['canary_name'])
-            console_page(args.page,context,launch=True); return 0
+            console_page(args.page,context,launch=not args.no_open); return 0
+        if args.command=='secrets-status':
+            if args.secrets:
+                gate.configure_secrets(args.secrets)
+            else:
+                if args.config:
+                    settings = reader.read_json(args.config)
+                else:
+                    settings = reader.read_json(args.progress)['config']
+                gate.configure_secrets(settings.get('secrets'), settings['place']['name'])
+            report_presence(gate)
+            return 0
         if args.command=='root':
             require(args.config is not None, 'Supply the non-secret setup settings.')
             config=reader.read_json(args.config)

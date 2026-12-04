@@ -1,13 +1,11 @@
 # Installing the beta kit
 
 AI Host Kit is beta. Its four commands are `/setup-hosting`, `/go-live`,
-`/check-live` and `/change-live`. The local choice step in `/setup-hosting` and sampled Coolify Place reads
-in `/check-live` are built. Creating a place, tool health, `/go-live` and
-`/change-live` remain unbuilt. Installation
-tests do not prove hosting behaviour.
+`/check-live` and `/change-live`. See the [Coolify on Hetzner recipe](../.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md)
+for the hosting operations available in this version.
 
-Choose one route per project. Install from the project folder beside AI Build
-Kit. Neither route should change application code or project instructions.
+Choose one route per project. Install from the project folder. You can install
+Host Kit on its own or beside AI Build Kit.
 
 ## Claude Code plugin
 
@@ -50,32 +48,41 @@ claude plugin install ai-host-kit@ai-host-kit --scope local
 
 ## Shared skills installer
 
+This route needs Node.js 22.20 or newer and npm. Run
+`npx skills@1.10.1 list --json` in your project and look for the
+`setup-hosting` entry. Its `source` tells you who supplied the command.
+For a new project, a five-command Build Kit project without that entry, or
+an update to a copy supplied by Host Kit, run:
+
 ```sh
-npx skills@1.7.6 add gwpicard/ai-host-kit --skill go-live check-live change-live
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit
 ```
 
-Installer version `1.7.6` was checked. Its `--skill` option selects skills by
-name and accepts several names after one option. The command above installs
-only `/go-live`, `/check-live` and `/change-live`. Choose your coding agents
-when prompted. Codex, Cursor, Gemini CLI and Copilot read `.agents/skills/`;
+A six-command Build Kit project already has its own `/setup-hosting`. Keep
+that copy and install the other three commands and their `host-fit` dependency:
+
+```sh
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit
+```
+
+If you maintain a local `setup-hosting` skill, the three-command selection
+also preserves it. Choose your coding agents when prompted.
+Codex, Cursor, Gemini CLI and Copilot read `.agents/skills/`;
 Claude Code can read `.claude/skills/` through the shared installer. The source
 also carries generated Cursor command files
 and Gemini TOML command files for an archive copied as a whole. There is no
 separate Codex command adapter.
 
-Without a branch, the installer reads the repository's default branch,
-`main`, which can hold changes that no release includes yet. This route has
-no update command of its own; run the same command again to replace the
-installed skills.
+Both commands select the published `stable` branch. To update to a later
+release, run the command for the skills your project has at that point.
 
-AI Build Kit still has `/setup-hosting`. The shared installer uses a skill's
-name as its destination, so installing AI Host Kit's skill of that name would
-replace AI Build Kit's. Leave it out until AI Build Kit retires its command;
-the shared route will then gain AI Host Kit's `/setup-hosting`. The Claude
-plugin route keeps all four commands now because its prefix avoids the clash.
+Keep `skills-lock.json` when updating. Version 1.10.1 reads the older version 1
+lock format and writes version 2, which current Build Kit installations also
+use. Version 1.7.6 cannot read a version 2 lock. Use the commands above rather
+than deleting or downgrading the project's lock.
 
-The pinned installer's [selection code](https://github.com/vercel-labs/skills/blob/v1.7.6/src/add.ts)
-and [destination code](https://github.com/vercel-labs/skills/blob/v1.7.6/src/installer.ts)
+The pinned installer's [selection code](https://github.com/vercel-labs/skills/blob/v1.10.1/src/commands/add/add.ts)
+and [destination code](https://github.com/vercel-labs/skills/blob/v1.10.1/src/agents/installer.ts)
 define this behaviour. Do not select all skills with `--skill '*'` beside a
 Build Kit release that still has `/setup-hosting`.
 
@@ -92,25 +99,26 @@ from a newer release tag and compare the `.ai-host-kit-version` files.
 The choice script needs Python 3 and the pinned packages in the host-fit
 skill's `resources/schema-requirements.txt`. Its schemas, reader and recipe declarations and runtime files are bundled inside that skill, so it does not need the maintainer
 tools. `build-adapters.sh` refreshes these copies from their canonical files.
-The shared install route above still omits host choice while the command
-name belongs to AI Build Kit.
 
 ## Maintainer rehearsal
 
-Run from the maintainer source with a Build Kit checkout that still contains
-`setup-hosting` and a new output folder outside both repositories:
+Run from the maintainer source once with each Build Kit checkout. Supply a
+new output folder outside both repositories on each run:
 
 ```sh
-python3 .agents/tools/rehearse-installs.py /path/to/ai-build-kit /private/tmp/host-kit-installs
+python3 .agents/tools/rehearse-installs.py /path/to/six-command-build /private/tmp/host-kit-legacy
+python3 .agents/tools/rehearse-installs.py /path/to/five-command-build /private/tmp/host-kit-split
 ```
 
-This needs Node.js, npm, network access and Claude Code. It copies tracked files
-to throwaway folders and isolates Claude configuration and the npm cache.
+This needs Node.js 22.20 or newer, npm and Claude Code. npm downloads the pinned installer.
+To repeat the check offline, pass `--offline-cache` with the `npm-cache`
+folder from a successful run. Each run copies tracked files to throwaway
+folders and isolates Claude configuration and the npm cache.
 It points the copied Host Kit marketplace entry at the copy itself, so the
 plugin route tests the tracked files rather than the published `stable` branch.
 It installs AI Build Kit first through each route, then checks that the plugin
-lists four prefixed Host Kit commands and the shared installer adds exactly
-three skills. It compares Build Kit's installed files before and after,
-including `setup-hosting`, and leaves logs in the output folder. It does not
-invoke a model or test hosting behaviour. A missing prerequisite is an
-incomplete check, never a pass.
+lists four prefixed Host Kit commands. The shared installer adds three beside
+the six-command Build Kit and four beside the five-command Build Kit. It checks
+the installed runtime, each command's owner and selected agents, and compares
+Build Kit's installed files before and after. The output folder holds the
+logs and a record of both source revisions.

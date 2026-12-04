@@ -13,7 +13,7 @@
         "url": "https://github.com/gwpicard/ai-host-kit.git",
         "ref": "stable"
       },
-      "description": "Beta hosting kit. Local host choice; creating the place is not built yet.",
+      "description": "Beta hosting kit for choosing a host, deploying a private tool and checking its live state.",
       "license": "MIT"
     }
   ]

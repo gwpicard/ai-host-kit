@@ -20,7 +20,8 @@ import approval_gate_checks as approval
 
 RECIPE=ROOT/'.agents/skills/recipes/coolify-hetzner'
 sys.path.insert(0,str(RECIPE/'scripts'))
-import setup as flow
+from place_fixture_locks import load_setup
+flow = load_setup()
 import check
 import lane
 import retire
@@ -60,8 +61,10 @@ def terminal_pastes():
             gate=approval.load()
             with gate.terminal() as tty:
                 first=gate.typed(tty,'First (hidden): ')
+                assert not select.select([tty.fileno()], [], [], 0)[0], 'A pasted tail remained queued after hidden input'
                 second=gate.typed(tty,'Second (hidden): ')
                 third=gate.typed(tty,'Third (hidden): ')
+                longest=gate.typed(tty,'Longest (hidden): ')
                 shown=gate.typed(tty,'Identifier (shown): ')
                 try:
                     gate.typed(tty,'Unsafe words (shown): ')
@@ -70,6 +73,7 @@ def terminal_pastes():
                 else:
                     raise AssertionError('Secret-shaped shown input was accepted')
             assert (first,second,third)==('first-private-1234','second-private-5678','third-private-9012')
+            assert longest == 'L' * 500
             assert shown=='fixture-client-id'
             print('Paste checks passed.',flush=True)
             os._exit(0)
@@ -84,10 +88,11 @@ def terminal_pastes():
             if select.select([fd],[],[],0.1)[0]:
                 try: output+=os.read(fd,65536)
                 except OSError: pass
-            for marker,data in [(b'First (hidden): ',b'first-private-1234\r\nqueued-unwanted\n'),
+            for marker,data in [(b'First (hidden): ',b'\x1b[200~first-private-1234\x1b[201~\r\nqueued-unwanted\n'),
                                 (b'Second (hidden): ',b'second-private-5678\r\n'),
                                 (b'Third (hidden): ',b'\n'),
                                 (b'The value was empty.',b'third-private-9012\n'),
+                                (b'Longest (hidden): ', b'\x1b[200~' + b'L' * 500 + b'\x1b[201~\r\n'),
                                 (b'Identifier (shown): ',b'fixture-client-id\n'),
                                 (b'Unsafe words (shown): ',b'token=synthetic-private-do-not-show\n')]:
                 if marker in output and marker not in sent:
@@ -95,14 +100,107 @@ def terminal_pastes():
             done,status=os.waitpid(pid,os.WNOHANG)
             if done:
                 assert os.waitstatus_to_exitcode(status)==0, 'Safe paste command failed: '+repr(output)
-                assert b'Length: 19; last four: 5678' in output
-                assert b'first-private' not in output and b'second-private' not in output
+                assert output.count(b'Hidden value received.') == 4
+                assert b'5678' not in output and b'Length:' not in output
+                assert b'first-private' not in output and b'second-private' not in output and b'LLLL' not in output
                 assert b'queued-unwanted' not in output
                 assert b'fixture-client-id' in output and b'synthetic-private-do-not-show' not in output
                 return
         os.kill(pid,9);os.waitpid(pid,0)
         raise AssertionError('Safe paste fixture timed out')
     finally: os.close(fd)
+
+
+def hidden_refusals():
+    import termios
+    pid, fd = pty.fork()
+    if pid == 0:
+        try:
+            gate = approval.load()
+            with gate.terminal() as terminal:
+                before = termios.tcgetattr(terminal.fileno())
+                for name in ('Incomplete', 'Control', 'Long', 'Cancel'):
+                    try:
+                        gate.typed(terminal, name + ' (hidden): ')
+                    except (gate.InputRefused, KeyboardInterrupt):
+                        assert termios.tcgetattr(terminal.fileno()) == before
+                    else:
+                        raise AssertionError('Unsafe hidden input was accepted')
+            os._exit(0)
+        except BaseException:
+            os._exit(1)
+    output = b''
+    sent = set()
+    deadline = time.monotonic() + 15
+    cases = ((b'Incomplete (hidden): ', b'\x1b[200~synthetic-incomplete\n'),
+             (b'Control (hidden): ', b'synthetic-control\x07value\n'),
+             (b'Long (hidden): ', b'X' * 501 + b'\n'),
+             (b'Cancel (hidden): ', b'\x03'))
+    try:
+        while time.monotonic() < deadline:
+            if select.select([fd], [], [], 0.1)[0]:
+                try: output += os.read(fd, 65536)
+                except OSError: pass
+            for marker, data in cases:
+                if marker in output and marker not in sent:
+                    os.write(fd, data)
+                    sent.add(marker)
+            done, status = os.waitpid(pid, os.WNOHANG)
+            if done:
+                assert os.waitstatus_to_exitcode(status) == 0 and len(sent) == len(cases)
+                assert b'synthetic-' not in output and b'XXXX' not in output
+                return
+        os.kill(pid, 9); os.waitpid(pid, 0)
+        raise AssertionError('Hidden input refusal fixture timed out')
+    finally: os.close(fd)
+
+
+def s3_key_prompts():
+    script = ROOT / '.agents/skills/setup-hosting/scripts/save_s3_key.py'
+    cache = script.parent / '__pycache__'
+    cache_existed = cache.exists()
+    with tempfile.TemporaryDirectory() as work:
+        folder = Path(work)
+        folder.chmod(0o700)
+        key = 'synthetic-access-' + 'A' * 112
+        private = 'synthetic-private-' + 'B' * 111
+        target = folder / 's3.env'
+        pid, fd = pty.fork()
+        if pid == 0:
+            os.umask(0o777)
+            os.execv(sys.executable, [sys.executable, str(script), '--output', str(target)])
+        output = b''
+        sent = set()
+        deadline = time.monotonic() + 15
+        try:
+            while time.monotonic() < deadline:
+                if select.select([fd], [], [], 0.1)[0]:
+                    try: output += os.read(fd, 65536)
+                    except OSError: pass
+                for marker, value in ((b'Access key (hidden): ', key), (b'Secret key (hidden): ', private)):
+                    if marker in output and marker not in sent:
+                        os.write(fd, b'\x1b[200~' + value.encode() + b'\x1b[201~\r\n')
+                        sent.add(marker)
+                done, status = os.waitpid(pid, os.WNOHANG)
+                if done:
+                    assert os.waitstatus_to_exitcode(status) == 0, 'S3 key saver failed'
+                    assert output.count(b'Hidden value received.') == 2
+                    assert key.encode() not in output and private.encode() not in output
+                    assert key[-4:].encode() not in output and private[-4:].encode() not in output
+                    assert target.stat().st_mode & 0o777 == 0o600
+                    gate = approval.load()
+                    gate.configure_secrets(target)
+                    assert gate.SECRET_VALUES == dict(AWS_ACCESS_KEY_ID=key, AWS_SECRET_ACCESS_KEY=private)
+                    before = target.read_bytes()
+                    blocked = subprocess.run([sys.executable, str(script), '--output', str(target)], capture_output=True)
+                    assert blocked.returncode == 2 and target.read_bytes() == before
+                    assert not list(folder.glob('.host-kit-key-*'))
+                    assert cache_existed or not cache.exists(), 'Saving a key created a cache under the caller restrictive umask'
+                    break
+            else:
+                os.kill(pid, 9); os.waitpid(pid, 0)
+                raise AssertionError('S3 key paste fixture timed out')
+        finally: os.close(fd)
 
 
 def shown_echo():
@@ -272,6 +370,18 @@ def exercise(work):
     assert command('root','--config',settings,'--choice',choice_path,'--directory',root)[0]==0
     state=json.loads(progress.read_text());state.update(record=record,done=['claim'])
     flow.save(progress,state)
+    before = progress.read_bytes()
+    presence = protected(work/'presence.env', {
+        'COOLIFY_TEAM_TOKEN': 'op://private-fixture/place/read',
+        'STATE_PASSPHRASE': '',
+        'PRIVATE_FIXTURE_ALIAS': 'fixture-secret-must-stay-hidden',
+    })
+    with patch.object(gate, 'secret', side_effect=AssertionError('presence resolved a value')):
+        status, text = command('secrets-status', '--secrets', presence)
+    assert status == 0 and 'COOLIFY_TEAM_TOKEN: set (' in text and 'STATE_PASSPHRASE: blank (' in text
+    assert all(value not in text for value in ('private-fixture', 'PRIVATE_FIXTURE_ALIAS', 'fixture-secret'))
+    assert command('secrets-status', '--config', settings)[0] == 0
+    assert command('secrets-status')[0] == 0 and progress.read_bytes() == before
     requests=[]
     class API:
         def __init__(self, r, cloud, coolify=None):
@@ -297,6 +407,7 @@ def exercise(work):
         directory=work/'directory.env';directory.mkdir()
         malformed=protected(work/'malformed.env',{'BAD KEY':'synthetic-private'})
         for path in (in_repo,untracked,permissive,link,directory,malformed):
+            assert command('secrets-status','--secrets',path)[0]!=0
             before=len(requests)
             assert command('discover','--secrets',path,'--server-uuid','server-one','--destination-uuid','destination-one')[0]!=0
             assert len(requests)==before
@@ -450,6 +561,8 @@ if __name__=='__main__':
             exercise(Path(tmp))
             stage_input_boundaries(Path(tmp))
     terminal_pastes()
+    hidden_refusals()
+    s3_key_prompts()
     print('Safe terminal paste and empty-value retry passed.')
     shown_echo()
     print('Shown prompts echo as typed and refuse secret-shaped or unmatched text before display.')

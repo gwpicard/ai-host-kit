@@ -1,8 +1,9 @@
 # AI Host Kit
 
 > **Beta and experimental.** AI Host Kit is under active development. Its
-> commands, file formats and host recipes will change without notice, and no
-> host is proven yet. Do not rely on it for a tool people depend on.
+> commands, file formats and host recipes will change without notice. Read
+> the selected recipe's recorded run and operating limits. Evidence covers only
+> its stated scope. Do not rely on it for a tool people depend on.
 
 AI Host Kit will put a tool built with [AI Build Kit](https://github.com/gwpicard/ai-build-kit)
 live on the infrastructure you choose, in accounts you or your organisation
@@ -23,13 +24,14 @@ version, and checks that never change anything.
 | `/check-live` | You want to know whether a live tool is healthy. It will only read, and never change anything |
 | `/change-live` | Something about a live tool needs to change: undo a release, secrets, access, a restore test, a move, or retiring it |
 
-The choice step in `/setup-hosting` compares the handover with stub recipes,
-suggests a host and saves a local choice record. The experimental Coolify on
-Hetzner path can then prepare an empty place through separate approvals; only
-offline checks have run. `/check-live` can run the Coolify on Hetzner recipe's sampled
-read-only Place checks. Tool health checks, `/go-live` and `/change-live` remain
-stubs. The [offline Place recipe](.agents/skills/recipes/coolify-hetzner/recipe.md)
-records its commands and live-check limits. No host is proven.
+Use `/setup-hosting` to compare each hosting option with the tool's requirements and save your choice. Its experimental Coolify on Hetzner recipe can create a private place after you review the resources, cost and access. [Coolify on Hetzner recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md)
+
+On that place, `/go-live` can build a committed image, prepare its database and start a private web process and worker. Use `/check-live` to read the running commit, database and worker health. Use `/change-live` to review a rollout or return a compatible service to an earlier retained image. A first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md) · [Release and rollback](.agents/skills/change-live/private-update.md)
+
+The first release acceptance targets private invited-email access. Google
+Workspace and Microsoft Entra sign-in remain experimental and unverified.
+Read the recorded recipe scope before choosing it. A private email viewer's
+successful sign-in establishes only that viewer's access. [Recorded-run scope](.agents/skills/host-fit/proof-format.md)
 
 ## Install the beta
 
@@ -48,16 +50,23 @@ claude plugin marketplace update ai-host-kit
 claude plugin update ai-host-kit@ai-host-kit --scope local
 ```
 
-For Codex, Cursor, Gemini CLI and other coding agents:
+For Codex, Cursor, Gemini CLI and other coding agents, check which project
+skills you already have with `npx skills@1.10.1 list --json`. This route needs
+Node.js 22.20 or newer and npm. If this is a
+new project or your five-command Build Kit has no `/setup-hosting`, install
+all four Host Kit commands:
 
 ```sh
-npx skills@1.7.6 add gwpicard/ai-host-kit --skill go-live check-live change-live
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit
 ```
 
-The shared route leaves out `/setup-hosting` because AI Build Kit still owns
-a skill of that name and the installer would replace it. This temporary limit
-ends when AI Build Kit retires its command. The Claude plugin keeps all four.
-See [compatibility](docs/COMPATIBILITY.md) for updates, the limits and the agent map.
+If Build Kit already supplies `/setup-hosting`, leave its command in place:
+
+```sh
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit
+```
+
+See [compatibility](docs/COMPATIBILITY.md) for updates and supported agents.
 
 ## Credits
 

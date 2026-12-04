@@ -80,10 +80,13 @@ def start_attempt(effect, approval, journal=None, not_sent=False, coolify_team_i
     return path
 
 
+PLACE_LOCK_PARENT = Path('/tmp')
+
+
 @contextmanager
 def place_lock(record):
     # Local processes share locks even when callers use different receipt paths.
-    directory = Path('/tmp') / ('ai-host-kit-locks-' + str(os.getuid()))
+    directory = PLACE_LOCK_PARENT / ('ai-host-kit-locks-' + str(os.getuid()))
     directory.mkdir(mode=0o700, exist_ok=True)
     require(not directory.is_symlink() and directory.stat().st_uid == os.getuid()
             and directory.stat().st_mode & 0o077 == 0, 'Use a private local lock directory.')

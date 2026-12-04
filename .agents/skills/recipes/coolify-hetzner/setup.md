@@ -1,8 +1,9 @@
 # Create and retire an empty place
 
-This is the experimental Coolify on Hetzner sequence. It has offline evidence
-only. It is not permission to contact a provider. Keep this recipe off the
-proven menu until the required real runs and later tool outcomes are recorded.
+This is the Coolify on Hetzner sequence. The [recorded trial](PROVEN.md)
+defines which stages have been checked and their limits. Provider writes need
+approval of their specific effect. The complete real-run record determines
+whether the recipe can appear on the proven menu.
 Run it from the person's private place repository, never the kit source.
 
 The person first provides a recorded Coolify on Hetzner choice in
@@ -32,7 +33,7 @@ group or other permissions. The kit checks these conditions before reading it.
 The [console page map](console-pages.json) owns URLs, menu paths, buttons,
 fields and one-time value warnings, keyed by provider and checked version.
 Before collecting any console value, run the relevant entry through
-`python3 "$RECIPE/scripts/setup.py" console --page provider.entry`.
+`python3 "$RECIPE/scripts/setup.py" console --page provider.entry`. Add `--no-open` to print the same dated entry when a browser tool will navigate or the person will follow the steps manually.
 It prints the entry and opens its URL with the system opener. On macOS the
 page opens in the background, so the terminal keeps the keyboard; switch to
 the browser yourself, then come back to type. Coolify entries
@@ -48,10 +49,9 @@ above. `root` retains that path in progress. Every command accepts `--secrets`
 to override it. `check.py`, `lane.py` and standalone `retire.py` also read the
 path from `--config` (default `setup.json`), then use the place-name default.
 A missing file or blank field falls back to the terminal prompt. Unsafe files
-are refused. File values are never printed. Hidden prompts confirm only the
-length and last four characters, withholding the suffix for four or fewer
-characters. All local inputs are collected before recording an attempt or
-spending approval. An input refusal leaves neither a receipt nor an uncertain
+are refused. File values are never printed. Hidden prompts acknowledge receipt
+without displaying any part of the value. All local inputs are collected
+before recording an attempt or spending approval. An input refusal leaves neither a receipt nor an uncertain
 marker. A write or failed read-back after an attempt still needs inspection.
 
 With all required values in the file, `init`, `plan`, `plan-destroy`, `summary`,
@@ -63,6 +63,13 @@ approval. See the [approval limits](https://github.com/gwpicard/ai-host-kit/blob
 for the Claude Code deny rule and the limits of that boundary.
 
 ### Check the protected values
+
+Use `setup.py secrets-status --config setup.json` before provisioning, or
+`setup.py secrets-status --progress "$PROGRESS"` after preparing the root.
+It lists each supported name, whether it is set or blank, and the commands
+that use it. A stored reference counts as set. This reads the protected file
+locally using its normal permission checks. It makes no provider or password
+manager calls. Use this command for the inventory and keep the file closed.
 
 After permission for provider reads, `check-secrets` tests each value in the
 protected file that a read can test, and reports one line per value: a public
@@ -103,7 +110,7 @@ prompt names its visibility.
 
 | Input | Visibility |
 |---|---|
-| State passphrase, Hetzner project token, storage secret key, one-off Tailscale auth key, Coolify team token, Tailscale API token, read and docktail OAuth secrets | Hidden; length and last four characters only after entry |
+| State passphrase, Hetzner project token, storage secret key, one-off Tailscale auth key, Coolify team token, Tailscale API token, read and docktail OAuth secrets | Hidden; receipt acknowledged without displaying any part of the value |
 | Storage access key, read and docktail OAuth client IDs | Shown identifiers |
 | Place name at retirement, approval checksum and words, `claimed <place-name>` | Shown as typed; foreground terminal required |
 

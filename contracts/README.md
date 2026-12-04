@@ -41,7 +41,42 @@ The schema's `$defs/request` and `$defs/response` describe separate request and
 result documents. Results are transient and stay outside both handover and host
 records. The result schema checks shape and contradictory combinations. A caller
 must also bind a result to its validated request using its action and, for previews
-and releases, commit and migration flag. Host Kit has no result reader yet.
+and releases, commit and migration flag. For health and logs, Build Kit creates a fresh invocation under
+`.agents/tmp/host-requests/` in the tool project. It records the tool request,
+its SHA-256, the host-record SHA-256, the creation time and any expected running commit.
+`check-live/scripts/health_request.py` matches the tool against both hosting
+records, reads the HTTPS health route, writes sanitised evidence and then
+publishes the local response. For logs, `check-live/scripts/logs_request.py`
+checks the recorded Coolify place, deployment origin, service and image. It uses
+Tailscale SSH to read recent Docker output for the two recorded service roles.
+The requested interval is 1 to 1,440 minutes. Each role returns up to 32 entries.
+Only UTC timestamps and recognised starter event names leave the node. The
+report counts withheld lines and marks a sample that exceeded the line limit.
+An unavailable source or byte-limit overflow returns `could-not-check`. A
+mismatched target returns `failed`. Build Kit reads that same invocation within five
+minutes. Keep the files together for review and remove them when no longer
+needed. The exchange uses trusted local files and grants no provider access.
+
+For a local preview, the go-live skill's `scripts/local_preview.py start`
+takes the Build Kit exchange, an application image ID and a PostgreSQL image
+ID. It matches the branch tip, commit and archive digest, provisions a new
+database on an internal Docker network, runs and verifies the committed
+migration ledger, then checks the web process on a loopback port. A supported
+worker uses the same private database. Credentials are generated for this
+preview. The recipe supports PostgreSQL-only tools and declines external file,
+mail and sign-in dependencies. It starts with empty data. Testing an upgrade
+against an existing database snapshot needs a separate rehearsal.
+
+Run `local_preview.py close` with the same project and exchange when the
+branch closes. It removes the labelled containers and network and records the
+closure. Closing also works after interruption or expiry. The merge process
+or a person must invoke it. A same-user process with Docker access has
+administrative access to the preview.
+
+The go-live skill's `scripts/release_check.py` compares a release request with
+a recent preview for that tool, commit and migration. It records a held
+release when a rehearsal fails, is unavailable or still needs approval to
+deploy. The check makes no production change.
 
 `config` declares names, kinds, phases and sources, never values. Secret names
 must use `phase: runtime`. Each declaration permits only `name`, `kind`,

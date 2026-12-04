@@ -1,4 +1,227 @@
 {
+  "image.dockerfile": {
+    "*": {
+      "status": "met-if",
+      "condition": {
+        "field": "image.dockerfile",
+        "operator": "eq",
+        "value": "Dockerfile"
+      }
+    }
+  },
+  "processes.web.command": {
+    "*": {
+      "status": "met-if",
+      "condition": {
+        "field": "processes.web.command",
+        "operator": "eq",
+        "value": "web"
+      }
+    }
+  },
+  "processes.web.port": {
+    "*": {
+      "status": "met-if",
+      "condition": {
+        "field": "processes.web.port",
+        "operator": "eq",
+        "value": 3000
+      }
+    }
+  },
+  "processes.worker.command": {
+    "*": {
+      "status": "met-if",
+      "condition": {
+        "field": "processes.worker.command",
+        "operator": "eq",
+        "value": "worker"
+      }
+    }
+  },
+  "processes.migrate.command": {
+    "*": {
+      "status": "met-if",
+      "condition": {
+        "field": "processes.migrate.command",
+        "operator": "eq",
+        "value": "migrate"
+      }
+    }
+  },
+  "health.path": {
+    "*": {
+      "status": "met-if",
+      "condition": {
+        "field": "health.path",
+        "operator": "eq",
+        "value": "/api/health"
+      }
+    }
+  },
+  "health.checks": {
+    "*": {
+      "status": "met-if",
+      "condition": {
+        "field": "health.checks",
+        "operator": "eq",
+        "value": [
+          "database",
+          "worker"
+        ]
+      }
+    }
+  },
+  "health.commit_env": {
+    "*": {
+      "status": "met-if",
+      "condition": {
+        "field": "health.commit_env",
+        "operator": "eq",
+        "value": "SOURCE_COMMIT"
+      }
+    }
+  },
+  "files.buckets.*.link_minutes": {
+    "*": {
+      "status": "met-if",
+      "condition": {
+        "field": "files.buckets.*.link_minutes",
+        "operator": "eq",
+        "value": 1
+      }
+    }
+  },
+  "jobs.library": {
+    "*": {
+      "status": "met-if",
+      "condition": {
+        "field": "jobs.library",
+        "operator": "eq",
+        "value": "pg-boss"
+      }
+    }
+  },
+  "processes.migrate.when": {
+    "before-release": {
+      "status": "met-if",
+      "condition": {
+        "field": "processes.migrate.command",
+        "operator": "eq",
+        "value": "migrate"
+      }
+    }
+  },
+  "postgres.min_major": {
+    "*": {
+      "status": "met-if",
+      "condition": {
+        "field": "postgres.min_major",
+        "operator": "lte",
+        "value": 17
+      }
+    }
+  },
+  "postgres.roles.migrate": {
+    "owner": {
+      "status": "met-if",
+      "condition": {
+        "field": "postgres.min_major",
+        "operator": "lte",
+        "value": 17
+      }
+    }
+  },
+  "postgres.roles.app": {
+    "no-owner-no-bypassrls": {
+      "status": "met-if",
+      "condition": {
+        "field": "postgres.min_major",
+        "operator": "lte",
+        "value": 17
+      }
+    }
+  },
+  "files.port": {
+    "s3": {
+      "status": "met-if",
+      "condition": {
+        "field": "files.buckets.*.private",
+        "operator": "eq",
+        "value": true
+      }
+    }
+  },
+  "files.buckets.*.private": {
+    "true": {
+      "status": "met-if",
+      "condition": {
+        "field": "files.port",
+        "operator": "eq",
+        "value": "s3"
+      }
+    }
+  },
+  "email.transport": {
+    "smtp": {
+      "status": "met-if",
+      "condition": {
+        "field": "email.transport",
+        "operator": "eq",
+        "value": "smtp"
+      }
+    }
+  },
+  "email.inbound": {
+    "false": {
+      "status": "met-if",
+      "condition": {
+        "field": "email.transport",
+        "operator": "eq",
+        "value": "smtp"
+      }
+    }
+  },
+  "jobs.runner": {
+    "worker": {
+      "status": "met-if",
+      "condition": {
+        "field": "jobs.library",
+        "operator": "eq",
+        "value": "pg-boss"
+      }
+    }
+  },
+  "sign_in.outsiders": {
+    "email-link": {
+      "status": "met-if",
+      "condition": {
+        "field": "email.transport",
+        "operator": "eq",
+        "value": "smtp"
+      }
+    }
+  },
+  "access": {
+    "private": {
+      "status": "met-if",
+      "condition": {
+        "field": "access",
+        "operator": "eq",
+        "value": "private"
+      }
+    }
+  },
+  "limits.outbound_internet": {
+    "true": {
+      "status": "met-if",
+      "condition": {
+        "field": "limits.outbound_internet",
+        "operator": "eq",
+        "value": true
+      }
+    }
+  },
   "residency": {
     "uk": {
       "status": "cannot",

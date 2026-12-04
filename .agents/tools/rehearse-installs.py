@@ -10,8 +10,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMANDS = {'setup-hosting', 'go-live', 'check-live', 'change-live'}
-SHARED = COMMANDS - {'setup-hosting'}
-INSTALLER = 'skills@1.7.6'
+BUILD_COMMANDS = {'setup-ai-build-kit', 'shape', 'implement', 'maintain', 'what-now'}
+INSTALLER = 'skills@1.10.1'
 
 
 def require(condition, message):
@@ -35,7 +35,7 @@ def contents(folder):
             for p in folder.rglob('*') if p.is_file()}
 
 
-def rehearsal(build, output):
+def rehearsal(build, output, offline_cache=None):
     for tool in ('git', 'node', 'npm', 'npx', 'claude'):
         if not shutil.which(tool):
             print('INCOMPLETE: missing ' + tool, file=sys.stderr)
@@ -45,12 +45,21 @@ def rehearsal(build, output):
     for source in (ROOT, build):
         require(output != source and source not in output.parents,
                 'output must be outside both source repositories')
-    require((build / '.agents/skills/setup-hosting/SKILL.md').is_file(),
-            'use a Build Kit checkout that still has setup-hosting')
+    inventory = (build / '.agents/tools/kit-inventory.txt').read_text().splitlines()
+    declared = [line.removeprefix('command ').strip() for line in inventory if line.startswith('command ')]
+    build_commands = set(declared)
+    require(len(declared) == len(build_commands) and
+            build_commands in (BUILD_COMMANDS, BUILD_COMMANDS | {'setup-hosting'}),
+            'expected a five- or six-command Build Kit inventory')
+    shared = COMMANDS - build_commands
+    shared_skills = shared | {'host-fit'}
     output.mkdir(parents=True)
     env = dict(os.environ, CLAUDE_CONFIG_DIR=str(output / 'claude-config'),
                npm_config_cache=str(output / 'npm-cache'),
                DISABLE_TELEMETRY='1', DO_NOT_TRACK='1')
+    if offline_cache:
+        shutil.copytree(offline_cache / '_cacache', output / 'npm-cache/_cacache')
+        env['npm_config_offline'] = 'true'
     logs = output / 'logs'; logs.mkdir()
 
     def run(name, args, cwd):
@@ -115,8 +124,7 @@ def rehearsal(build, output):
     plugin_install('ai-build-kit')
     build_plugin = installed('ai-build-kit', 'plugin-before')
     before = contents(build_plugin)
-    build_commands = commands(build_plugin)
-    require('setup-hosting' in build_commands, 'Build Kit plugin lacks setup-hosting')
+    require(commands(build_plugin) == build_commands, 'Build Kit plugin differs from its inventory')
     plugin_install('ai-host-kit')
     host_plugin = installed('ai-host-kit', 'plugin-after')
     require(commands(host_plugin) == COMMANDS, 'Host Kit plugin must list four commands')
@@ -126,6 +134,7 @@ def rehearsal(build, output):
     require(not prefixed_host & prefixed_build, 'plugin command clash')
     require(all(p.read_bytes() == data for p, data in unchanged.items()), 'project files changed')
     evidence['commands']['plugin'] = sorted(prefixed_host)
+    evidence['commands']['plugin_build'] = sorted(prefixed_build)
     evidence['plugin_build_kit_unchanged'] = True
     print('PASS: plugin lists four prefixed commands; Build Kit is unchanged.', flush=True)
 
@@ -133,6 +142,12 @@ def rehearsal(build, output):
     sentinel = project / 'AGENTS.md'; sentinel.write_text('Project instructions stay here.\n')
     app = project / 'app.txt'; app.write_text('Application code stays here.\n')
     unchanged = {p: p.read_bytes() for p in (sentinel, app)}
+    # skills list reports universal clients only if their configuration exists.
+    # Model the selected clients in this rehearsal's disposable home.
+    fixture_home = output / 'shared-home'
+    for name in ('.codex', '.cursor', '.gemini', '.copilot'):
+        (fixture_home / name).mkdir(parents=True)
+    env.update(HOME=str(fixture_home), CODEX_HOME=str(fixture_home / '.codex'))
     installer = ['npx', '--yes', INSTALLER, 'add']
     agents = ['--agent', 'codex', 'claude-code', 'cursor', 'gemini-cli', 'github-copilot', '--yes']
     run('shared-build-kit', installer + [sources['ai-build-kit'], '--skill', '*'] + agents, project)
@@ -140,37 +155,70 @@ def rehearsal(build, output):
     before = {folder: contents(folder) for folder in folders}
     names_before = {p.name for p in folders[0].iterdir()}
     for folder in folders:
-        require((folder / 'setup-hosting/SKILL.md').is_file(), 'Build Kit setup-hosting is missing')
+        require(all((folder / name / 'SKILL.md').is_file() for name in build_commands),
+                'a shared Build Kit command is missing')
+        require(not any((folder / name).exists() or (folder / name).is_symlink()
+                        for name in shared_skills), 'a selected Host Kit destination is already occupied')
     lock = project / 'skills-lock.json'
     lock_before = json.loads(lock.read_text())['skills'] if lock.exists() else None
-    run('shared-host-kit', installer + [sources['ai-host-kit'], '--skill'] + sorted(SHARED) + agents, project)
+    run('shared-host-kit', installer + [sources['ai-host-kit'], '--skill'] + sorted(shared_skills) + agents, project)
     for folder in folders:
         after = contents(folder)
         require(all(after.get(name) == data for name, data in before[folder].items()),
                 'installed Build Kit files changed')
-        for name in SHARED:
+        for name in shared_skills:
             require((folder / name / 'SKILL.md').read_bytes() ==
                     (sources['ai-host-kit'] / '.agents/skills' / name / 'SKILL.md').read_bytes(),
                     'Host Kit skill differs from source: ' + name)
     names_after = {p.name for p in folders[0].iterdir()}
-    require(names_after - names_before == SHARED, 'shared route must add exactly three skills')
+    require(names_after == names_before | shared_skills, 'unexpected shared skill selection')
+    # Resolve the same imports as check-live before its first provider read.
+    # Run outside the source checkout with no provider credentials or network calls.
+    for folder in folders:
+        scripts = folder / 'host-fit/resources/recipes/coolify-hetzner/scripts'
+        run('check-live-runtime-' + folder.parent.name,
+            [sys.executable, '-B', '-I', '-c',
+             "import sys; sys.path.insert(0, sys.argv[1]); "
+             "from check import load_reader; from api import approval_gate; "
+             "reader = load_reader(); assert reader.read_json(reader.ROOT / reader.SCHEMAS['place-record']); "
+             "gate = approval_gate(); assert (gate.RESOURCES / 'encryption.tf').is_file()",
+             scripts], project)
+        run('state-backend-runtime-' + folder.parent.name,
+            [sys.executable, '-B', '-I', '-c', """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from setup import Refused, approval_gate, initialise_s3
+try:
+    initialise_s3(approval_gate(), Path('missing-backend-fixture.json'))
+except Refused as exc:
+    assert str(exc) == 'Storage initialisation refused; no later stage ran.'
+else:
+    raise AssertionError('The installed helper accepted a missing backend configuration')
+""", scripts], project)
+        run('tool-health-runtime-' + folder.parent.name,
+            [sys.executable, '-B', '-I', folder / 'check-live/scripts/tool_health.py', '--help'], project)
     if lock_before is not None:
         lock_after = json.loads(lock.read_text())['skills']
         require(all(lock_after.get(name) == data for name, data in lock_before.items()),
                 'Build Kit source records changed')
     listing = json.loads(run('shared-list', ['npx', '--yes', INSTALLER, 'list', '--json'], project))
-    for name in COMMANDS:
+    owners = {}
+    for name in sorted(build_commands | shared_skills):
         matches = [s for s in listing if s['name'] == name and s['scope'] == 'project']
         require(len(matches) == 1, 'shared installer must list one skill named ' + name)
-        owner = 'ai-build-kit' if name == 'setup-hosting' else 'ai-host-kit'
+        owner = 'ai-build-kit' if name in build_commands else 'ai-host-kit'
         require(matches[0]['source'] == str(sources[owner]), 'shared skill has the wrong source')
+        owners[name] = owner
         require({'Codex', 'Claude Code', 'Cursor', 'Gemini CLI', 'GitHub Copilot'} <=
                 set(matches[0]['agents']), 'shared skill is missing a selected coding agent')
     require(all(p.read_bytes() == data for p, data in unchanged.items()), 'project files changed')
-    evidence['commands']['shared'] = sorted(SHARED)
+    evidence['commands']['shared'] = sorted(shared)
+    evidence['shared_skill_owners'] = owners
     evidence['shared_build_kit_unchanged'] = True
     (output / 'evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
-    print('PASS: shared route adds three skills; Build Kit setup-hosting and other skills are unchanged.')
+    print(f'PASS: shared route adds {len(shared)} Host Kit commands and their runtime '
+          f'alongside {len(build_commands)} unchanged Build Kit commands.')
     print('Evidence and installer logs: ' + str(output))
     return 0
 
@@ -179,9 +227,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('build_kit', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--offline-cache', type=Path,
+                        help='copy a previous rehearsal’s npm content cache and run npm offline')
     args = parser.parse_args()
     try:
-        sys.exit(rehearsal(args.build_kit.resolve(), args.output.resolve()))
+        sys.exit(rehearsal(args.build_kit.resolve(), args.output.resolve(), args.offline_cache))
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print('FAIL or INCOMPLETE: ' + str(exc), file=sys.stderr)
         sys.exit(1)

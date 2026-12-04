@@ -4,11 +4,15 @@
   "coolify_api": {
     "access": "REST over the tailnet to port 8000 with the person's team token; no proxy, no redirect",
     "writes": [
+      "POST /api/v1/databases/postgresql",
       "POST /api/v1/projects",
       "POST /api/v1/services",
       "POST /api/v1/services/{uuid}/envs",
       "PATCH /api/v1/services/{uuid}/envs",
-      "POST /api/v1/services/{uuid}/start"
+      "POST /api/v1/services/{uuid}/start",
+      "POST /api/v1/databases/{uuid}/backups",
+      "POST /api/v1/services/{uuid}/stop",
+      "DELETE /api/v1/services/{uuid}"
     ],
     "reads": [
       "GET /api/v1/version",
@@ -17,8 +21,13 @@
       "GET /api/v1/servers/{uuid}",
       "GET /api/v1/servers/{uuid}/destinations",
       "GET /api/v1/services/{uuid}/envs",
+      "GET /api/v1/projects/{uuid}",
+      "GET /api/v1/projects/{uuid}/{environment_uuid}",
+      "GET /api/v1/databases/{uuid}",
       "GET /api/v1/projects",
-      "GET /api/v1/services"
+      "GET /api/v1/services",
+      "GET /api/v1/databases/{uuid}/backups",
+      "GET /api/v1/s3-storages/{uuid}"
     ],
     "compose_encoding": "base64",
     "checked_against": "Coolify v4.7.5 routes/api.php and its Api controllers"

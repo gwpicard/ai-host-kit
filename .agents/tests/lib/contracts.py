@@ -106,6 +106,15 @@ def vendor_checks(work):
     run(['git', '-c', 'user.name=Guillaume Picard', '-c', 'user.email=rehearsal@example.invalid',
          '-c', 'commit.gpgsign=false', 'commit', '-qm', 'Advance the fixture branch'], cwd=repo)
     check(pin, 0, 'matches the published copy')
+    # A release ref resolves to precisely its tagged commit, never a branch or ancestor.
+    run(['git', 'branch', 'v1.3.0', 'HEAD'], cwd=repo)
+    tag_pin = dict(pin, ref='v1.3.0')
+    check(tag_pin, 2, 'could not check:')
+    run(['git', '-c', 'user.name=Tester', '-c', 'user.email=test@example.invalid',
+         'tag', '-a', 'v1.3.0', '-m', 'Release fixture', commit], cwd=repo)
+    check(tag_pin, 0, 'matches the published copy')
+    run(['git', 'tag', '-f', 'v1.3.0', 'HEAD'], cwd=repo)
+    check(tag_pin, 2, 'different commit')
     # A pin must be committed and unchanged in the working tree.
     pin_file = repo / vendor.PIN
     pin_file.parent.mkdir(parents=True)

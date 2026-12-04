@@ -19,6 +19,11 @@ KIT_VERSION = '0.0.1'
 # action_deploy at v4.7.5.
 SERVICE_VARIABLE_FIELDS = frozenset({'key', 'value', 'is_literal', 'is_multiline', 'is_shown_once', 'comment'})
 COOLIFY_WRITES = {
+    ('POST', 'databases/postgresql'): frozenset({'name', 'description', 'image', 'postgres_db', 'is_public', 'instant_deploy',
+                                                'server_uuid', 'destination_uuid', 'project_uuid', 'environment_uuid'}),
+    ('POST', 'databases/{uuid}/backups'): frozenset({'enabled', 'save_s3', 'dump_all', 'frequency', 'databases_to_backup',
+        's3_storage_uuids', 'disable_local_backup', 'database_backup_retention_amount_s3',
+        'database_backup_retention_days_s3', 'database_backup_retention_max_storage_s3'}),
     ('POST', 'projects'): frozenset({'name', 'description'}),
     ('POST', 'services'): frozenset({'name', 'description', 'project_uuid', 'environment_name', 'environment_uuid',
                                      'server_uuid', 'destination_uuid', 'instant_deploy', 'docker_compose_raw',
@@ -26,20 +31,28 @@ COOLIFY_WRITES = {
                                      'is_container_label_escape_enabled', 'redact_all_env_values_in_logs', 'tags'}),
     ('POST', 'services/{uuid}/envs'): SERVICE_VARIABLE_FIELDS,
     ('PATCH', 'services/{uuid}/envs'): SERVICE_VARIABLE_FIELDS,
+    ('POST', 'databases/{uuid}/start'): frozenset(),
+    ('POST', 'databases/{uuid}/stop'): frozenset({'docker_cleanup'}),
     ('POST', 'services/{uuid}/start'): frozenset(),
+    ('POST', 'services/{uuid}/stop'): frozenset({'docker_cleanup'}),
+    ('PATCH', 'services/{uuid}'): frozenset({'docker_compose_raw'}),
+    ('POST', 'services/{uuid}/restart'): frozenset(),
 }
 
 
 def approval_gate():
     import importlib.util
     from pathlib import Path
-    for parent in Path(__file__).resolve().parents:
-        path = parent/'setup-hosting/scripts/approval_gate.py'
-        if path.is_file():
-            spec=importlib.util.spec_from_file_location('gate',path)
-            gate=importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(gate)
-            return gate
+    collection = Path(__file__).resolve().parents[3]
+    if collection.name == 'resources':
+        path = collection.parent / 'scripts/approval_gate.py'
+    else:
+        path = collection / 'setup-hosting/scripts/approval_gate.py'
+    if path.is_file():
+        spec = importlib.util.spec_from_file_location('gate', path)
+        gate = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(gate)
+        return gate
     raise Refused('The installed approval gate is missing.')
 
 
@@ -115,6 +128,28 @@ class API:
                 'The request names a field that Coolify 4.7.5 ignores or refuses on this route; nothing was sent.')
         require(('{uuid}' in route) == (uuid is not None) and (uuid is None or (isinstance(uuid,str) and bool(uuid))),
                 'A Coolify write needs exactly the resource identity its route names; nothing was sent.')
+        if (method,route)==('PATCH','services/{uuid}'):
+            require(set(body)=={'docker_compose_raw'} and isinstance(body['docker_compose_raw'],str) and body['docker_compose_raw'],
+                    'A service definition update requires only the reviewed Compose source.')
+        if route == 'services/{uuid}/stop':
+            require(body == {'docker_cleanup': False} and body['docker_cleanup'] is False,
+                    'Stop only the selected service and disable server-wide Docker cleanup.')
+        if route == 'databases/{uuid}/stop':
+            require(body == {'docker_cleanup': False} and body['docker_cleanup'] is False,
+                    'Stop only the selected database and disable server-wide Docker cleanup.')
+        if route == 'databases/postgresql':
+            live = set(body) == fields - {'description'} and body['instant_deploy'] is True
+            preview = (set(body) == fields and body['instant_deploy'] is False
+                       and re.fullmatch(r'Host Kit preview reservation [0-9a-f]{64}', body.get('description', ''))
+                       and re.fullmatch(r'preview-pr-[1-9][0-9]*-[0-9a-f]{20}', body['name'])
+                       and body['postgres_db'] == body['name'].replace('-', '_'))
+            require(body.get('is_public') is False and (live or preview),
+                    'Choose the complete private PostgreSQL deployment or a stopped preview reservation.')
+        if route == 'databases/{uuid}/backups':
+            require(set(body) == fields and body['save_s3'] is True and body['enabled'] is True
+                    and body['dump_all'] is False and body['disable_local_backup'] is True
+                    and isinstance(body['s3_storage_uuids'], list) and len(body['s3_storage_uuids']) == 1,
+                    'A schedule must name one database and one backup storage destination.')
         if 'docker_compose_raw' in body:
             # The 4.7.5 service route accepts Compose only as base64 text.
             body['docker_compose_raw']=base64.b64encode(body['docker_compose_raw'].encode()).decode()
@@ -126,7 +161,7 @@ class API:
             status=response.status
             raw=response.read(64*1024)
         require(200 <= status < 300, 'Coolify answered the write without success; inspect the place before retrying.')
-        if (method,route) not in (('POST','projects'),('POST','services')):
+        if (method,route) not in (('POST','projects'),('POST','services'),('POST','databases/postgresql'),('POST','databases/{uuid}/backups')):
             # Variable writes echo the stored value. Discard the reply unread.
             return None
         # Reduce the reply at the boundary: only the new identity leaves here.
@@ -135,6 +170,30 @@ class API:
         require(isinstance(identity,str) and re.fullmatch(r'[A-Za-z0-9-]{1,64}',identity) is not None,
                 'The Coolify write returned no identity; inspect the place before retrying.')
         return identity
+
+    def retire_preview(self, uuid, storage_uuid, token):
+        """Unlink the original storage or queue one isolated database deletion, with broad cleanup disabled."""
+        require(re.fullmatch(r'[A-Za-z0-9-]{1,64}', uuid) and token and token != self.coolify_token,
+                'Use the separate preview database retirement credential.')
+        route = 'databases/' + uuid
+        if storage_uuid is not None:
+            require(re.fullmatch(r'[A-Za-z0-9-]{1,64}', storage_uuid), 'Select the original preview storage UUID.')
+            route += '/storages/' + storage_uuid
+            expected = 'Storage deleted.'
+        else:
+            route += '?delete_configurations=true&delete_volumes=false&docker_cleanup=false&delete_connected_networks=false'
+            expected = 'Database deletion request queued.'
+        reply = self.request('DELETE', self.coolify_url(route), token)
+        require(reply == {'message': expected}, 'The preview retirement reply was uncertain. Inspect the saved attempt.')
+
+    def retire_preview_service(self, uuid, token):
+        """Queue removal of one stopped preview service with shared cleanup disabled."""
+        require(re.fullmatch(r'[A-Za-z0-9-]{1,64}', uuid) and token and token != self.coolify_token,
+                'Use a separate token restricted to the selected preview service.')
+        route = 'services/' + uuid + '?delete_configurations=true&delete_volumes=false&docker_cleanup=false&delete_connected_networks=false'
+        reply = self.request('DELETE', self.coolify_url(route), token)
+        require(reply == {'message': 'Service deletion request queued.'},
+                'The service removal reply was uncertain. Inspect the saved attempt.')
 
     def create_project(self, name):
         return self.coolify_write('POST','projects',dict(name=name))

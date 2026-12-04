@@ -3,6 +3,8 @@ import argparse
 import contextlib
 from datetime import date
 import io
+import hashlib
+import os
 import json
 from pathlib import Path
 import re
@@ -187,7 +189,20 @@ def proof_errors(recipe):
         date.fromisoformat(match[1])
     except ValueError:
         errors.append('Real run: needs one valid date and named versions')
-    for area in PROOF_AREAS:
+    scopes = [line for line in lines if line.startswith('Sign-in scope:')]
+    areas = PROOF_AREAS
+    if scopes:
+        if scopes != ['Sign-in scope: invited-email; experimental: google-workspace, microsoft-entra']:
+            errors.append('Sign-in scope: needs the supported invited-email scope and experimental directories')
+        areas = tuple('Sign-in and access' if area == 'Company sign-in' else area for area in areas)
+        checks = [line for line in lines if line.startswith('Access checks:')]
+        if checks != ['Access checks: invited-viewer=passed, signed-out=refused, outsider=refused']:
+            errors.append('Access checks: needs invited viewer access and signed-out and outsider refusal')
+        if any(line.startswith('Company sign-in:') for line in lines):
+            errors.append('Company sign-in: cannot be claimed by an invited-email proof')
+    elif any(line.startswith(('Sign-in and access:', 'Access checks:')) for line in lines):
+        errors.append('Sign-in scope: required for invited-email access evidence')
+    for area in areas:
         outcomes = [line for line in lines if line.startswith(area + ':')]
         if len(outcomes) != 1 or not re.fullmatch(re.escape(area) + r': passed - \S[^\r\n]*', outcomes[0]):
             errors.append(area + ': needs one passed outcome with details')
@@ -261,6 +276,8 @@ def suggest(h, a, place=None):
     # A nearest proven option is preferred for an unsupported cloud wish.
     if wish and not previous and proven_hosts and host not in proven_hosts:
         host = next((x for x in [host] + alternatives + list(HOSTS) if x in proven_hosts), host)
+    if host in proven_hosts and any(line.startswith('Sign-in scope:') for line in (RECIPES / host / 'PROVEN.md').read_text().splitlines()):
+        lines.append('This recipe is proven for invited-email access. Google Workspace and Microsoft Entra remain experimental and unverified.')
     key = 'azure-required' if host == 'azure' and cloud == 'azure' else host
     trade_off = TRADE[key]
     if wish:
@@ -327,9 +344,33 @@ def check_recipes(recipes=RECIPES):
     return {'checked': True}
 
 
+def fit_report(handover_record, include_existing):
+    recipes = HOSTS + (('existing',) if include_existing else ())
+    lines = []
+    for name in recipes:
+        recipe = RECIPES / name if name in HOSTS else None
+        lines += [name, *[row['line'] for row in fit(handover_record, recipe)], '']
+    data = ('\n'.join(lines) + '\n').encode()
+    directory = Path('hosting')
+    if not directory.is_dir() or directory.is_symlink():
+        raise ValueError('Use the hosting folder in the current project.')
+    path = directory / ('host-fit-' + hashlib.sha256(data).hexdigest()[:16] + '.txt')
+    with tempfile.TemporaryDirectory(dir=directory) as scratch:
+        staging = Path(scratch) / 'report'
+        with open(staging, 'xb') as out:
+            os.chmod(staging, 0o600)
+            out.write(data)
+        try:
+            os.link(staging, path)
+        except FileExistsError:
+            if path.is_symlink() or not path.is_file() or path.stat().st_size != len(data) or path.read_bytes() != data:
+                raise ValueError('A different file already occupies the report path. Inspect it before continuing.')
+    return str(path)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['fit', 'questions', 'suggest', 'menu', 'check-recipes', 'warnings', 'record'])
+    parser.add_argument('action', choices=['fit', 'fit-report', 'questions', 'suggest', 'menu', 'check-recipes', 'warnings', 'record'])
     parser.add_argument('--handover', type=Path)
     parser.add_argument('--recipe', choices=CHOICES)
     parser.add_argument('--place', type=Path, default='hosting/place-record.json')
@@ -353,6 +394,10 @@ def main():
                 raise ValueError('answers: expected an object')
             if args.action in ('fit', 'warnings', 'record') and not args.recipe:
                 raise ValueError('recipe: supply --recipe')
+            if args.action == 'fit-report':
+                include_existing = existing_host(place) == 'existing' or a.get('cloud') in ('aws', 'google-cloud')
+                print(fit_report(h, include_existing))
+                return 0
             if args.action == 'fit':
                 print('\n'.join(row['line'] for row in fit(h, RECIPES / args.recipe if args.recipe != 'existing' else None)))
                 return 0

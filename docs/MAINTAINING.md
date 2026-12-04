@@ -121,6 +121,18 @@ commits as the maintainer, and runs adapter checking, validation and the suite.
 Use `--allow-dirty` only for a rehearsal before committing. A supplied output
 folder retains the copy for inspection. Default scratch folders are removed.
 
+### Disposable PostgreSQL preview migration
+
+To exercise the actual starter migration and its staged app logins, use a local Docker engine with the pinned PostgreSQL and Python fixture images listed in `.agents/tests/lib/preview_migration_docker_checks.py`. The app image must already exist on the same engine, with the reviewed Git revision and build-context labels from the normal image build. Select the skills directory from the assembled release being tested.
+
+```sh
+.agents/tests/hosted-preview-migration.sh --real \
+  --skills "$installed_skills" --repo "$starter_repo" --commit "$commit" \
+  --app-image "$image_id" --receipt "$new_private_receipt"
+```
+
+The check uses an internal Docker network, a fresh database and a dedicated volume for the Linux socket. It compares existing container IDs, states and mounts before and after the run. Supply `--protected-sha256` to require a previously recorded fingerprint. The web and worker checks authenticate to this database using their own staged settings. The receipt contains counts and verified identities. The default test continues to use synthetic provider replies.
+
 ## Release boundary
 
 `release-manifest.txt` lists every source and destination that may ship. A
@@ -136,6 +148,12 @@ The destination must be new and outside the source repository. Packaging stamps
 both plugin manifests and `.ai-host-kit-version`, and puts full skill copies
 in `agent-plugin/skills/`. It publishes nothing. Version `0.0.1` is the initial
 beta version. Every version below `1.0.0` requires the README beta notice.
+At `1.0.0` and above, the builder applies the reviewed stable scope in the
+README, philosophy, promises, compatibility guide and plugin descriptions.
+`prepare-stable.sh` applies the same text. Rebuilding the stamped tag produces
+the same package. Source can keep its development version and beta wording.
+This transformation does not establish a recipe's proof. Before publishing,
+check the recorded run and release notes against the completed live evidence.
 
 Before choosing a release's version, confirm that every pull request merged
 since the last release has a category:
@@ -259,9 +277,10 @@ entry at that copy, so it also tests the tracked files rather than `stable`.
 ## Adopt an upstream handover commit
 
 Read the [pin format](../contracts/ai-build-kit/README.md). Fetch AI Build Kit's
-named branch and the candidate commit in a temporary repository. Confirm the
-commit is reachable from that branch, inspect `hosting/handover.schema.json`
-at the commit, and record its Git blob and SHA-256. A release tag is not needed.
+release tag in a temporary repository. Resolve the tag to its exact commit,
+inspect `hosting/handover.schema.json`
+at the commit and record its Git blob and SHA-256. The current pre-release pin
+is a commit on main. Replace it when Build Kit publishes the handover.
 Copy the file byte for byte into `contracts/ai-build-kit/handover.schema.json`
 and save the six-field `upstream.json` pin beside it. Never edit the schema to
 make Host Kit's checks pass.
@@ -276,6 +295,11 @@ checker requires the pin in `HEAD`; an unsaved pin cannot produce a pass.
 Report a failed or unavailable real check as such. Finish with the saved-tree
 rehearsal. Review the commit, blob, hash, fixture and rule changes and all check
 results in the pull request before adopting the commit.
+
+The compatibility workflow runs `python3 .agents/tools/check-cross-kit.py` on
+pull requests and main. It uses that same pin to read the Build Kit template
+handover, check Build Kit's request/result cases, and run its reader on Host
+Kit's records. An unavailable dependency leaves the check incomplete.
 
 ## Local host choice and replays
 
@@ -325,6 +349,8 @@ person turn and resumes the same session within a case. Tool permission covers
 local file operations and the host-fit script. The fixture instructions forbid
 provider calls; the harness is not a host isolation mechanism. It does not load
 project or provider credentials into the child environment.
+
+For a Codex run, add `--provider codex` to the same command. It resumes the same Codex thread between turns, uses the project workspace sandbox with shell network access disabled, and ignores user configuration and command rules. Use the same activated Python environment for the project checks.
 
 Each case leaves its transcript, expected outcomes and project files. Review
 meaning and outcomes: the suggested host, trade-off, questions actually asked,

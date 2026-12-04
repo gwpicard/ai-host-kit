@@ -42,3 +42,23 @@ move. Mark a later, non-required section without a run `No real run yet`;
 this records that section as untested and leaves an otherwise proven recipe
 on the menu. Such notes do not satisfy the required outcomes or receive a
 separate automated check.
+
+## Invited-email scope
+
+A run limited to invited-email access uses these two exact declarations.
+
+```text
+Sign-in scope: invited-email; experimental: google-workspace, microsoft-entra
+Access checks: invited-viewer=passed, signed-out=refused, outsider=refused
+```
+
+Replace the `Company sign-in` outcome with `Sign-in and access`. Record the
+invited viewer's successful sign-in, the signed-out request and a separate
+outsider's refusal in its details. All seven other outcomes and the real-run
+date and versions remain required. Mixed company and invited-email outcomes,
+duplicate declarations and incomplete access checks are refused.
+
+This scope proves only the recorded invited-email access. Google Workspace
+and Microsoft Entra remain experimental and unverified. Their sign-in requires
+a separate real directory run before a release can claim company access.
+Existing company-sign-in records retain the original format above.

@@ -3,17 +3,22 @@
 Deploy target: Coolify on Hetzner
 Family: Coolify
 Command-line tools: OpenTofu 1.13.2, Python 3, Tailscale
-Last checked: 2026-11-16, public release files, offline mocks and stand-ins only
-Last proven: Never
-Proven on: No recorded real run
+Last checked: 2026-12-04, conditional template declarations and retained trial observations
+Last proven: 2026-12-04
+Proven on: Private Coolify 4.7.5 on Hetzner in Falkenstein; invited-email access
 Plan terms: Not checked
 Provisioning: tofu/hetzner-server
 Regions: Germany and Finland for this server and object storage pair
 
-This recipe stays off the menu. Empty-Place creation has offline checks only.
-There is no `PROVEN.md`. Tool-level capabilities remain unknown except for the
-recorded UK shortfall in `capabilities.json`. The command sequence and recovery
-steps are in [setup.md](setup.md).
+A complete recorded run determines this recipe's admission to the proven
+menu. [The recorded trial](PROVEN.md) retains the checked outcomes and their
+limits. The conditional declarations in
+`capabilities.json` cover the measured private template values described below.
+Other requirements remain unknown. Release acceptance targets private
+invited-email access. Google Workspace and Microsoft Entra
+remain experimental and unverified. The recorded-run format in the host-fit skill
+keeps that access scope explicit. The command sequence and recovery steps are
+in [setup.md](setup.md).
 The [versioned console page map](console-pages.json) owns every Place console
 URL, menu path, button, field and one-time warning. Use `setup.py console
 --page provider.entry` to print and open an entry before collecting its value.
@@ -68,7 +73,8 @@ shortest option. The kit cannot infer key settings from the opaque auth key. Rem
 these guards and the summary warning.
 Script: `tofu/hetzner-server/main.tf`, `tofu/hetzner-server/cloud-init.sh`.
 Who runs it: The person supplies keys and approves the saved plan. The agent
-prepares the reviewable root and summary. No real provisioning is proved.
+prepares the reviewable root and summary. A supervised private place completed
+the staged setup and private canary checks recorded in [the trial](PROVEN.md).
 Ask: Create a single-use, pre-approved key for `tag:server`, not an ephemeral
 node, with the shortest available expiry that covers apply. Use one day,
 Tailscale's shortest option, and record the actual expiry in setup settings. The pinned provider cannot accept an
@@ -150,8 +156,9 @@ registration, firewall closure, registration ports and read-back. A loopback
 stand-in that follows the 4.7.5 controllers for each route the kit calls runs
 every Coolify stage through the real transport, including the refused raw
 Compose, the dropped flags, key-only variable lookup and duplicate-create
-conflicts. Protection removals cover the tested guards. No provider account or
-real Coolify is used.
+conflicts. Protection removals cover the tested guards. These transport tests
+use local stand-ins. The supervised private trial also completed the real
+staged Coolify setup, recorded separately in [the trial](PROVEN.md).
 Script: `scripts/setup.py`, `scripts/lane.py`, `scripts/api.py`.
 Who runs it: The person approves each effect and keeps the protected file; missing values use terminal prompts.
 Ask: Review the tailnet policy, OAuth client abilities and who gains access
@@ -201,9 +208,9 @@ name, non-destroy or extra plan actions, missing resources and remaining volumes
 `place-retirement.sh` runs full and partial retirement through the setup
 command and checks the progress outcome, unchanged receipts and the refusals
 of a new create for an applied place.
-The shared gate checks the actual encrypted plan approval. No real retirement
-has been run. There is no export path for tools in this slice; retirement
-refuses a record with tools.
+The shared gate checks the actual encrypted plan approval. Retirement of the
+current private trial place remains pending. The place wrapper refuses a
+record containing tools; its retirement procedure covers an empty place.
 Script: `scripts/retire.py`, `scripts/place.py`; `setup-hosting/scripts/approval_gate.py plan-destroy`.
 Who runs it: The person types the name and approves the destroy plan separately.
 Ask: Review leftovers in Hetzner and the machine in Tailscale before removing
@@ -212,8 +219,9 @@ anything else. Keep the encrypted state and its key for recovery.
 ### Release and rollback facts
 
 The pins were checked on 16 November 2026 against Coolify's stable release.
-The kit's REST requests were checked against the Coolify 4.7.5 source, not a
-real Coolify instance. [Sources](https://github.com/gwpicard/ai-host-kit/blob/main/docs/SOURCES.md#coolify-access-route)
+The kit's REST contracts were checked against the Coolify 4.7.5 source.
+The supervised private trial also exercised the selected live operations
+recorded in [the trial](PROVEN.md). [Sources](https://github.com/gwpicard/ai-host-kit/blob/main/docs/SOURCES.md#coolify-access-route)
 records why the kit calls the API directly rather than through an MCP server.
 
 Coolify 4.7.5's tagged OpenAPI documents `GET /applications/{uuid}/rollback-images`
@@ -221,8 +229,36 @@ and `POST /applications/{uuid}/rollback`. The read returns `current` and `images
 each image has a `tag`, `created_at`, `is_current` and `source`. The write takes
 `commit`, which must identify an available rollback image or a successful
 production deployment, and returns a queued `deployment_uuid`. Tagged routes
-require `read` for the list and `deploy` for rollback. This confirms API facts;
-no application rollback or recovery drill has been performed.
+require `read` for the list and `deploy` for rollback. These routes describe Coolify application resources. The private template runs as a
+Coolify Compose service. Its read-only `change-live/scripts/rollback_readiness.py`
+checks the instance identity, running web and worker image IDs, build labels,
+Git ancestry and matching committed SQL and job declarations across the two
+verified releases. With one release it reports the missing previous target.
+For this private service, the procedure in `change-live/private-update.md`
+reviews the exact Compose definition and restart separately. It checks the
+current database and both images before either operation and records the
+target after the private HTTPS health endpoint and both running roles agree.
+The fixture rehearses a release and rollback on the same service. The
+supervised private trial also returned both roles to the retained original
+image and verified the database, worker and existing viewer session.
+[The recorded trial](PROVEN.md) gives that change and its limits.
+A current image observation does not establish a retention policy, and a
+matching SQL ledger does not establish application compatibility.
+
+### Private pull request previews
+
+The sibling go-live skill's `hosted-preview.md` describes the private route:
+an isolated PostgreSQL database, separate role files, a dedicated file bucket,
+and web and worker roles behind an independent password gate. Application
+sign-in remains a separate invited-email check. The recorded trial owns which
+outcomes have been verified; the recipe does not infer a company-directory run.
+
+Closure is supervised. The operator runs `close-if-finished` to check the
+selected revision. The database `watch` command checks only while its process
+is running; no persistent watcher is installed. Service and database retirement
+require their separate approvals and final absence checks. Stopping a preview
+does not remove its retained volume or files. Bucket retention remains a
+separate decision.
 
 
 ## Residency
@@ -230,8 +266,101 @@ no application rollback or recovery drill has been performed.
 Capabilities: `residency`
 
 How it works: The rented server module accepts German and Finnish locations.
-The checked planning facts give no UK location.
-How it is checked: Local fit checks report the UK shortfall; module validation
-refuses other locations. Placement of actual data has not been checked.
-Script: `tofu/hetzner-server/main.tf`.
-Who runs it: The maintainer runs mocks; actual placement needs a real run.
+The checked planning facts give no UK location. The trial server and object
+stores were in Germany.
+
+Local fit checks report the UK shortfall, and `tofu/hetzner-server/main.tf`
+refuses other locations. The operator checks each actual destination. Mail
+processing, readers and other destinations need their own checks before a
+whole-system EU residency claim. EU residency remains unknown in the fit report.
+
+
+## Going live
+
+Capabilities: `image.dockerfile`, `processes.web.command`, `processes.web.port`, `processes.worker.command`, `processes.migrate.command`, `processes.migrate.when`, `postgres.min_major`, `postgres.roles.migrate`, `postgres.roles.app`, `limits.outbound_internet`
+
+The checked template has a `Dockerfile`, commands `web`, `worker` and `migrate`,
+a web port of 3000 and migrations before release. The sibling go-live skill's
+`scripts/build_image.py`, `scripts/runtime_plan.py` and `scripts/runtime_check.py`
+bind the committed image and running roles to the reviewed deployment. The
+private trial ran both roles, applied its migrations and verified their health.
+
+`scripts/postgres.py` provisions PostgreSQL 17 and refuses additional extensions.
+PostgreSQL 17 meets a minimum-major requirement of 17 or lower. The measured
+migration role owns its schema, and the application role has neither ownership
+nor bypass-RLS authority. The provisioning plan requires an empty extension list.
+The newer authentication-role fields remain unknown in the fit report.
+
+The server exercised outbound SMTP and object-storage requests. The outbound
+internet declaration describes that available connection. Configuration names,
+request durations, memory limits and access to a particular external service
+need their own checks. The operator reviews each build, migration and release
+before the corresponding change.
+
+## Health
+
+Capabilities: `health.path`, `health.checks`, `health.commit_env`
+
+The measured shape is `/api/health`, the ordered checks `database` and `worker`,
+and the commit environment name `SOURCE_COMMIT`. The sibling check-live skill's
+`scripts/tool_health.py` reads these observations. The deployed trial reported
+the selected application commit, its database connection and a fresh worker
+heartbeat. The operator can repeat this read after a release. Other health
+paths and check combinations retain their explicit fit conditions.
+
+## Files
+
+Capabilities: `files.port`, `files.buckets.*.private`, `files.buckets.*.link_minutes`
+
+The private route uses S3 with a separate private application bucket. The
+sibling go-live skill's `scripts/files.py` verifies its dedicated key and bucket
+before a private write and signed read. The trial checked private reads,
+anonymous refusal and expiry refusal. Its signed link lasted 60 seconds, so
+the lifetime declaration is limited to one minute.
+
+The operator approves the named bucket and its credential. Logical bucket
+names and other storage adapters remain unknown. These declarations describe
+application file access. Recurring protection of every file, retention and a
+shared recovery point with the database still require their own verification.
+
+## Email
+
+Capabilities: `email.transport`, `email.inbound`
+
+The trial delivered an invited sign-in link through outbound SMTP. The sibling
+go-live skill's `scripts/runtime_profile.py` requires SMTP settings and refuses
+an inbound-mail requirement. The declared route has `email.inbound` set to
+false. The operator supplies the provider and sender through protected runtime
+settings. Sender-domain support and mail processing residency remain unknown.
+
+## Jobs
+
+Capabilities: `jobs.library`, `jobs.runner`
+
+The measured route uses pg-boss with a separate worker. The trial completed a
+document job and recorded its effect once in PostgreSQL. The sibling go-live
+skill's `scripts/runtime_profile.py` selects the worker mode, and
+`scripts/runtime_check.py` reads its heartbeat. The operator checks both the
+job's effect and worker health. Job durations and recurring schedules remain
+unknown.
+
+## Sign-in
+
+Capabilities: `sign_in.outsiders`
+
+The measured outsider route is an invited email link with outbound SMTP.
+The trial admitted its invited viewer, refused signed-out requests and refused
+an uninvited address. The application requires a current administrator-created
+invitation. The operator checks entry with the intended account and refusal
+with a separate outside account. Corporate directory fields remain unknown.
+Google Workspace and Microsoft Entra remain experimental and unverified.
+
+## Access
+
+Capabilities: `access`
+
+The measured service has private tailnet HTTPS and no public application port.
+The recipe's `scripts/check.py` reads the place, and the sibling check-live
+skill reads the application endpoint. Existing tailnet policy decides which
+devices can reach it, and application sign-in controls data access. The operator
+checks those two boundaries. Public service access remains unknown.

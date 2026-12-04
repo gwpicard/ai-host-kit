@@ -119,10 +119,21 @@ def environment(work):
     original_run=subprocess.run;seen=[]
     tools=work/'bin';tools.mkdir()
     child=tools/'tailscale'
-    child.write_text('#!'+sys.executable+'\nimport os,sys\nassert set(os.environ) <= {"PATH", "HOME", "LC_CTYPE"} and os.environ["HOME"]\nassert "docker restart coolify" in sys.stdin.read()\n')
+    child.write_text('#!'+sys.executable+'''
+import os,sys
+allowed = {"PATH", "HOME", "LC_CTYPE"}
+if sys.platform == "darwin":
+    # Framework Python can add the user's text encoding during startup.
+    allowed.add("__CF_USER_TEXT_ENCODING")
+assert set(os.environ) <= allowed and os.environ["HOME"]
+assert "docker restart coolify" in sys.stdin.read()
+''')
     child.chmod(0o755)
     def ssh(command,**kwargs):
         if command[0]=='tailscale':
+            # Inspect the values supplied by the kit before Python adds its locale.
+            assert kwargs['env'] == {'PATH':os.environ['PATH'],
+                                     'HOME':os.environ.get('HOME') or os.path.expanduser('~')}
             result=original_run(command,**kwargs);seen.append(result.returncode);svc.closed=True
             return result
         return original_run(command,**kwargs)

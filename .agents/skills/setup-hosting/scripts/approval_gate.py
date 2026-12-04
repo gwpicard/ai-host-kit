@@ -719,14 +719,20 @@ def typed(tty, prompt, optional=False, expected=None):
         tty.write(prompt if attempt == 0 else 'The value was empty. Try once more: ' + prompt)
         tty.flush()
         try:
-            answer = tty.readline(502).rstrip('\r\n')
+            answer = tty.readline(514).rstrip('\r\n')
+        except UnicodeError:
+            raise InputRefused('Paste a single-line text value in the terminal encoding.') from None
         finally:
+            termios.tcflush(tty.fileno(), termios.TCIFLUSH)
             termios.tcsetattr(tty.fileno(), termios.TCSANOW, old)
             tty.write('\n')
             tty.flush()
+        if answer.startswith('\x1b[200~') and answer.endswith('\x1b[201~'):
+            answer = answer[6:-6]
+        if len(answer) > 500 or any(not char.isprintable() for char in answer):
+            raise InputRefused('Paste one complete single-line value. Terminal control characters were refused.')
         if answer:
-            suffix = answer[-4:] if len(answer) > 4 and all(c.isprintable() for c in answer) else '<withheld>'
-            tty.write('Length: ' + str(len(answer)) + '; last four: ' + suffix + '\n')
+            tty.write('Hidden value received.\n')
             tty.flush()
             return answer
     raise InputRefused('A required hidden value was empty after two prompts. No input was accepted.')
@@ -1016,7 +1022,7 @@ class Arguments(argparse.ArgumentParser):
 
 
 def effect_sha(effect):
-    if (not isinstance(effect, dict) or effect.get('action') not in ('set-lane', 'register-docktail', 'claim-admin', 'place-claim', 'place-project', 'place-docktail', 'place-oauth-id', 'place-oauth-secret', 'place-start-docktail', 'place-register', 'place-start-register', 'place-record', 'place-recover-claim', 'place-recover-oauth', 'place-abandon')
+    if (not isinstance(effect, dict) or effect.get('action') not in ('set-lane', 'register-docktail', 'claim-admin', 'place-claim', 'place-project', 'place-docktail', 'place-oauth-id', 'place-oauth-secret', 'place-start-docktail', 'place-register', 'place-start-register', 'place-record', 'place-recover-claim', 'place-recover-oauth', 'place-abandon', 'tool-build-image', 'tool-create-postgres', 'tool-reserve-preview-database', 'tool-run-preview-database', 'tool-migrate-preview-database', 'tool-retire-preview-database', 'tool-stage-private-preview-settings', 'tool-create-private-preview', 'tool-start-private-preview', 'tool-retire-private-preview', 'tool-amend-private-preview-smtp', 'tool-schedule-backup', 'tool-backup-file', 'tool-export-file', 'tool-export-database', 'tool-run-restore-reader', 'tool-migrate-postgres', 'tool-release-definition', 'tool-release-restart', 'tool-rollback-definition', 'tool-rollback-restart', 'tool-create-runtime-service', 'tool-start-runtime-service', 'tool-stage-runtime-settings', 'tool-resume-runtime-settings', 'tool-stage-db-credentials', 'tool-resume-db-credentials', 'tool-check-files', 'tool-clean-files', 'tool-rehearse-release')
             or not isinstance(effect.get('effect'), str) or not effect['effect']
             or not re.fullmatch(r'[0-9a-f]{64}', effect.get('place_sha256', ''))
             or ('progress_sha256' in effect and not re.fullmatch(r'[0-9a-f]{64}', effect['progress_sha256']))
