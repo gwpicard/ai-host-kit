@@ -49,13 +49,13 @@ def select(args):
     return place, target, S3(endpoint,args.region,pair), S3(backend['endpoint'],backend['region'],pair)
 
 
-def send(request):
+def send(request, limit=4096):
     if any(os.environ.get(k) for k in ('SSL_CERT_FILE','SSL_CERT_DIR')):
         raise pg.Refused('Remove inherited TLS certificate overrides before the storage check.')
     opener = build_opener(ProxyHandler({}), NoRedirect())
     try:
         with opener.open(request,timeout=20) as reply:
-            return reply.status, reply.headers, reply.read(4097)
+            return reply.status, reply.headers, reply.read(limit + 1)
     except HTTPError as exc:
         with exc:
             return exc.code, exc.headers, b''

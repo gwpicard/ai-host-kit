@@ -104,14 +104,17 @@ else:
 """
 
 
-def marker(place, binding, stage):
+def claim_marker(place, slot, digest, stage):
     infra = place['infrastructure']
-    args = ['python3', '-c', MARKER, stage, str(infra['server_id']), pg.identity(binding['database_uuid']),
-            pg.fingerprint(binding)]
+    args = ['python3', '-c', MARKER, stage, str(infra['server_id']), pg.identity(slot), digest]
     host = 'root@' + pg.tailnet_address(infra['tailnet_ipv4'])
     result = subprocess.run(['tailscale', 'ssh', host, shlex.join(args)], stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=pg.tailscale_env(), timeout=20)
-    pg.require(result.returncode == 0, 'Could not verify the one-use schedule marker on this server. Inspect the attempt.')
+    pg.require(result.returncode == 0, 'Could not verify the one-use backup marker on this server. Inspect the attempt.')
+
+
+def marker(place, binding, stage):
+    claim_marker(place, binding['database_uuid'], pg.fingerprint(binding), stage)
 
 
 def create(place, api, binding, path):

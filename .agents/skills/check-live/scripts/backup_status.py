@@ -87,22 +87,7 @@ def versioning(app, bucket, region, send):
                'Versioning is missing, suspended or unreadable on the selected backup bucket.')
 
 
-def retained_object(client, storage, target, database_uuid, execution, send):
-    # Coolify 4.7.5 stores the absolute dump filename. Both S3 upload paths
-    # use that filename as the object key after removing its leading slash.
-    run = pg.identity(execution['uuid'])
-    database_folder = target['name'] + '-' + pg.identity(database_uuid)
-    pattern = (r'/data/coolify/backups/databases/[a-z0-9-]+-[0-9]+/' + re.escape(database_folder) +
-               '/pg-dump-' + re.escape(target['postgres_db']) + r'-[0-9]{10,12}-' + re.escape(run) + r'\.dmp')
-    filename = execution.get('filename')
-    pg.require(isinstance(filename, str) and len(filename) <= 1024 and re.fullmatch(pattern, filename),
-               'The dump filename does not identify this PostgreSQL database and backup execution.')
-    key = filename[1:]
-    bucket = storage['bucket']
-    started = timestamp(execution['created_at'])
-    finished = timestamp(execution['finished_at'])
-    pg.require(timestamp(storage['updated_at']) <= finished,
-               'The storage connection changed after the Coolify backup execution.')
+def listed_version(client, bucket, key, send, *, allow_absent=False):
     query = {'versions': '', 'prefix': key, 'max-keys': '2'}
     code, _, data = send(client.request('GET', bucket, query=query))
     pg.require(code == 200 and 0 < len(data) <= 4096 and b'<!' not in data,
@@ -120,19 +105,44 @@ def retained_object(client, storage, target, database_uuid, execution, send):
 
     versions = tree.findall(ns + 'Version')
     pg.require(field(tree, 'Name') == bucket and field(tree, 'Prefix') == key and
-               field(tree, 'IsTruncated') == 'false' and len(versions) == 1 and
+               field(tree, 'IsTruncated') == 'false' and len(versions) <= 1 and
                not tree.findall(ns + 'DeleteMarker') and not tree.findall(ns + 'CommonPrefixes'),
                'Expected one retained backup version in the selected bucket with no deletion or incomplete listing.')
+    if allow_absent and not versions:
+        return None
+    pg.require(versions, 'There is no retained backup version for this key.')
     version = versions[0]
     version_id = field(version, 'VersionId')
     etag = field(version, 'ETag')
-    size = str(execution['size'])
+    size = field(version, 'Size')
     modified = timestamp(field(version, 'LastModified'))
     pg.require(field(version, 'Key') == key and field(version, 'IsLatest') == 'true' and
                re.fullmatch(r'[A-Za-z0-9._+/=-]{1,256}', version_id) and version_id != 'null' and
-               field(version, 'Size') == size and started.replace(microsecond=0) <= modified <= finished and
+               re.fullmatch(r'[0-9]{1,20}', size) and
                re.fullmatch(r'"[\x21\x23-\x7e]{1,128}"', etag),
-               'The stored version, key, size or modification time does not match the Coolify execution.')
+               'The selected object version has invalid key, size or version metadata.')
+    return version_id, size, modified, etag
+
+
+def retained_object(client, storage, target, database_uuid, execution, send):
+    # Coolify 4.7.5 stores the absolute dump filename. Both S3 upload paths
+    # use that filename as the object key after removing its leading slash.
+    run = pg.identity(execution['uuid'])
+    database_folder = target['name'] + '-' + pg.identity(database_uuid)
+    pattern = (r'/data/coolify/backups/databases/[a-z0-9-]+-[0-9]+/' + re.escape(database_folder) +
+               '/pg-dump-' + re.escape(target['postgres_db']) + r'-[0-9]{10,12}-' + re.escape(run) + r'\.dmp')
+    filename = execution.get('filename')
+    pg.require(isinstance(filename, str) and len(filename) <= 1024 and re.fullmatch(pattern, filename),
+               'The dump filename does not identify this PostgreSQL database and backup execution.')
+    key = filename[1:]
+    bucket = storage['bucket']
+    started = timestamp(execution['created_at'])
+    finished = timestamp(execution['finished_at'])
+    pg.require(timestamp(storage['updated_at']) <= finished,
+               'The storage connection changed after the Coolify backup execution.')
+    version_id, size, modified, etag = listed_version(client, bucket, key, send)
+    pg.require(size == str(execution['size']) and started.replace(microsecond=0) <= modified <= finished,
+               'The stored size or modification time does not match the Coolify execution.')
     # Confirm the named version is readable and still current. Neither read
     # downloads dump content. An S3 ETag need not be a digest of those bytes.
     for selector in ({'versionId': version_id}, {}):
