@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import shutil
+import subprocess
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -130,7 +131,7 @@ def exercise(folder):
             return stack.enter_context(patch.object(obj, name, **kwargs))
 
         pulls = mock(preview, 'pull_state', return_value=('fixture/tool', pr))
-        mock(preview.migrate, 'committed_inputs', return_value=(tool, {}))
+        mock(preview, 'committed_handover', return_value=tool)
         target_loader = mock(pg, 'load_target', return_value=(place, api, live))
         mock(pg, 'verify', side_effect=verified)
         mock(pg, 'place_lock', return_value=nullcontext())
@@ -275,6 +276,35 @@ def exercise(folder):
                 api.coolify_write('POST', 'databases/postgresql', dict(preview.body_for(saved), **invalid))
 
 
+def generic_tool(repo):
+    git = ['git', '-C', str(repo)]
+
+    def run(*args):
+        return subprocess.check_output(git + list(args), stderr=subprocess.DEVNULL).decode().strip()
+
+    run('init', '--quiet')
+    run('config', 'user.name', 'Fixture')
+    run('config', 'user.email', 'fixture@example.invalid')
+    run('config', 'core.hooksPath', '/dev/null')
+    handover_file = repo / 'hosting/handover.json'
+    handover_file.parent.mkdir()
+    original = json.loads((ROOT / '.agents/tests/fixtures/contracts/handover/valid.json').read_text())
+    handover_file.write_text(json.dumps(original))
+    run('add', '--', 'hosting/handover.json')
+    run('commit', '--quiet', '-m', 'Original handover without starter migration files')
+    head = run('rev-parse', 'HEAD')
+    handover_file.write_text('invalid worktree contents')
+    assert preview.committed_handover(repo, head) == original
+    handover_file.unlink()
+    handover_file.symlink_to('somewhere-else')
+    run('add', '--', 'hosting/handover.json')
+    run('commit', '--quiet', '-m', 'Redirected handover')
+    with test.assertRaises(pg.Refused):
+        preview.committed_handover(repo, run('rev-parse', 'HEAD'))
+
+
+with tempfile.TemporaryDirectory() as generic:
+    generic_tool(Path(generic))
 with tempfile.TemporaryDirectory() as work:
     exercise(Path(work))
 with patch.object(pg, 'tailscale_env', return_value={}), patch.object(preview.subprocess, 'run') as ssh:

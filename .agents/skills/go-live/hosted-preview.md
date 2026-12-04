@@ -1,6 +1,6 @@
 # Reserve a database for a hosted pull request preview
 
-Use this stage when the handover requests previews with separate databases. You need the open GitHub pull request, its full head commit, the verified private live database receipt and an existing non-production Coolify environment for previews. Choose an environment dedicated to previews. The kit reads the live database identity so it can exclude it from the reservation. It does not read or copy application rows.
+Use this stage when the handover requests previews with separate databases. You need the open GitHub pull request, its full head commit, the verified private live database receipt and an existing non-production Coolify environment for previews. Choose an environment dedicated to previews. The kit reads the committed handover (up to 1 MiB) directly from Git. It reads the live database identity so it can exclude it from the reservation. It does not read or copy application rows.
 
 Run this from the Host Kit Python environment. The plan reads GitHub and Coolify, checks the live database, and records the proposed preview resource beside the private place record.
 
