@@ -51,18 +51,19 @@ claude plugin update ai-host-kit@ai-host-kit --scope local
 ```
 
 For Codex, Cursor, Gemini CLI and other coding agents, check which project
-skills you already have with `npx skills@1.7.6 list --json`. If this is a
+skills you already have with `npx skills@1.10.1 list --json`. This route needs
+Node.js 22.20 or newer and npm. If this is a
 new project or your five-command Build Kit has no `/setup-hosting`, install
 all four Host Kit commands:
 
 ```sh
-npx skills@1.7.6 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit
 ```
 
 If Build Kit already supplies `/setup-hosting`, leave its command in place:
 
 ```sh
-npx skills@1.7.6 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit
 ```
 
 See [compatibility](docs/COMPATIBILITY.md) for updates and supported agents.

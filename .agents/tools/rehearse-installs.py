@@ -11,7 +11,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[2]
 COMMANDS = {'setup-hosting', 'go-live', 'check-live', 'change-live'}
 BUILD_COMMANDS = {'setup-ai-build-kit', 'shape', 'implement', 'maintain', 'what-now'}
-INSTALLER = 'skills@1.7.6'
+INSTALLER = 'skills@1.10.1'
 
 
 def require(condition, message):

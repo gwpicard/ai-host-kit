@@ -48,20 +48,21 @@ claude plugin install ai-host-kit@ai-host-kit --scope local
 
 ## Shared skills installer
 
-Run `npx skills@1.7.6 list --json` in your project and look for the
+This route needs Node.js 22.20 or newer and npm. Run
+`npx skills@1.10.1 list --json` in your project and look for the
 `setup-hosting` entry. Its `source` tells you who supplied the command.
 For a new project, a five-command Build Kit project without that entry, or
 an update to a copy supplied by Host Kit, run:
 
 ```sh
-npx skills@1.7.6 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit
 ```
 
 A six-command Build Kit project already has its own `/setup-hosting`. Keep
 that copy and install the other three commands and their `host-fit` dependency:
 
 ```sh
-npx skills@1.7.6 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit
 ```
 
 If you maintain a local `setup-hosting` skill, the three-command selection
@@ -75,8 +76,13 @@ separate Codex command adapter.
 Both commands select the published `stable` branch. To update to a later
 release, run the command for the skills your project has at that point.
 
-The pinned installer's [selection code](https://github.com/vercel-labs/skills/blob/v1.7.6/src/add.ts)
-and [destination code](https://github.com/vercel-labs/skills/blob/v1.7.6/src/installer.ts)
+Keep `skills-lock.json` when updating. Version 1.10.1 reads the older version 1
+lock format and writes version 2, which current Build Kit installations also
+use. Version 1.7.6 cannot read a version 2 lock. Use the commands above rather
+than deleting or downgrading the project's lock.
+
+The pinned installer's [selection code](https://github.com/vercel-labs/skills/blob/v1.10.1/src/commands/add/add.ts)
+and [destination code](https://github.com/vercel-labs/skills/blob/v1.10.1/src/agents/installer.ts)
 define this behaviour. Do not select all skills with `--skill '*'` beside a
 Build Kit release that still has `/setup-hosting`.
 
@@ -104,7 +110,7 @@ python3 .agents/tools/rehearse-installs.py /path/to/six-command-build /private/t
 python3 .agents/tools/rehearse-installs.py /path/to/five-command-build /private/tmp/host-kit-split
 ```
 
-This needs Node.js, npm and Claude Code. npm downloads the pinned installer.
+This needs Node.js 22.20 or newer, npm and Claude Code. npm downloads the pinned installer.
 To repeat the check offline, pass `--offline-cache` with the `npm-cache`
 folder from a successful run. Each run copies tracked files to throwaway
 folders and isolates Claude configuration and the npm cache.
