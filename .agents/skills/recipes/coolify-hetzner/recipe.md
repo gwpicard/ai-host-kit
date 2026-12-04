@@ -11,7 +11,8 @@ Provisioning: tofu/hetzner-server
 Regions: Germany and Finland for this server and object storage pair
 
 This recipe stays off the proven menu until its complete real-run record is
-accepted. There is no `PROVEN.md`. The conditional declarations in
+accepted. [The recorded trial](PROVEN.md) retains the completed stages and the
+pending hosted preview. The conditional declarations in
 `capabilities.json` cover the measured private template values described below.
 Other requirements remain unknown. Release acceptance targets private
 invited-email access. Google Workspace and Microsoft Entra
@@ -72,7 +73,8 @@ shortest option. The kit cannot infer key settings from the opaque auth key. Rem
 these guards and the summary warning.
 Script: `tofu/hetzner-server/main.tf`, `tofu/hetzner-server/cloud-init.sh`.
 Who runs it: The person supplies keys and approves the saved plan. The agent
-prepares the reviewable root and summary. No real provisioning is proved.
+prepares the reviewable root and summary. A supervised private place completed
+the staged setup and private canary checks recorded in [the trial](PROVEN.md).
 Ask: Create a single-use, pre-approved key for `tag:server`, not an ephemeral
 node, with the shortest available expiry that covers apply. Use one day,
 Tailscale's shortest option, and record the actual expiry in setup settings. The pinned provider cannot accept an
@@ -154,8 +156,9 @@ registration, firewall closure, registration ports and read-back. A loopback
 stand-in that follows the 4.7.5 controllers for each route the kit calls runs
 every Coolify stage through the real transport, including the refused raw
 Compose, the dropped flags, key-only variable lookup and duplicate-create
-conflicts. Protection removals cover the tested guards. No provider account or
-real Coolify is used.
+conflicts. Protection removals cover the tested guards. These transport tests
+use local stand-ins. The supervised private trial also completed the real
+staged Coolify setup, recorded separately in [the trial](PROVEN.md).
 Script: `scripts/setup.py`, `scripts/lane.py`, `scripts/api.py`.
 Who runs it: The person approves each effect and keeps the protected file; missing values use terminal prompts.
 Ask: Review the tailnet policy, OAuth client abilities and who gains access
@@ -205,9 +208,9 @@ name, non-destroy or extra plan actions, missing resources and remaining volumes
 `place-retirement.sh` runs full and partial retirement through the setup
 command and checks the progress outcome, unchanged receipts and the refusals
 of a new create for an applied place.
-The shared gate checks the actual encrypted plan approval. No real retirement
-has been run. There is no export path for tools in this slice; retirement
-refuses a record with tools.
+The shared gate checks the actual encrypted plan approval. Retirement of the
+current private trial place remains pending. The place wrapper refuses a
+record containing tools; its retirement procedure covers an empty place.
 Script: `scripts/retire.py`, `scripts/place.py`; `setup-hosting/scripts/approval_gate.py plan-destroy`.
 Who runs it: The person types the name and approves the destroy plan separately.
 Ask: Review leftovers in Hetzner and the machine in Tailscale before removing
@@ -225,8 +228,7 @@ and `POST /applications/{uuid}/rollback`. The read returns `current` and `images
 each image has a `tag`, `created_at`, `is_current` and `source`. The write takes
 `commit`, which must identify an available rollback image or a successful
 production deployment, and returns a queued `deployment_uuid`. Tagged routes
-require `read` for the list and `deploy` for rollback. This confirms API facts;
-no application rollback has been performed. The private template runs as a
+require `read` for the list and `deploy` for rollback. These routes describe Coolify application resources. The private template runs as a
 Coolify Compose service. Its read-only `change-live/scripts/rollback_readiness.py`
 checks the instance identity, running web and worker image IDs, build labels,
 Git ancestry and matching committed SQL and job declarations across the two
@@ -235,7 +237,10 @@ For this private service, the procedure in `change-live/private-update.md`
 reviews the exact Compose definition and restart separately. It checks the
 current database and both images before either operation and records the
 target after the private HTTPS health endpoint and both running roles agree.
-The fixture rehearses a release and rollback on the same service.
+The fixture rehearses a release and rollback on the same service. The
+supervised private trial also returned both roles to the retained original
+image and verified the database, worker and existing viewer session.
+[The recorded trial](PROVEN.md) gives that change and its limits.
 A current image observation does not establish a retention policy, and a
 matching SQL ledger does not establish application compatibility.
 
