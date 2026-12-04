@@ -154,7 +154,7 @@ def selection(args):
         )
     }
     body.update(
-        name="preview-app-" + pg.fingerprint(plan)[:24],
+        name="pr-" + pg.fingerprint(plan)[:24],
         description="Host Kit private preview " + pg.fingerprint(plan),
         instant_deploy=False,
         connect_to_docker_network=True,

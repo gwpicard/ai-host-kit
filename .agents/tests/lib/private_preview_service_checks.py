@@ -451,6 +451,101 @@ with tempfile.TemporaryDirectory() as work:
             result = self.run_entrypoint(command, stage)
             self.assertEqual(result["actions"], [action])
 
+    def test_real_generated_names_pass_real_validator_for_every_service_action(self):
+        import hashlib
+
+        real_fingerprint = pg.fingerprint
+        failed_plan_fingerprint = (
+            "dbde3418f279658b61aa6d87712cb0294977aedc9e8567786be642fef2047f9e"
+        )
+        with tempfile.TemporaryDirectory() as work:
+            args = SimpleNamespace(
+                stage="plan", repo=Path(work), commit="c" * 40, preview_place=None
+            )
+            place = {"place": {"name": "fixture"}, "infrastructure": {"server_id": 12}}
+            packet = {
+                "binding": "b" * 64,
+                "attempt": "a" * 32,
+                "db_packet": {
+                    "migration": {"uuid": "preview-database", "tag": "image:source"}
+                },
+                "profile": {
+                    "name": "fixture-preview",
+                    "storage": {"bucket": "preview-files"},
+                    "preview": {"image": "node@sha256:" + "a" * 64},
+                },
+            }
+            for index in range(129):
+                plan = {
+                    "binding": {
+                        "commit": args.commit,
+                        "body": {
+                            "server_uuid": "server",
+                            "project_uuid": "project",
+                            "environment_uuid": "preview",
+                            "destination_uuid": "destination",
+                        },
+                    },
+                    "nonce": hashlib.sha256(str(index).encode()).hexdigest(),
+                }
+                digest = (
+                    real_fingerprint(plan) if index < 128 else failed_plan_fingerprint
+                )
+                with patch.object(
+                    preview.prepared,
+                    "selection",
+                    return_value=(
+                        place,
+                        plan,
+                        packet,
+                        [],
+                        Path(work) / "settings.json",
+                        {"state": "verified"},
+                        {"state": "verified"},
+                        {},
+                    ),
+                ), patch.object(
+                    preview.prepared.migration.migrate,
+                    "committed_inputs",
+                    return_value=({}, None),
+                ), patch.object(
+                    pg, "load_target", return_value=(None, object(), None)
+                ), patch.object(
+                    preview.runtime_service, "require_private_server"
+                ), patch.object(
+                    pg,
+                    "fingerprint",
+                    side_effect=lambda value: (
+                        digest if value is plan else real_fingerprint(value)
+                    ),
+                ):
+                    selected = preview.selection(args)
+                body, binding = selected[4], selected[5]
+                self.assertEqual(body["name"], "pr-" + digest[:24])
+                self.assertEqual(len(body["name"]), 27)
+                for kind in ("create", "start", "retire"):
+                    effect = preview.effect(
+                        place,
+                        plan,
+                        packet,
+                        body,
+                        binding,
+                        kind,
+                        None if kind == "create" else "preview-service",
+                    )
+                    self.assertEqual(len(pg.gate.effect_sha(effect)), 64)
+                if index == 128:
+                    unsafe = preview.effect(
+                        place,
+                        plan,
+                        packet,
+                        {**body, "name": "preview-app-" + digest[:24]},
+                        binding,
+                        "create",
+                    )
+                    with self.assertRaises(pg.gate.GateRefused):
+                        pg.gate.effect_sha(unsafe)
+
     def test_real_gate_still_requires_owner_foreground_confirmation(self):
         result = self.run_entrypoint("settings", "apply", write=True)
         self.assertTrue(result["foreground_required"])
