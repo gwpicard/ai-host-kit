@@ -48,16 +48,22 @@ claude plugin marketplace update ai-host-kit
 claude plugin update ai-host-kit@ai-host-kit --scope local
 ```
 
-For Codex, Cursor, Gemini CLI and other coding agents:
+For Codex, Cursor, Gemini CLI and other coding agents, check which project
+skills you already have with `npx skills@1.7.6 list --json`. If this is a
+new project or your five-command Build Kit has no `/setup-hosting`, install
+all four Host Kit commands:
 
 ```sh
-npx skills@1.7.6 add gwpicard/ai-host-kit --skill go-live check-live change-live host-fit
+npx skills@1.7.6 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit
 ```
 
-The shared route leaves out `/setup-hosting` because AI Build Kit still owns
-a skill of that name and the installer would replace it. This temporary limit
-ends when AI Build Kit retires its command. The Claude plugin keeps all four.
-See [compatibility](docs/COMPATIBILITY.md) for updates, the limits and the agent map.
+If Build Kit already supplies `/setup-hosting`, leave its command in place:
+
+```sh
+npx skills@1.7.6 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit
+```
+
+See [compatibility](docs/COMPATIBILITY.md) for updates and supported agents.
 
 ## Credits
 
