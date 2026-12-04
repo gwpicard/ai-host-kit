@@ -1,6 +1,8 @@
 """Check orchestration without Docker. --real exercises the actual saved app against isolated PostgreSQL and S3."""
 
 import argparse
+import base64
+import re
 from contextlib import contextmanager
 import json
 import os
@@ -170,49 +172,53 @@ def real_run(repo, commit, reader_receipt):
     selected = reader.verified(scratch, reader_receipt)
     assert selected["source_commit"] == commit
     owner = "00000000-0000-4000-8000-000000000001"
-    row = "00000000-0000-4000-8000-000000000002"
     obj = secrets.token_bytes(137)
-    scope = app.pg.fingerprint(["s3", "https://fsn1.your-objectstorage.com", "fsn1", "trial-files"])
-    scratch.env["POSTGRES_PASSWORD"] = secrets.token_hex(24)
-    with scratch.container(
-        "source", ["--tmpfs", "/var/lib/postgresql/data:size=400m", "-e", "POSTGRES_PASSWORD"], drill.POSTGRES
-    ) as pg:
-        for attempt in range(60):
-            try:
-                scratch.docker("exec", pg, "pg_isready", "-h", "127.0.0.1", "-U", "postgres")
-                break
-            except drill.Refused:
-                time.sleep(0.5)
-
-        def sql(statement):
-            return scratch.docker(
-                "exec",
-                "-i",
-                pg,
-                "psql",
-                "-X",
-                "-qAt",
-                "-v",
-                "ON_ERROR_STOP=1",
-                "-U",
-                "postgres",
-                "-d",
-                "postgres",
-                data=statement.encode(),
-            )
-
-        sql("CREATE ROLE tool_app; CREATE ROLE tool_owner; CREATE ROLE tool_auth;")
+    scope = app.pg.fingerprint(["s3", "http://127.0.0.1:9000", "us-east-1", "original-files"])
+    with app.cluster(scratch) as services:
+        services.sql("postgres", "CREATE DATABASE original;")
         for name in ("001_records.sql", "002_files.sql", "002_jobs.sql", "002_sign_in.sql"):
-            sql(drill.run(["git", "-C", str(repo), "show", commit + ":db/migrations/" + name]).decode())
-        sql(
-            f"INSERT INTO public.files (id,owner_id,title,storage_scope) VALUES ('{row}','{owner}','Scratch',{repr(scope)});"
+            services.sql(
+                "original",
+                drill.run(["git", "-C", str(repo), "show", commit + ":db/migrations/" + name]).decode(),
+            )
+        app_secret, auth_secret = secrets.token_hex(24), secrets.token_hex(24)
+        services.sql(
+            "postgres",
+            f"ALTER ROLE tool_app LOGIN PASSWORD '{app_secret}'; ALTER ROLE tool_auth LOGIN PASSWORD '{auth_secret}';",
         )
-        row_digest = (
-            sql("SELECT encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') FROM public.files t;")
-            .decode()
-            .strip()
+        services.sql(
+            "original",
+            f"""
+          INSERT INTO sign_in."user"(id,name,email,role,kind) VALUES ('{owner}', 'Trial owner','source@example.invalid','member','outsider');
+          INSERT INTO sign_in.invitations(email,"expiresAt") VALUES ('source@example.invalid',now()+interval '1 hour');
+        """,
         )
-        dump = scratch.docker("exec", pg, "pg_dump", "-U", "postgres", "-Fc", "postgres")
+        drill.expect_object(services, "PUT", "original-files")
+        seed_code = """
+          import {readFileSync} from "node:fs";
+          import {files, signIn, close} from "/app/reader.mjs";
+          try {
+            const member = await signIn("source@example.invalid", "member");
+            const bytes = Buffer.from(readFileSync(0, "utf8"), "base64");
+            const record = await files().save(member, "Disposable recovery test", bytes);
+            if (record.owner_id !== member.userId) throw new Error("owner differs");
+            process.stdout.write(record.id);
+          } finally { await close(); }
+        """
+        with app.runner(services, selected, "original", "original-files", app_secret, auth_secret) as node:
+            row = scratch.docker(
+                "exec", "-i", node, "node", "--input-type=module", "-e", seed_code, data=base64.b64encode(obj)
+            ).decode()
+        assert re.fullmatch(app.pair.UUID, row)
+        row_digest = services.sql(
+            "original",
+            f"SELECT encode(sha256(convert_to(to_jsonb(t)::text,'UTF8')),'hex') FROM public.files t WHERE id='{row}' AND owner_id='{owner}' AND storage_scope='{scope}';",
+        ).decode()
+        assert (
+            re.fullmatch(app.pair.SHA, row_digest)
+            and drill.expect_object(services, "GET", "original-files", "files/" + row) == obj
+        )
+        dump = scratch.docker("exec", services.pg, "pg_dump", "-U", "postgres", "-Fc", "original")
     manifest = dict(
         row_id=row,
         row_key="id",

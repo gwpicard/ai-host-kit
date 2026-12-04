@@ -1,7 +1,7 @@
 """Verify recovered file access through a selected application revision on an isolated local target."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from datetime import datetime, timezone
 import json
 import os
@@ -67,10 +67,32 @@ SELECT count(*) FROM public.files WHERE id='{row_id}'::uuid AND owner_id='{owner
 COMMIT;""",
     )
     require(result == b"1", "Could not relocate the selected owner’s row to the isolated recovery bucket.")
+    request = dict(
+        ownerEmail=owner_email,
+        otherEmail=other_email,
+        uninvitedEmail=no_invite,
+        ownerId=owner,
+        rowId=row_id,
+        sha256=manifest["file_sha256"],
+    )
+    with runner(services, selected, "recovered", bucket, password, auth_password) as reader:
+        output = scratch.docker(
+            "exec", "-i", reader, "node", "/app/reader.mjs", data=json.dumps(request).encode()
+        )
+        require(
+            output.strip() == b"owner-read other-user-refused uninvited-refused",
+            "The application did not establish all three access outcomes.",
+        )
+
+
+@contextmanager
+def runner(services, selected, database, bucket, password, auth_password):
+    scratch = services.scratch
+    endpoint, region = "http://127.0.0.1:9000", "us-east-1"
     # The probe gets only restricted scratch DB accounts and the disposable object store's credentials.
     scratch.env.update(
-        DATABASE_URL=f"postgresql://tool_app:{password}@127.0.0.1:5432/recovered",
-        AUTH_DATABASE_URL=f"postgresql://tool_auth:{auth_password}@127.0.0.1:5432/recovered",
+        DATABASE_URL=f"postgresql://tool_app:{password}@127.0.0.1:5432/{database}",
+        AUTH_DATABASE_URL=f"postgresql://tool_auth:{auth_password}@127.0.0.1:5432/{database}",
         FILES_S3_ENDPOINT=endpoint,
         FILES_S3_BUCKET=bucket,
         FILES_S3_REGION=region,
@@ -96,24 +118,11 @@ COMMIT;""",
     with scratch.container(
         "app", opts, selected["image"], "-e", "setInterval(() => {}, 60000)", join=services.pg
     ) as reader:
-        request = dict(
-            ownerEmail=owner_email,
-            otherEmail=other_email,
-            uninvitedEmail=no_invite,
-            ownerId=owner,
-            rowId=row_id,
-            sha256=manifest["file_sha256"],
-        )
-        output = scratch.docker(
-            "exec", "-i", reader, "node", "/app/reader.mjs", data=json.dumps(request).encode()
-        )
-        require(
-            output.strip() == b"owner-read other-user-refused uninvited-refused",
-            "The application did not establish all three access outcomes.",
-        )
+        yield reader
 
 
-def exercise(scratch, selected, original, manifest, dump, obj):
+@contextmanager
+def cluster(scratch):
     key, password = secrets.token_hex(20), secrets.token_hex(32)
     scratch.env.update(
         RUSTFS_ACCESS_KEY=key,
@@ -167,6 +176,11 @@ def exercise(scratch, selected, original, manifest, dump, obj):
             rules == b"0", "Scratch TCP connections must require passwords before the application can run."
         )
         services.sql("postgres", "CREATE ROLE tool_app; CREATE ROLE tool_owner; CREATE ROLE tool_auth;")
+        yield services
+
+
+def exercise(scratch, selected, original, manifest, dump, obj):
+    with cluster(scratch) as services:
         verify_restores(services, manifest, dump, obj)
         isolated_access(services, selected, original, manifest)
 
