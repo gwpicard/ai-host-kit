@@ -275,8 +275,9 @@ def stable_prose(name, text):
         'README.md': (
         (
             "> **Beta and experimental.** AI Host Kit is under active development. Its\n"
-            "> commands, file formats and host recipes will change without notice, and no\n"
-            "> host is proven yet. Do not rely on it for a tool people depend on.",
+            "> commands, file formats and host recipes will change without notice. Read\n"
+            "> the selected recipe's recorded run and operating limits. Evidence covers only\n"
+            "> its stated scope. Do not rely on it for a tool people depend on.",
             "> **Private hosting and live operations.** Read the selected recipe's recorded\n"
             "> run and operating limits before approving a live service. The supported\n"
             "> sign-in scope is private invited-email access. Google Workspace and\n"
@@ -314,7 +315,8 @@ def stable_prose(name, text):
         ("## Install the beta", "## Install"),
         ),
         'docs/PHILOSOPHY.md': ((
-            "The kit is beta. Local host choice and saved-plan approval tools are built; no host is proven.\n"
+            "The kit is beta. Local host choice and saved-plan approval tools are built.\n"
+            "Recorded recipe runs define their checked outcomes and operating limits.\n"
             "[PROMISES.md](PROMISES.md) records the missing mechanisms; an intention is not\n"
             "a guarantee.",
             "The selected recipe's recorded run defines its verified scope and limits.\n"
@@ -465,7 +467,12 @@ def beta_notice(readme):
     blocks = re.findall(r'^>.*(?:\n>.*)*', readme, re.M)
     for block in blocks:
         words = ' '.join(re.sub(r'^> ?', '', block, flags=re.M).split())
-        if all(phrase in words for phrase in ('Beta and experimental.', 'no host is proven yet', 'Do not rely on it')):
+        required = ('Beta and experimental.',
+                    'commands, file formats and host recipes will change without notice.',
+                    "Read the selected recipe's recorded run and operating limits.",
+                    'Evidence covers only its stated scope.',
+                    'Do not rely on it for a tool people depend on.')
+        if all(phrase in words for phrase in required):
             return True
     return False
 

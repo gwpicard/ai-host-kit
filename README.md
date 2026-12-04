@@ -1,8 +1,9 @@
 # AI Host Kit
 
 > **Beta and experimental.** AI Host Kit is under active development. Its
-> commands, file formats and host recipes will change without notice, and no
-> host is proven yet. Do not rely on it for a tool people depend on.
+> commands, file formats and host recipes will change without notice. Read
+> the selected recipe's recorded run and operating limits. Evidence covers only
+> its stated scope. Do not rely on it for a tool people depend on.
 
 AI Host Kit will put a tool built with [AI Build Kit](https://github.com/gwpicard/ai-build-kit)
 live on the infrastructure you choose, in accounts you or your organisation

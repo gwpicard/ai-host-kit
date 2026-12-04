@@ -68,7 +68,13 @@ def source_rules(work):
     # A line saying beta elsewhere does not replace the warning block.
     mutation('README.md', lambda t: '\n'.join(s for s in t.splitlines() if not s.startswith('>')) + '\nBeta.\n', 'README beta notice is required')
     # A warning hidden in an HTML comment is not visible to readers.
-    mutation('README.md', lambda t: t.replace('> **Beta', '<!--\n> **Beta').replace('> host is proven yet. Do not rely on it for a tool people depend on.', '> host is proven yet. Do not rely on it for a tool people depend on.\n-->'), 'README beta notice is required')
+    mutation('README.md', lambda t: t.replace('> **Beta', '<!--\n> **Beta').replace('> its stated scope. Do not rely on it for a tool people depend on.', '> its stated scope. Do not rely on it for a tool people depend on.\n-->'), 'README beta notice is required')
+    # Keep every beta caution, even after a recipe records a completed run.
+    for phrase in ('commands, file formats and host recipes will change without notice.',
+                   "the selected recipe's recorded run and operating limits.",
+                   'Evidence covers only',
+                   'Do not rely on it for a tool people depend on.'):
+        mutation('README.md', lambda t, phrase=phrase: t.replace(phrase, ''), 'README beta notice is required')
     mutation('README.md', lambda t: t + '\nIssue ' + chr(35) + '7\n', 'issue or pull request number')
     mutation('README.md', lambda t: t + '\nowner/repo' + chr(35) + '7\n', 'issue or pull request number')
     mutation('README.md', lambda t: t + '\nhttps://github.com/example/tool/pull/' + '12345\n', 'issue or pull request number')
@@ -114,7 +120,7 @@ def source_rules(work):
     # Rewrapping the warning preserves it.
     p = tree / 'README.md'
     original = p.read_text()
-    p.write_text(original.replace('and no\n> host is proven yet.', 'and no host is proven yet.'))
+    p.write_text(original.replace('Read\n> the selected recipe', 'Read the selected recipe'))
     run(validator, cwd=tree)
     p.write_text(original)
     # A future stable version may remove the warning, but a different beta cannot.
