@@ -50,7 +50,15 @@ run approval themselves. Never answer a hidden prompt or manufacture approval.
 
 Continue only through the approved saved apply, bootstrap reads, the person's
 first-admin claim, localhost destination discovery and each named Coolify write effect.
-Each write has its own approval. Keep the internal firewall lane closed until
+Before the person creates the Coolify team token, follow the recipe's
+[token save sequence](../host-fit/resources/recipes/coolify-hetzner/setup.md#save-the-new-coolify-team-token).
+Prepare the exact protected file path first. Explain that hidden terminal
+entry does not save the token for later commands, and verify the saved value
+before the person closes its one-time dialog.
+For the native guided route, follow [guided operations](operations.md). After
+bootstrap, `guide --operation` reviews the nine remaining stages as one
+bounded operation. The legacy route keeps its separate write approvals.
+Keep the internal firewall lane closed until
 the claim is read back. Use `lane.py` for a separately approved public-lane
 test. The final record stage preserves the unchanged choice and writes the
 created empty place to `hosting/place-record.json`. On failure, stop and report

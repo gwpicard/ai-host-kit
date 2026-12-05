@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Host Kit native operation approval v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "operation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "kind": {
+      "enum": [
+        "finish-place-v1",
+        "deploy-private-v1"
+      ]
+    },
+    "plan_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "review_sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "approved_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "method": {
+      "const": "foreground-operation"
+    },
+    "confirmation": {
+      "type": "string",
+      "pattern": "^approve [0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}$"
+    },
+    "words": {
+      "type": "string",
+      "maxLength": 2000
+    }
+  },
+  "required": [
+    "schema_version",
+    "operation_id",
+    "kind",
+    "plan_sha256",
+    "review_sha256",
+    "approved_at",
+    "expires_at",
+    "method",
+    "confirmation",
+    "words"
+  ]
+}

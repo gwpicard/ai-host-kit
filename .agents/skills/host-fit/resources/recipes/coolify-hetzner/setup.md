@@ -15,6 +15,20 @@ password or token in that file. Record the actual tailnet key expiry and
 confirm that it uses the shortest available expiry that covers apply: one day,
 Tailscale's shortest option.
 
+## Select a separate Cloud project
+
+Use a separate Hetzner Cloud project for each Place created by this module.
+The module creates a firewall with the fixed name `coolify`; that name must be
+available in the selected project. A different Place name does not rename the
+firewall. Check the selected project and existing resources before planning.
+
+If another Place already uses that firewall name, stop and select a separate
+project and its project-scoped token. Do not delete, import, adopt or rename
+another Place's firewall to make the new plan proceed. Keep each Place's state
+key, ownership labels and saved plans separate. Creating the project and token
+needs the owner's specific approval. It does not replace the separate bucket,
+credential and tailnet access decisions.
+
 Console work has its own approvals. The person approves creating a project
 token for the selected Hetzner project, a storage key for the selected bucket,
 and a single-use, pre-approved `tag:server` Tailscale auth key for a persistent
@@ -61,6 +75,39 @@ person's foreground terminal. When a value is missing and no terminal can ask
 for it, the command names the missing value and stops; it does not ask for
 approval. See the [approval limits](https://github.com/gwpicard/ai-host-kit/blob/main/docs/PROMISES.md#protected-place-secrets)
 for the Claude Code deny rule and the limits of that boundary.
+
+### Save the new Coolify team token
+
+Before the person creates the team token, give them the exact protected file
+path selected by `--secrets`, or by `setup.json` or progress when there is no
+override, and help them open it for editing.
+Copy any command for opening the file before copying the token: copying that
+command replaces the clipboard. The coding agent leaves credential creation,
+copying and editing to the person.
+
+Follow `coolify.team-token` in the console page map for permissions and team
+access. While the one-time token dialog is still open, the person copies the
+token into `COOLIFY_TEAM_TOKEN=` in that protected file, saves it and closes
+the editor. Keep the token dialog open until `secrets-status` reports the
+field set, the native guide shows the authenticated team and the person
+confirms that team. When no guide is running, use an authorised `check-secrets` read instead.
+Do not run `check-secrets` while the guide holds the progress lock. A set field
+alone does not verify the token. Never print the token or put it in chat.
+
+In the native guide, save the token before typing `claimed <place-name>`.
+The guide reloads the protected file after that confirmation. Explain this
+sequence before the person creates the token. A hidden token prompt uses
+the value only for the current process; it does not save it for later checks
+or deployment. Do not describe successful hidden entry as a saved credential.
+
+An already-running legacy claim does not reload the edited file. If it asks
+for the token, paste it at that hidden prompt from the still-open dialog.
+Verify the saved value with `check-secrets` after the stage releases its lock.
+
+If the one-time dialog has closed and the token was not retained, prepare
+one replacement with the same reviewed permissions and team access. Have the
+person save and verify it before closing its dialog. A lost token does not
+require repeating the completed Place setup or administrator claim.
 
 ### Check the protected values
 
@@ -248,6 +295,10 @@ created place, not invented in advance.
    ```
 
    If needed, supply a checked tailnet IPv4 address with `--address`.
+   Immediately after apply, the new node may not have joined yet. If bootstrap
+   reports no matching node, wait for that exact new Place name to appear in
+   the local Tailscale peer list, then repeat only the bootstrap read. Do not
+   apply again or substitute an unchecked address.
    Bootstrap still requires the
    Hetzner instance ID to match, the node name and address to match, the key
    file to be gone, `tag:server`, disabled node-key expiry, Tailscale SSH and
@@ -259,7 +310,15 @@ created place, not invented in advance.
    status; command output is withheld. The kit passes only `PATH` and `HOME`
    to the Tailscale command, which needs `HOME` on macOS.
 
-5. From here, the recommended route is the guided command. It runs every
+5. From here, the native guided operation reviews the nine remaining stages
+   together. Read `setup-hosting/operations.md` beside the installed Host skills,
+   then use `guide --progress "$PROGRESS" --operation` with this recipe's
+   installed setup path. It still pauses for administrator ownership, 2FA and
+   the protected team token. Follow [the token save sequence](#save-the-new-coolify-team-token)
+   before the person confirms the claim. Its fresh hosted proof remains required before
+   advertising the new first-journey approval count.
+
+   The legacy guided command below runs every
    remaining stage in order: the administrator claim, discovery of the
    localhost server and its destination, then `project` through `record`. For
    each stage it prepares the effect, shows it and waits for the person to

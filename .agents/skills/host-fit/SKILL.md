@@ -53,7 +53,7 @@ The report includes the unknowns so the person can inspect the complete
 comparison. Use `fit --handover FILE --recipe HOST` for one recipe on request;
 `--recipe existing` checks an unlisted provider without inventing a recipe.
 `menu` lists only recipes whose `PROVEN.md` meets the [recorded-run format](proof-format.md)
-and reports malformed or incomplete records; today it is empty. Suggestions
+and reports malformed or incomplete records. Report its current result. Suggestions
 from stubs must always be described as not yet proven.
 
 For the chosen host call `warnings` with the handover, recipe and existing
