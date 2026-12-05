@@ -12,6 +12,7 @@ from contextlib import contextmanager, redirect_stdout
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
+from urllib.error import HTTPError
 
 import place_guided_checks as fixture
 import place_operation as operation
@@ -314,6 +315,45 @@ class Checks(unittest.TestCase):
             session.run()
             self.assertEqual(before, self.place.progress.read_bytes())
             self.assertEqual(len(provider.writes), 7)
+        self.runtime_case(exercise)
+
+    def test_cold_claim_waits_for_owner_then_reloads_fresh_instance_token(self):
+        def exercise(session, provider, approvals, confirmations, evidence):
+            from api import hidden_value as protected_input
+            ready = {'owner': False, 'pre_owner_reads': 0, 'old_token_reads': 0, 'claim_prompts': 0}
+            settings = Path(self.place.read()['config']['secrets'])
+            # The earlier Place's token exists when the operation is reviewed.
+            self.assertIn('COOLIFY_TEAM_TOKEN=synthetic-team', settings.read_text())
+            def owner_input(gate, label):
+                if 'type exactly "claimed' in label:
+                    ready['claim_prompts'] += 1
+                    settings.write_text(settings.read_text().replace('COOLIFY_TEAM_TOKEN=synthetic-team',
+                                                                  'COOLIFY_TEAM_TOKEN=fresh-instance-fixture'))
+                    ready['owner'] = True
+                    provider.closed = True
+                    confirmations.append('claim')
+                    return 'claimed test-place'
+                return protected_input(gate, label)
+            def selected_api(record, cloud, token=None):
+                provider.coolify_token = token
+                return provider
+            def read_team():
+                if not ready['owner']:
+                    ready['pre_owner_reads'] += 1
+                    raise HTTPError('http://fixture.invalid/api/v1/team', 401, 'Synthetic unclaimed instance', {}, None)
+                if provider.coolify_token != 'fresh-instance-fixture':
+                    ready['old_token_reads'] += 1
+                    raise HTTPError('http://fixture.invalid/api/v1/team', 401, 'Synthetic old token', {}, None)
+                return dict(provider.team)
+            with patch.object(runtime, 'hidden_value', side_effect=owner_input), \
+                 patch.object(runtime, 'API', side_effect=selected_api), \
+                 patch.object(provider, 'coolify_team', side_effect=read_team):
+                session.run()
+            self.assertEqual(ready, {'owner': True, 'pre_owner_reads': 0, 'old_token_reads': 0, 'claim_prompts': 1})
+            self.assertEqual(self.place.read()['done'], flow.STEPS)
+            self.assertIsNone(self.place.read()['uncertain'])
+            self.assertEqual(len(approvals), 1)
+            self.assertEqual(confirmations, ['claim', 'team'])
         self.runtime_case(exercise)
 
     def test_native_guide_cli_prepares_reviews_and_runs_without_hand_built_stage_arguments(self):

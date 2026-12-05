@@ -351,6 +351,9 @@ class Session:
         return state, completed, api, selected, inputs, values
 
     def claim(self, state, values, *, confirm):
+        if confirm:
+            answer = hidden_value(self.gate, self.flow.claim_label(state['record']['place']['name']))
+            require(answer == 'claimed ' + state['record']['place']['name'], 'Confirm the administrator account you created.')
         # The owner may have saved the new token while creating the account.
         # Reload only through the protected-value reader, never print its file.
         self.configure(state)
@@ -362,8 +365,6 @@ class Session:
         if abilities is not None: token_scopes(abilities)
         else: print('Coolify cannot report the full token scope. Check its selected abilities and team in Coolify.')
         if confirm:
-            answer = hidden_value(self.gate, self.flow.claim_label(state['record']['place']['name']))
-            require(answer == 'claimed ' + state['record']['place']['name'], 'Confirm the administrator account you created.')
             name = current.get('name')
             require(isinstance(name, str) and 0 < len(name) <= 80 and self.gate.safe_words(name),
                     'Coolify returned no safe team name the owner can compare with their instance.')
