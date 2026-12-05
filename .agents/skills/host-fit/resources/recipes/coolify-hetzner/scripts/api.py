@@ -8,7 +8,7 @@ from check import NoRedirect
 from place import Refused, require, tailnet_address
 
 # The kit version, stamped when a release is prepared.
-KIT_VERSION = '0.0.1'
+KIT_VERSION = '1.1.1'
 
 # The Coolify 4.7.5 write routes the kit calls, with the request fields each
 # route reads. The project and service routes answer 422 to any other field.
