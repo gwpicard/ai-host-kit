@@ -40,7 +40,10 @@ class Fixture:
         self.place = {'place': {'name': 'synthetic-place'}, 'infrastructure': {'server_id': 123}}
         self.database = dict(name='demo-postgres', server_uuid='server', project_uuid='project',
                              environment_uuid='environment', destination_uuid='destination')
-        self.profile = {'origin': 'https://demo.synthetic.ts.net', 'staff': 'none'}
+        self.profile = {'origin': 'https://demo.synthetic.ts.net', 'staff': 'none',
+            'storage': {'bucket': 'synthetic-app', 'region': 'fsn1', 'declared': 'uploads'},
+            'shared': {'SMTP_HOST': 'smtp.synthetic.test', 'SMTP_PORT': '587',
+                       'MAIL_FROM': 'private-sender@synthetic.test'}, 'mail_region': 'any'}
         self.source = {'commit': self.args.commit, 'image': self.args.image_id, 'context': op.fingerprint('context')}
         self.selected = dict(place=self.place, tool={'tool': {'name': 'demo'}}, source=self.source,
             profile=self.profile, database=self.database,
@@ -255,6 +258,30 @@ class NativeDeployment(unittest.TestCase):
 
     def tearDown(self):
         self.stack.close(); self.tmp.cleanup()
+
+    def test_owner_review_discloses_selected_destinations_without_private_sender_or_credentials(self):
+        review = self.f.plan['review']
+        for selected in ('synthetic-app', 'fsn1', 'smtp.synthetic.test', '587', 'STARTTLS',
+                         'sender domain synthetic.test', 'any (unrestricted)', 'Web and worker',
+                         'sign-in settings', 'session secret', 'persist on the selected server'):
+            self.assertIn(selected, review['data'])
+        self.assertIn(self.f.source['image'][7:19], review['target'])
+        shown = op.render(self.f.plan)
+        for private in (self.f.profile['shared']['MAIL_FROM'], *self.f.values.values()):
+            self.assertNotIn(private, shown)
+        self.assertEqual([], self.f.writes)
+
+    def test_owner_review_changes_with_selected_mail_residency_and_destinations(self):
+        self.f.profile['mail_region'] = 'eu'
+        self.f.profile['storage'].update(bucket='other-private-app', region='nbg1')
+        self.f.profile['shared']['SMTP_HOST'] = 'mail.other.test'
+        review = deploy.make_plan(self.f.context)['review']['data']
+        for selected in ('other-private-app', 'nbg1', 'mail.other.test', 'residency is eu',
+                         'not independent residency verification'):
+            self.assertIn(selected, review)
+        self.assertNotIn('(unrestricted)', review)
+        self.assertNotIn('private-sender@', review)
+        self.assertEqual([], self.f.writes)
 
     def test_selected_plan_rejects_misleading_review_with_unchanged_bindings(self):
         altered = copy.deepcopy(self.f.plan)

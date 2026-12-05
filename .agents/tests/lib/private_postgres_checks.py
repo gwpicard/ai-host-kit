@@ -136,14 +136,16 @@ with tempfile.TemporaryDirectory() as work:
 case "$*" in
   "inspect --type container database") test "$MODE" != absent ;;
   *PortBindings*) if test "$MODE" = public; then echo 1; else echo 0; fi ;;
-  *NetworkMode*) if test "$MODE" = host; then echo host; else echo bridge; fi ;;
+  *PublishAllPorts*) if test "$MODE" = publish-all; then echo true; else echo false; fi ;;
+  *NetworkMode*) case "$MODE" in host|none) echo "$MODE" ;; *) echo bridge ;; esac ;;
   *Mounts*) if test "$MODE" = bind; then echo bind:true; else echo volume:true; fi ;;
   *State.Health.Status*) if test "$MODE" = starting; then echo starting; else echo healthy; fi ;;
   "exec database psql -X -w -U postgres -d notes -Atc SHOW server_version_num") echo 170012 ;;
   *) exit 99 ;;
 esac
 ''')
-    for mode, status in [('absent', 1), ('public', 41), ('host', 41), ('bind', 42), ('starting', 1), ('ready', 0)]:
+    for mode, status in [('absent', 1), ('public', 41), ('publish-all', 41), ('host', 41),
+                         ('none', 41), ('bind', 42), ('starting', 1), ('ready', 0)]:
         env = dict(os.environ, PATH=work+':'+os.environ['PATH'], MODE=mode)
         result = subprocess.run(['sh', '-c', stage.PROBE, 'probe', '123', 'database', 'notes'],
                                 env=env, capture_output=True)

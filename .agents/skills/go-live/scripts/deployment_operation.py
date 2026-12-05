@@ -113,10 +113,17 @@ def make_plan(context, *, operation_id=None, created_at=None, expires_at=None):
     ]
     review = dict(
         effect='Create the private database, run the committed migrations, check files, stage credentials, then create and start web and worker.',
-        target=f"Tool {selected['tool']['tool']['name']} on {selected['place']['place']['name']}, server {selected['place']['infrastructure']['server_id']}, source {source['commit']}.",
+        target=f"Tool {selected['tool']['tool']['name']} on {selected['place']['place']['name']}, server {selected['place']['infrastructure']['server_id']}, source {source['commit']}, image {source['image'][7:19]}.",
         cost='Use the existing server. A new database volume and storage test use disk and may incur storage and request charges.',
         access=f"Private origin {profile['origin']}. Existing tailnet policy controls reachability. Application sign-in uses {runtime_settings.profile.staff_scope(profile)}.",
-        data='Server and Docker administrators can read staged credentials. Application code can use its database, files and mail. The synthetic file link lasts one minute and matching test bytes are removed.',
+        data=f"Web and worker receive application storage access to {profile['storage']['bucket']} in {profile['storage']['region']} "
+             f"and mail credentials for {profile['shared']['SMTP_HOST']} on port {profile['shared']['SMTP_PORT']} using STARTTLS, "
+             f"with sender domain {profile['shared']['MAIL_FROM'].split('@')[1]}. "
+             f"The declared mail processing residency is {profile['mail_region']}"
+             + (' (unrestricted).' if profile['mail_region'] == 'any' else '. This is a declared region, not independent residency verification.')
+             + ' Both roles receive their restricted database credentials. Web also receives sign-in settings and a generated session secret. '
+               'The values persist on the selected server, where server and Docker administrators can read them. '
+               'The synthetic file link lasts one minute and matching test bytes are removed.',
         irreversible='Database migrations write to the new database. Startup can change data and send mail. Interrupted writes remain uncertain; this operation never blindly repeats them.')
     slot = operation_plan.fingerprint(dict(kind='deploy-private-v1',
             server_id=selected['place']['infrastructure']['server_id'],
