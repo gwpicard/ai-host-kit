@@ -15,6 +15,20 @@ password or token in that file. Record the actual tailnet key expiry and
 confirm that it uses the shortest available expiry that covers apply: one day,
 Tailscale's shortest option.
 
+## Select a separate Cloud project
+
+Use a separate Hetzner Cloud project for each Place created by this module.
+The module creates a firewall with the fixed name `coolify`; that name must be
+available in the selected project. A different Place name does not rename the
+firewall. Check the selected project and existing resources before planning.
+
+If another Place already uses that firewall name, stop and select a separate
+project and its project-scoped token. Do not delete, import, adopt or rename
+another Place's firewall to make the new plan proceed. Keep each Place's state
+key, ownership labels and saved plans separate. Creating the project and token
+needs the owner's specific approval. It does not replace the separate bucket,
+credential and tailnet access decisions.
+
 Console work has its own approvals. The person approves creating a project
 token for the selected Hetzner project, a storage key for the selected bucket,
 and a single-use, pre-approved `tag:server` Tailscale auth key for a persistent
@@ -281,6 +295,10 @@ created place, not invented in advance.
    ```
 
    If needed, supply a checked tailnet IPv4 address with `--address`.
+   Immediately after apply, the new node may not have joined yet. If bootstrap
+   reports no matching node, wait for that exact new Place name to appear in
+   the local Tailscale peer list, then repeat only the bootstrap read. Do not
+   apply again or substitute an unchecked address.
    Bootstrap still requires the
    Hetzner instance ID to match, the node name and address to match, the key
    file to be gone, `tag:server`, disabled node-key expiry, Tailscale SSH and

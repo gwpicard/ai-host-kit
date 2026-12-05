@@ -50,3 +50,56 @@ Google Workspace and Microsoft Entra sign-in remain experimental and
 unverified. Public service access and whole-system EU residency remain unknown.
 The current place's retirement and final provider inventory reconciliation
 remain pending.
+
+## Native first-setup and first-deployment trial
+
+On 5 December 2026, an assembled 1.1.0 candidate from source `64766b1`
+completed fresh private setup and first deployment. The owner entered four
+foreground checksums: one for the exact saved provisioning plan, one for the
+nine-stage finish-Place operation, one for the committed image build and one
+for the seven-stage deployment operation. Both native journals report every
+stage completed under those parent approvals.
+
+The committed application source was `ce0b3fc`. Independent reads verified
+that web and worker used its selected image, role commands, private routing
+labels and read-only credential mounts. The private HTTPS health endpoint
+reported that source, a working database and a fresh worker heartbeat.
+The deployment included the 32-byte private storage test, a signed read,
+one-minute expiry, state-access refusals and removal of the matching bytes.
+
+The four checksums count provisioning through first verified deployment.
+They exclude provider account and project preparation, bucket and credential
+creation, administrator ownership, 2FA, claim and team confirmations,
+application acceptance and later destruction. The existing tailnet policy
+allowed every tailnet device to reach the private origin; invited-email
+application sign-in remained a separate check.
+
+The run was supervised and included interruptions. An initial bootstrap read
+ran before the node joined; a later read verified the joined node and completed
+cloud-init. The owner entered the Coolify team token at a hidden prompt without
+saving it. The owner then created one replacement with the same selected
+permissions, saved it privately and passed an authenticated team read. The
+Place setup was not repeated. The final start waited for its checks and
+completed without a repeated start or reconciliation.
+
+The token-save instruction correction followed this observation. This records
+the frozen candidate actually run, rather than the later documentation and
+release-stamp commits. Source and package checks are separate from this hosted
+observation.
+Four checksums does not mean four owner interactions or an uninterrupted run.
+
+Application acceptance passed. One audited 24-hour viewer invitation led to
+exactly one ten-minute sign-in email, and the browser returned the viewer role.
+Signed-out identity access was refused. A synthetic uninvited request created
+no user or invitation and emitted no mail. One normal document job passed
+through the committed queue and existing separate worker, producing exactly
+one matching durable record owned by the fixed system actor. These application
+checks were separate from the four-checksum count.
+
+This observation does not repeat or expand the earlier backup, restore,
+preview and rollback trials. Their source revisions, selected recovery
+fixture and measured limits remain as recorded above. Google Workspace and
+Microsoft Entra sign-in remain experimental and unverified. Public access,
+whole-system EU residency and a common atomic database/file restore point
+remain unverified. Trial retirement, exclusive credential and storage cleanup,
+and delayed provider billing reconciliation remain separate work.
