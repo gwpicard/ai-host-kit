@@ -22,7 +22,6 @@ judgement a machine cannot make. Shell checks guard boundaries; conversation
 replays will measure behaviour when there is behaviour to test. A host recipe
 needs a recorded real run before it is offered as proven.
 
-The kit is beta. Local host choice and saved-plan approval tools are built.
-Recorded recipe runs define their checked outcomes and operating limits.
-[PROMISES.md](PROMISES.md) records the missing mechanisms; an intention is not
-a guarantee.
+The selected recipe's recorded run defines its verified scope and limits.
+[PROMISES.md](PROMISES.md) distinguishes local protections from broader
+hosting promises. An intention is not a guarantee.
