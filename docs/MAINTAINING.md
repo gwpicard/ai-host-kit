@@ -212,10 +212,22 @@ python3 -B .agents/tools/host-release.py prepare v1.0.1 /private/tmp/ai-host-kit
 ```
 
 The asset folder must be new and outside the source. The helper uses native
-`prepare-stable.sh` semantics, validates the stamped tree, and creates the
+`prepare-stable.sh` semantics. Before selecting a version or previous release
+parent, it reads actual remote main, stable and tags and fetches them without
+force refspecs. The clean checkout must equal that freshly read main. It checks
+the fetched identities against the remote again, including existing tags that
+have no published Release. A stale local stable ref cannot select an older
+release parent. If remote stable is absent, a cached local tracking stable is
+refused rather than silently reused. The refresh permits both refs to be
+absent; this does not add a first-stable publication path to the existing
+verification and promotion stages.
+
+The helper validates the stamped tree and creates the
 allowlisted archive, its SHA-256 file and a source-provenance JSON file. It
 pushes only the new annotated tag and creates a draft Release with those
-three assets and the versioned notes. It does not update stable. It refuses
+three assets and the versioned notes. It checks actual main, stable and tags
+again immediately before the tag push and before draft creation. A detected
+change stops the next upload. It does not update stable. It refuses
 an existing tag, dirty source, missing notes, unknown release category or a
 version that does not increase. The workflow and bootstrap command explicitly
 set the maintainer's author and committer identity; guessed or missing identity
@@ -242,7 +254,7 @@ verified commit is a no-op. A failed verification leaves stable unchanged.
 The release is already public at this point; a red verification does not
 unpublish it. Inspect the failure before any separately approved repair.
 
-These are bounded read-back checks, not an atomic transaction across tags,
+Preparation and promotion use bounded read-back checks, not an atomic transaction across tags,
 Releases, assets and the stable ref. A change after the final remote read is
 still possible. GitHub's non-forcing ref update protects fast-forward ancestry;
 it cannot lock every release object during promotion. Check the final public

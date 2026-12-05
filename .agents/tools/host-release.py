@@ -86,6 +86,48 @@ def refresh_refs(tag, expected):
     require(git('rev-parse', tag + '^{commit}') == expected, 'The fetched tag changed after the remote read.')
 
 
+def preparation_refs():
+    """Read the actual release inputs without relying on cached tracking refs."""
+    refs = {}
+    rows = command(['git', 'ls-remote', '--refs', 'origin',
+                    'refs/heads/main', 'refs/heads/stable', 'refs/tags/*']).decode().splitlines()
+    for row in rows:
+        parts = row.split('\t')
+        require(len(parts) == 2 and COMMIT.fullmatch(parts[0])
+                and (parts[1] in ('refs/heads/main', 'refs/heads/stable')
+                     or parts[1].startswith('refs/tags/')) and parts[1] not in refs,
+                'The remote release refs could not be read unambiguously.')
+        refs[parts[1]] = parts[0]
+    require('refs/heads/main' in refs, 'The actual remote main ref is unavailable.')
+    return refs
+
+
+def check_preparation_refs(expected):
+    require(preparation_refs() == expected,
+            'Remote main, stable or tags changed during preparation; inspect before using a new version.')
+    require(not git('status', '--porcelain') and git('rev-parse', 'HEAD') == expected['refs/heads/main'],
+            'Prepare only clean, current reviewed remote main.')
+    if 'refs/heads/stable' not in expected:
+        require(not git('for-each-ref', '--format=%(objectname)', 'refs/remotes/origin/stable'),
+                'Cached stable exists but actual remote stable is absent; inspect before preparation.')
+    for ref, commit in expected.items():
+        local = ref.replace('refs/heads/', 'refs/remotes/origin/', 1) if ref.startswith('refs/heads/') else ref
+        require(git('rev-parse', '--verify', local) == commit,
+                'A fetched release ref differs from the actual remote ref.')
+
+
+def refresh_preparation_refs():
+    expected = preparation_refs()
+    # No force refspecs: an existing tag cannot be silently replaced. All tags
+    # matter to native version selection, including an unpublished held tag.
+    selected = ['refs/heads/main:refs/remotes/origin/main']
+    if 'refs/heads/stable' in expected:
+        selected.append('refs/heads/stable:refs/remotes/origin/stable')
+    command(['git', 'fetch', '--atomic', '--no-tags', 'origin', *selected, 'refs/tags/*:refs/tags/*'])
+    check_preparation_refs(expected)
+    return expected
+
+
 def identity(tag, expected=None):
     """Prove this tag is exactly native stamping of reviewed main source."""
     version(tag)
@@ -196,14 +238,14 @@ def prepare(tag, output):
     maintainer_identity()
     require(not output.exists() and output.parent.is_dir(), 'Use a new asset folder outside the source.')
     require(ROOT != output and ROOT not in output.parents, 'Assets must be outside the maintainer source.')
-    require(not git('status', '--porcelain') and git('rev-parse', 'HEAD') == git('rev-parse', 'origin/main'),
-            'Prepare only clean, current reviewed origin/main.')
+    refs = refresh_preparation_refs()
     notes = ROOT / 'docs/release-notes' / (tag + '.md')
     require(notes.is_file() and not notes.is_symlink() and notes.read_text().strip(), 'Reviewed versioned release notes are required.')
     require(git('ls-files', '--', str(notes.relative_to(ROOT))) == str(notes.relative_to(ROOT)), 'Release notes must be tracked.')
     command([sys.executable, '-B', '.agents/tools/check-release-categories.py'])
     command([sys.executable, '-B', '.agents/tools/kit.py', 'prepare-stable', tag])
     provenance = identity(tag)
+    tag_object = git('rev-parse', 'refs/tags/' + tag)
     output.mkdir()
     payload = output / 'payload'
     package(provenance['release_commit'], payload)
@@ -218,8 +260,11 @@ def prepare(tag, output):
     provenance.update(archive=archive.name, archive_sha256=sha)
     receipt = output / ('ai-host-kit-' + tag + '.provenance.json')
     receipt.write_text(json.dumps(provenance, indent=2) + '\n')
+    check_preparation_refs(refs)
+    require(git('rev-parse', 'refs/tags/' + tag) == tag_object, 'The prepared local tag changed.')
     # This uploads only the new annotated tag. Preparation never updates stable.
     command(['git', 'push', 'origin', 'refs/tags/' + tag])
+    check_preparation_refs(dict(refs, **{'refs/tags/' + tag: tag_object}))
     gh('release', 'create', tag, '--repo', REPOSITORY, '--verify-tag', '--draft',
        '--target', provenance['release_commit'], '--title', 'AI Host Kit ' + tag,
        '--notes-file', notes, archive, checksum, receipt)

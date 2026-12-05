@@ -227,6 +227,162 @@ class ReleaseChecks(unittest.TestCase):
         with patch.object(M, 'command'), patch.object(M, 'git', return_value='b' * 40):
             with self.assertRaises(ValueError): M.refresh_refs('v1.0.1', self.commit)
 
+    def preparation_fixture(self):
+        """Keep the checkout stale while a disposable bare remote advances."""
+        remote, seed, clone = [self.work / name for name in ('prepare.git', 'seed', 'clone')]
+        seed.mkdir()
+        environment = dict(os.environ, **M.MAINTAINER_IDENTITY)
+        environment.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
+                           PYTHONDONTWRITEBYTECODE='1')
+        def git(folder, *args):
+            return subprocess.check_output(['git', *args], cwd=folder, env=environment,
+                                           stderr=subprocess.DEVNULL).decode().strip()
+        git(self.work, 'init', '-q', '--bare', '-b', 'main', str(remote))
+        git(seed, 'init', '-q', '-b', 'main')
+        for name in [*M.kit.VERSION_FILES, 'README.md', 'docs/PHILOSOPHY.md',
+                     'docs/PROMISES.md', 'docs/COMPATIBILITY.md', '.agents/tools/kit.py']:
+            target = seed / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes((ROOT / name).read_bytes())
+        notes = seed / 'docs/release-notes'
+        notes.mkdir()
+        for tag in ('v1.1.0', 'v1.1.1'):
+            (notes / (tag + '.md')).write_text('Synthetic reviewed release notes.\n')
+        git(seed, 'add', '-A'); git(seed, 'commit', '-qm', 'Synthetic reviewed main')
+        main = git(seed, 'rev-parse', 'HEAD')
+        git(seed, 'remote', 'add', 'origin', str(remote))
+        git(seed, 'update-ref', 'refs/remotes/origin/main', main)
+        def stamp(tag):
+            subprocess.check_output([sys.executable, '-B', '.agents/tools/kit.py', 'prepare-stable', tag],
+                                    cwd=seed, env=environment, stderr=subprocess.DEVNULL)
+            return git(seed, 'rev-parse', tag + '^{commit}')
+        first = stamp('v1.0.0')
+        git(seed, 'push', '-q', 'origin', 'main', first + ':refs/heads/stable', 'refs/tags/v1.0.0')
+        git(self.work, 'clone', '-q', str(remote), str(clone))
+        git(clone, 'update-ref', 'refs/remotes/origin/stable', first)
+        git(seed, 'update-ref', 'refs/remotes/origin/stable', first)
+        current = stamp('v1.0.1')
+        git(seed, 'push', '-q', 'origin', current + ':refs/heads/stable', 'refs/tags/v1.0.1')
+        git(seed, 'update-ref', 'refs/remotes/origin/stable', current)
+        stamp('v1.1.0')
+        git(seed, 'push', '-q', 'origin', 'refs/tags/v1.1.0')
+        return dict(remote=remote, seed=seed, clone=clone, git=git, main=main,
+                    first=first, current=current, environment=environment)
+
+    def prepare_with_fixture(self, fixture, tag='v1.1.1', after_package=None, after_push=None):
+        calls = []
+        original_command = M.command
+        def command(args, cwd=None, data=None):
+            calls.append([str(value) for value in args])
+            if str(args[-1]) == '.agents/tools/check-release-categories.py': return b''
+            result = original_command(args, cwd=cwd, data=data)
+            if args[:3] == ['git', 'push', 'origin'] and after_push: after_push()
+            return result
+        def package(commit, destination):
+            shutil.copytree(self.payload, destination)
+            if after_package: after_package()
+        with patch.object(M, 'ROOT', fixture['clone']), patch.object(M, 'allowed_repository'), \
+             patch.dict(os.environ, fixture['environment'], clear=True), \
+             patch.object(M, 'command', side_effect=command), patch.object(M, 'package', side_effect=package), \
+             patch.object(M, 'gh') as gh:
+            try:
+                M.prepare(tag, self.work / 'assets')
+            finally:
+                fixture['calls'], fixture['gh_calls'] = calls, list(gh.call_args_list)
+
+    def test_prepare_refreshes_stale_stable_and_all_remote_tags(self):
+        f = self.preparation_fixture()
+        self.assertEqual(f['git'](f['clone'], 'rev-parse', 'origin/stable'), f['first'])
+        self.assertNotIn('v1.1.0', f['git'](f['clone'], 'tag', '--list').split())
+        self.prepare_with_fixture(f)
+        provenance = json.loads((self.work / 'assets/ai-host-kit-v1.1.1.provenance.json').read_text())
+        self.assertEqual(provenance['source_commit'], f['main'])
+        self.assertEqual(provenance['prior_stable_parent'], f['current'])
+        self.assertEqual(f['git'](f['remote'], 'rev-parse', 'stable'), f['current'])
+        self.assertEqual(f['git'](f['remote'], 'rev-parse', 'v1.1.1^{commit}'), provenance['release_commit'])
+        fetch = next(call for call in f['calls'] if call[:2] == ['git', 'fetch'])
+        self.assertIn('refs/tags/*:refs/tags/*', fetch)
+        self.assertTrue(all(not value.startswith('+') and value != '--force' for value in fetch))
+        self.assertEqual(len(f['gh_calls']), 1)
+
+    def test_prepare_remote_held_version_refuses_before_new_tag_or_push(self):
+        f = self.preparation_fixture()
+        with self.assertRaises(subprocess.CalledProcessError): self.prepare_with_fixture(f, tag='v1.1.0')
+        self.assertFalse(any(call[:2] == ['git', 'push'] for call in f['calls']))
+        self.assertEqual(f['gh_calls'], [])
+        self.assertFalse((self.work / 'assets').exists())
+
+    def test_prepare_fresh_main_drift_refuses_before_new_local_tag(self):
+        f = self.preparation_fixture()
+        (f['seed'] / 'new-reviewed-file').write_text('New reviewed main.\n')
+        f['git'](f['seed'], 'add', '-A'); f['git'](f['seed'], 'commit', '-qm', 'Advance synthetic main')
+        f['git'](f['seed'], 'push', '-q', 'origin', 'main')
+        with self.assertRaisesRegex(ValueError, 'current reviewed remote main'): self.prepare_with_fixture(f)
+        self.assertEqual(f['git'](f['clone'], 'tag', '--list', 'v1.1.1'), '')
+        self.assertFalse(any(call[:2] == ['git', 'push'] for call in f['calls']))
+        self.assertEqual(f['gh_calls'], [])
+
+    def test_prepare_stable_main_or_tag_race_after_package_refuses_tag_push(self):
+        for ref in ('stable', 'main', 'tag'):
+            with self.subTest(ref=ref):
+                work = self.work
+                self.work = work / ref; self.work.mkdir()
+                try:
+                    f = self.preparation_fixture()
+                    def race():
+                        if ref == 'tag':
+                            f['git'](f['remote'], 'tag', 'v1.1.2', f['main'])
+                            return
+                        parent = f['git'](f['remote'], 'rev-parse', ref)
+                        tree = f['git'](f['remote'], 'rev-parse', parent + '^{tree}')
+                        changed = f['git'](f['remote'], 'commit-tree', tree, '-p', parent, '-m', 'Synthetic racing ref')
+                        f['git'](f['remote'], 'update-ref', 'refs/heads/' + ref, changed)
+                    with self.assertRaisesRegex(ValueError, 'changed during preparation'):
+                        self.prepare_with_fixture(f, after_package=race)
+                    self.assertFalse(any(call[:2] == ['git', 'push'] for call in f['calls']))
+                    self.assertEqual(f['git'](f['remote'], 'tag', '--list', 'v1.1.1'), '')
+                    self.assertEqual(f['gh_calls'], [])
+                finally:
+                    self.work = work
+
+    def test_prepare_fetch_cannot_replace_existing_tag(self):
+        f = self.preparation_fixture()
+        first = f['git'](f['remote'], 'rev-parse', 'v1.0.0^{commit}')
+        f['git'](f['remote'], 'update-ref', 'refs/tags/v1.0.0', first)
+        with self.assertRaises(subprocess.CalledProcessError): self.prepare_with_fixture(f)
+        self.assertEqual(f['git'](f['clone'], 'cat-file', '-t', 'refs/tags/v1.0.0'), 'tag')
+        self.assertEqual(f['git'](f['clone'], 'tag', '--list', 'v1.1.1'), '')
+        self.assertFalse(any(call[:2] == ['git', 'push'] for call in f['calls']))
+        self.assertEqual(f['gh_calls'], [])
+
+    def test_prepare_race_after_tag_push_refuses_draft_and_preserves_tag(self):
+        f = self.preparation_fixture()
+        def race():
+            f['git'](f['remote'], 'update-ref', 'refs/heads/stable', f['first'])
+        with self.assertRaisesRegex(ValueError, 'changed during preparation'):
+            self.prepare_with_fixture(f, after_push=race)
+        self.assertTrue(f['git'](f['remote'], 'tag', '--list', 'v1.1.1'))
+        self.assertEqual(f['gh_calls'], [])
+
+    def test_prepare_missing_remote_stable_cannot_use_cached_stable(self):
+        f = self.preparation_fixture()
+        f['git'](f['remote'], 'update-ref', '-d', 'refs/heads/stable')
+        with self.assertRaisesRegex(ValueError, 'Cached stable exists'):
+            self.prepare_with_fixture(f)
+        self.assertFalse(any(call[:2] == ['git', 'push'] for call in f['calls']))
+        self.assertEqual(f['git'](f['clone'], 'tag', '--list', 'v1.1.1'), '')
+        self.assertEqual(f['gh_calls'], [])
+
+    def test_prepare_refresh_preserves_empty_stable_snapshot(self):
+        f = self.preparation_fixture()
+        f['git'](f['remote'], 'update-ref', '-d', 'refs/heads/stable')
+        f['git'](f['clone'], 'update-ref', '-d', 'refs/remotes/origin/stable')
+        with patch.object(M, 'ROOT', f['clone']):
+            refs = M.refresh_preparation_refs()
+        self.assertNotIn('refs/heads/stable', refs)
+        self.assertEqual(refs['refs/heads/main'], f['main'])
+        self.assertEqual(f['git'](f['clone'], 'for-each-ref', '--format=%(objectname)', 'refs/remotes/origin/stable'), '')
+
     def test_real_fetch_rejects_lightweight_replacement_to_same_commit(self):
         remote = self.work / 'synthetic-remote.git'
         seed = self.work / 'synthetic-seed'
