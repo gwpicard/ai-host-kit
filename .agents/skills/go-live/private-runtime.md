@@ -1,6 +1,8 @@
 # First private web and worker deployment
 
-Use this route through `/go-live` after the image, first migration and role database credentials have been verified. It supports the PostgreSQL template with one private Hetzner S3 bucket, outbound SMTP, a web process and a worker.
+For the native first-deployment guide, start after the committed image is verified and follow [guided operations](../setup-hosting/operations.md#deploy-a-verified-image). It reviews database creation through private application start as one bounded operation. Its recorded hosted trial is still required before advertising the new approval count.
+
+The stepwise route below starts after the image, first migration and role database credentials have been verified. It supports the PostgreSQL template with one private Hetzner S3 bucket, outbound SMTP, a web process and a worker.
 
 The supported release route is invited email users only. Google Workspace and Microsoft Entra remain experimental and unverified against real company directories. Any selected staff provider must match the committed handover. [Experimental company sign-in](company-sign-in.md) owns the directory setup and required trial.
 

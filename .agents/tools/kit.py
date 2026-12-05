@@ -22,7 +22,7 @@ PUBLIC_IMAGES = {
     'assets/screenshot.jpg': '12e743882cf7fb5f7cc52314e2c8e4e2ee576d31f3c9013f73a2beb8bf91a65c',
 }
 ADAPTER_DIRS = ('.claude/commands', '.cursor/commands', '.gemini/commands')
-HOST_FIT_SETUP_SCRIPTS = ('approval_gate.py', 'init-s3.py')
+HOST_FIT_SETUP_SCRIPTS = ('approval_gate.py', 'init-s3.py', 'operation_plan.py', 'operation_transport.py')
 PUBLIC_FILES = {'README.md', 'LICENSE', 'NOTICES', 'CONTRIBUTING.md', 'SECURITY.md',
                 '.ai-host-kit-version', 'docs/PHILOSOPHY.md', 'docs/PROMISES.md',
                 'docs/SOURCES.md', 'docs/COMPATIBILITY.md',
@@ -176,7 +176,9 @@ def adapter_files():
     # Bundle dependencies so a skill-only installation has the same reader and data.
     resources = '.agents/skills/host-fit/resources/'
     for name in ('plan-identity.schema.json', 'approval-record.schema.json', 'capabilities.schema.json', 'place-record.schema.json',
-                 'host-record.schema.json', 'ai-build-kit/handover.schema.json'):
+                 'host-record.schema.json', 'ai-build-kit/handover.schema.json',
+                 'operation-plan.schema.json', 'operation-approval.schema.json',
+                 'operation-step-receipt.schema.json'):
         result[resources + 'contracts/' + name] = (ROOT / 'contracts' / name).read_text()
     for name in HOST_FIT_SETUP_SCRIPTS:
         result['.agents/skills/host-fit/scripts/' + name] = (ROOT / '.agents/skills/setup-hosting/scripts' / name).read_text()
@@ -192,6 +194,8 @@ def adapter_files():
         result[resources + name] = (ROOT / '.agents/tools' / name).read_text()
     result[resources + 'contracts/plan-identity.schema.json'] = (ROOT / 'contracts/plan-identity.schema.json').read_text()
     result[resources + 'contracts/approval-record.schema.json'] = (ROOT / 'contracts/approval-record.schema.json').read_text()
+    for name in ('operation-plan', 'operation-approval', 'operation-step-receipt'):
+        result[resources + 'contracts/' + name + '.schema.json'] = (ROOT / 'contracts' / (name + '.schema.json')).read_text()
     result[resources + 'encryption.tf'] = (ROOT / 'tofu/encryption.tf').read_text()
     return result
 

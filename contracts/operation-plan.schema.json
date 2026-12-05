@@ -1,0 +1,666 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Host Kit bounded operation plan v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "operation_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "kind": {
+      "enum": [
+        "finish-place-v1",
+        "deploy-private-v1"
+      ]
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "bindings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "source": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "access": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "budget": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "dataflow": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "credentials": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      },
+      "required": [
+        "target",
+        "source",
+        "access",
+        "budget",
+        "dataflow",
+        "credentials"
+      ]
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 7,
+      "maxItems": 9,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "enum": [
+              "claim",
+              "project",
+              "docktail",
+              "oauth-id",
+              "oauth-secret",
+              "start-docktail",
+              "register",
+              "start-register",
+              "record",
+              "database",
+              "migrate",
+              "files",
+              "database-credentials",
+              "settings",
+              "create-service",
+              "start-service"
+            ]
+          },
+          "inputs": {
+            "$ref": "#/$defs/input"
+          },
+          "outputs": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 5,
+            "propertyNames": {
+              "pattern": "^[a-z][a-z0-9_]{0,63}$"
+            },
+            "additionalProperties": {
+              "enum": [
+                "identity",
+                "positive-integer",
+                "sha256",
+                "boolean"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "inputs",
+          "outputs"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "claim"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "team_id": {
+                      "const": "identity"
+                    },
+                    "server_uuid": {
+                      "const": "identity"
+                    },
+                    "destination_uuid": {
+                      "const": "identity"
+                    },
+                    "credential_binding": {
+                      "const": "sha256"
+                    },
+                    "verified": {
+                      "const": "boolean"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "project"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "project_uuid": {
+                      "const": "identity"
+                    },
+                    "environment_uuid": {
+                      "const": "identity"
+                    },
+                    "environment_id": {
+                      "const": "identity"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "docktail"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "service_uuid": {
+                      "const": "identity"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "register"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "service_uuid": {
+                      "const": "identity"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "oauth-id"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "verified": {
+                      "const": "boolean"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "oauth-secret"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "verified": {
+                      "const": "boolean"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "start-docktail"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "verified": {
+                      "const": "boolean"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "start-register"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "verified": {
+                      "const": "boolean"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "record"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "verified": {
+                      "const": "boolean"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "database"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "database_uuid": {
+                      "const": "identity"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "migrate"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "migration_sha256": {
+                      "const": "sha256"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "files"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "file_proof_sha256": {
+                      "const": "sha256"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "database-credentials"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "credentials_sha256": {
+                      "const": "sha256"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "settings"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "settings_sha256": {
+                      "const": "sha256"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "create-service"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "service_uuid": {
+                      "const": "identity"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "id": {
+                  "const": "start-service"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "healthy": {
+                      "const": "boolean"
+                    }
+                  },
+                  "required": []
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "effect": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6000,
+          "pattern": "^(?![\\s\\S]*[A-Za-z][A-Za-z0-9+.-]*://[^\\s]*[@?#%\\\\])[\\s\\S]*$"
+        },
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6000,
+          "pattern": "^(?![\\s\\S]*[A-Za-z][A-Za-z0-9+.-]*://[^\\s]*[@?#%\\\\])[\\s\\S]*$"
+        },
+        "cost": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6000,
+          "pattern": "^(?![\\s\\S]*[A-Za-z][A-Za-z0-9+.-]*://[^\\s]*[@?#%\\\\])[\\s\\S]*$"
+        },
+        "access": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6000,
+          "pattern": "^(?![\\s\\S]*[A-Za-z][A-Za-z0-9+.-]*://[^\\s]*[@?#%\\\\])[\\s\\S]*$"
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6000,
+          "pattern": "^(?![\\s\\S]*[A-Za-z][A-Za-z0-9+.-]*://[^\\s]*[@?#%\\\\])[\\s\\S]*$"
+        },
+        "irreversible": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 6000,
+          "pattern": "^(?![\\s\\S]*[A-Za-z][A-Za-z0-9+.-]*://[^\\s]*[@?#%\\\\])[\\s\\S]*$"
+        }
+      },
+      "required": [
+        "effect",
+        "target",
+        "cost",
+        "access",
+        "data",
+        "irreversible"
+      ]
+    },
+    "resource_slot": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    }
+  },
+  "required": [
+    "schema_version",
+    "operation_id",
+    "kind",
+    "created_at",
+    "expires_at",
+    "bindings",
+    "steps",
+    "review",
+    "resource_slot"
+  ],
+  "$defs": {
+    "input": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "integer"
+        },
+        {
+          "type": "string",
+          "maxLength": 32768
+        },
+        {
+          "type": "array",
+          "maxItems": 256,
+          "items": {
+            "$ref": "#/$defs/input"
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "$output": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "step": {
+                  "enum": [
+                    "claim",
+                    "project",
+                    "docktail",
+                    "oauth-id",
+                    "oauth-secret",
+                    "start-docktail",
+                    "register",
+                    "start-register",
+                    "record",
+                    "database",
+                    "migrate",
+                    "files",
+                    "database-credentials",
+                    "settings",
+                    "create-service",
+                    "start-service"
+                  ]
+                },
+                "field": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]{0,63}$"
+                },
+                "type": {
+                  "enum": [
+                    "identity",
+                    "positive-integer",
+                    "sha256",
+                    "boolean"
+                  ]
+                }
+              },
+              "required": [
+                "step",
+                "field",
+                "type"
+              ]
+            }
+          },
+          "required": [
+            "$output"
+          ]
+        },
+        {
+          "type": "object",
+          "maxProperties": 128,
+          "propertyNames": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[^$]"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/input"
+          }
+        }
+      ]
+    }
+  }
+}
