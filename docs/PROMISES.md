@@ -88,6 +88,14 @@ recording flow, encryption setup and output limits.
 
 ## Protected Place secrets
 
+The [native guided operations](../.agents/skills/setup-hosting/operations.md)
+use one foreground approval for a fixed sequence, with typed output receipts,
+fresh input commitments and metadata-bound remote claims. The closed schemas,
+terminal checks and journal fault cases have local evidence. This does not
+establish a fresh hosted run of the new guides or an external signer. A remote
+claim without a confirmed dispatch remains held; automatic reset and new-plan
+continuation are unsupported. Legacy stage receipts retain their limits above.
+
 The Place commands read requested values from a protected file, normally
 `~/.config/ai-host-kit/places/<place-name>.env`. The path is non-secret and lives
 in setup settings. The file must be outside every Git repository, untracked,

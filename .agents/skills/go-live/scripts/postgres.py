@@ -26,8 +26,9 @@ set -eu
 test "$(curl -fsS --max-time 5 http://169.254.169.254/hetzner/v1/metadata/instance-id)" = "$1" || exit 40
 docker inspect --type container "$2" >/dev/null 2>&1 || exit 1
 test "$(docker inspect --type container --format '{{len .HostConfig.PortBindings}}' "$2")" = 0 || exit 41
+test "$(docker inspect --format '{{.HostConfig.PublishAllPorts}}' "$2")" = false || exit 41
 network=$(docker inspect --format '{{.HostConfig.NetworkMode}}' "$2") || exit 41
-case "$network" in ''|host|container:*) exit 41 ;; esac
+case "$network" in ''|host|none|container:*) exit 41 ;; esac
 test "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/var/lib/postgresql/data"}}{{.Type}}:{{.RW}}{{end}}{{end}}' "$2")" = volume:true || exit 42
 test "$(docker inspect --format '{{.State.Health.Status}}' "$2")" = healthy
 docker exec "$2" psql -X -w -U postgres -d "$3" -Atc 'SHOW server_version_num'
@@ -133,9 +134,23 @@ def verify(place, api, body, receipt):
         time.sleep(3)
 
 
-def create(api, body, receipt_path):
+def parent_metadata(parent):
+    """Validate receipt provenance; this metadata grants no execution authority."""
+    if parent is None:
+        return {}
+    require(isinstance(parent, dict) and set(parent) == {'operation_id', 'operation_sha256'}
+            and isinstance(parent['operation_id'], str)
+            and re.fullmatch('[0-9a-f]{32}', parent['operation_id'])
+            and isinstance(parent['operation_sha256'], str)
+            and re.fullmatch('[0-9a-f]{64}', parent['operation_sha256']),
+            'The native operation receipt provenance is malformed.')
+    return dict(parent)
+
+
+def create(api, body, receipt_path, *, parent=None):
+    provenance = parent_metadata(parent)
     require(not inventory(api, body), 'A database with this name exists. Inspect it before another create.')
-    receipt = dict(state='attempted', target=body)
+    receipt = dict(state='attempted', target=body, **provenance)
     write_record(receipt, receipt_path, lambda _: None)
     # A timeout can follow a successful POST. The exclusive attempt stays on disk.
     receipt['uuid'] = identity(api.coolify_write('POST', 'databases/postgresql', body))

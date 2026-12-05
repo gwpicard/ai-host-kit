@@ -156,10 +156,11 @@ def finish(app, target, plan, receipt, path):
     print('Verified the state read refusals, private file, signed download, link expiry and removal.')
 
 
-def apply(app,target,plan,path):
+def apply(app,target,plan,path,*,parent=None):
+    provenance = pg.parent_metadata(parent)
     bucket, key = target['bucket'], object_key(plan)
     pg.require(send(app.request('HEAD',bucket,key))[0] == 404, 'The selected test object is not known to be absent.')
-    receipt = dict(plan_sha256=pg.fingerprint(plan),state='attempted')
+    receipt = dict(plan_sha256=pg.fingerprint(plan),state='attempted',**provenance)
     pg.write_record(receipt,path,lambda _: None)
     status, _, _ = send(app.request('PUT',bucket,key,body=marker(plan),headers={
         'if-none-match':'*','content-type':'application/octet-stream','cache-control':'no-store'}))

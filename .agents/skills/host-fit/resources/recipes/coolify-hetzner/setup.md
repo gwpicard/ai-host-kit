@@ -259,7 +259,14 @@ created place, not invented in advance.
    status; command output is withheld. The kit passes only `PATH` and `HOME`
    to the Tailscale command, which needs `HOME` on macOS.
 
-5. From here, the recommended route is the guided command. It runs every
+5. From here, the native guided operation reviews the nine remaining stages
+   together. Read `setup-hosting/operations.md` beside the installed Host skills,
+   then use `guide --progress "$PROGRESS" --operation` with this recipe's
+   installed setup path. It still pauses for administrator ownership, 2FA and
+   the protected team token. Its fresh hosted proof remains required before
+   advertising the new first-journey approval count.
+
+   The legacy guided command below runs every
    remaining stage in order: the administrator claim, discovery of the
    localhost server and its destination, then `project` through `record`. For
    each stage it prepares the effect, shows it and waits for the person to

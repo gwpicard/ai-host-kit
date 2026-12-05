@@ -351,6 +351,17 @@ def check_claim(record, api, confirm):
 def run_stage(state, step, approval, gate, api, confirm, service_definition, reachable, oauth_value=None, dispatch=lambda:None):
     effect=effect_for(state,step)
     gate.match_effect(effect,approval)
+    return execute_stage(state,step,effect,gate,api,confirm,service_definition,reachable,oauth_value,dispatch)
+
+
+def execute_stage(state, step, effect, gate, api, confirm, service_definition, reachable, oauth_value, dispatch):
+    """Execute a resolved stage after its caller has checked its explicit authority.
+
+    This is an internal executor, not an approval entry point. The legacy
+    caller checks match_effect; the operation consumer must check its native
+    authority before entering here. Neither CLI accepts an approval bypass.
+    """
+    require(effect==effect_for(state,step), 'The authorised stage differs from current progress.')
     record=state['record']
     if step=='claim':
         check_claim(record,api,confirm)
@@ -850,7 +861,7 @@ def guide(args, reader, gate):
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['root','init','plan','summary','approve','apply','bootstrap','prepare','run','candidate','discover','plan-destroy','retire','prepare-recovery','recover','prune-plans','preflight','install-tools','console','guide','check-secrets','secrets-status'])
+    parser.add_argument('command',choices=['root','init','plan','summary','approve','apply','bootstrap','prepare','run','candidate','discover','plan-destroy','retire','prepare-recovery','recover','prune-plans','preflight','install-tools','console','guide','check-secrets','secrets-status','operation-plan','operation-review','operation-run','operation-status','operation-reconcile'])
     parser.add_argument('--page'); parser.add_argument('--tools-home')
     parser.add_argument('--no-open', action='store_true', help='print console guidance without opening a browser')
     parser.add_argument('--partial',action='store_true')
@@ -863,6 +874,7 @@ def main(argv=None):
     parser.add_argument('--step',choices=STEPS); parser.add_argument('--address')
     parser.add_argument('--server-uuid'); parser.add_argument('--destination-uuid'); parser.add_argument('--canary-url')
     parser.add_argument('--stage-files')
+    parser.add_argument('--operation', nargs='?', const='auto', help='use a native operation; omit its path for private automatic storage')
     args=parser.parse_args(argv); locks=ExitStack(); state=None; gate=None; previous_directory=Path.cwd()
     if args.secrets: args.secrets=str(Path(args.secrets).expanduser().absolute())
     for field in ('plan','approval','effect','choice','attempt_effect'):
@@ -896,6 +908,9 @@ def main(argv=None):
             config=reader.read_json(args.config)
             if args.secrets: config['secrets']=args.secrets
             prepare_root(config,args.choice,args.directory,args.progress,reader,gate); return 0
+        if args.command.startswith('operation-') or (args.command=='guide' and args.operation is not None):
+            import place_operation_runtime
+            return place_operation_runtime.command(args,reader,gate,sys.modules[__name__])
         if args.command=='guide':
             # Each stage takes its own locks; the guide only reads progress.
             return guide(args,reader,gate)
