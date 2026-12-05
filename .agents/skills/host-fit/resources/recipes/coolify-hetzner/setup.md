@@ -62,6 +62,39 @@ for it, the command names the missing value and stops; it does not ask for
 approval. See the [approval limits](https://github.com/gwpicard/ai-host-kit/blob/main/docs/PROMISES.md#protected-place-secrets)
 for the Claude Code deny rule and the limits of that boundary.
 
+### Save the new Coolify team token
+
+Before the person creates the team token, give them the exact protected file
+path selected by `--secrets`, or by `setup.json` or progress when there is no
+override, and help them open it for editing.
+Copy any command for opening the file before copying the token: copying that
+command replaces the clipboard. The coding agent leaves credential creation,
+copying and editing to the person.
+
+Follow `coolify.team-token` in the console page map for permissions and team
+access. While the one-time token dialog is still open, the person copies the
+token into `COOLIFY_TEAM_TOKEN=` in that protected file, saves it and closes
+the editor. Keep the token dialog open until `secrets-status` reports the
+field set, the native guide shows the authenticated team and the person
+confirms that team. When no guide is running, use an authorised `check-secrets` read instead.
+Do not run `check-secrets` while the guide holds the progress lock. A set field
+alone does not verify the token. Never print the token or put it in chat.
+
+In the native guide, save the token before typing `claimed <place-name>`.
+The guide reloads the protected file after that confirmation. Explain this
+sequence before the person creates the token. A hidden token prompt uses
+the value only for the current process; it does not save it for later checks
+or deployment. Do not describe successful hidden entry as a saved credential.
+
+An already-running legacy claim does not reload the edited file. If it asks
+for the token, paste it at that hidden prompt from the still-open dialog.
+Verify the saved value with `check-secrets` after the stage releases its lock.
+
+If the one-time dialog has closed and the token was not retained, prepare
+one replacement with the same reviewed permissions and team access. Have the
+person save and verify it before closing its dialog. A lost token does not
+require repeating the completed Place setup or administrator claim.
+
 ### Check the protected values
 
 Use `setup.py secrets-status --config setup.json` before provisioning, or
@@ -263,7 +296,8 @@ created place, not invented in advance.
    together. Read `setup-hosting/operations.md` beside the installed Host skills,
    then use `guide --progress "$PROGRESS" --operation` with this recipe's
    installed setup path. It still pauses for administrator ownership, 2FA and
-   the protected team token. Its fresh hosted proof remains required before
+   the protected team token. Follow [the token save sequence](#save-the-new-coolify-team-token)
+   before the person confirms the claim. Its fresh hosted proof remains required before
    advertising the new first-journey approval count.
 
    The legacy guided command below runs every

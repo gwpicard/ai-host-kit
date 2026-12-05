@@ -166,7 +166,7 @@
           "button": "New token; Create token",
           "field": "Description; Expires in; Permissions: Read, Write, Deploy, Read sensitive data, never Root or Delete; Access > Resources: All resources in the team; Copy your token",
           "shown_once": true,
-          "note": "Never Root or Delete. Save COOLIFY_TEAM_TOKEN in the protected file."
+          "note": "Never Root or Delete. Open the configured protected secrets file before copying this token: copying an open command replaces the clipboard. Save the token as COOLIFY_TEAM_TOKEN before confirming the claim. Hidden terminal entry uses it only for this process and does not save it. Keep this one-time dialog open until the saved token is verified."
         },
         "docktail-variables": {
           "url": "http://{address}:8000/",

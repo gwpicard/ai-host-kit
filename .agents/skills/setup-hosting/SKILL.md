@@ -50,6 +50,11 @@ run approval themselves. Never answer a hidden prompt or manufacture approval.
 
 Continue only through the approved saved apply, bootstrap reads, the person's
 first-admin claim, localhost destination discovery and each named Coolify write effect.
+Before the person creates the Coolify team token, follow the recipe's
+[token save sequence](../host-fit/resources/recipes/coolify-hetzner/setup.md#save-the-new-coolify-team-token).
+Prepare the exact protected file path first. Explain that hidden terminal
+entry does not save the token for later commands, and verify the saved value
+before the person closes its one-time dialog.
 For the native guided route, follow [guided operations](operations.md). After
 bootstrap, `guide --operation` reviews the nine remaining stages as one
 bounded operation. The legacy route keeps its separate write approvals.

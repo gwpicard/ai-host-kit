@@ -30,6 +30,12 @@ claim and the team shown in their own Coolify instance. The operation checks
 the numeric team identity, token commitment and generated destinations before
 using them. Existing tailnet policy determines who can reach private services.
 
+Before the person creates that token, follow the recipe's
+[token save sequence](../host-fit/resources/recipes/coolify-hetzner/setup.md#save-the-new-coolify-team-token).
+Save it in the configured protected file before confirming the claim. Hidden
+terminal entry uses the token only for that process and does not retain it
+for deployment or later checks.
+
 The legacy guide without `--operation` retains its separate stage approvals.
 Do not mix its attempts with a native operation or reset progress to repeat a
 write. Use `operation-status` or `operation-reconcile` with the original
