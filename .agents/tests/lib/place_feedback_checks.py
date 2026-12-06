@@ -28,7 +28,7 @@ import api
 
 def invoke(module,*args):
     out=io.StringIO()
-    with patch.object(sys,'argv',[module.__name__,*map(str,args)]),redirect_stdout(out),redirect_stderr(out):
+    with patch.object(sys,'argv',[module.__name__,*map(str,args),*(['--repair'] if module is flow else [])]),redirect_stdout(out),redirect_stderr(out):
         result=module.main()
     text=out.getvalue()
     assert 'synthetic-private-marker' not in text

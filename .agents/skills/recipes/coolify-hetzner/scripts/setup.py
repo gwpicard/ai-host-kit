@@ -754,9 +754,9 @@ def recovery_commands(step, effect, folder, common, gate):
     approval=recovery.with_name(recovery.stem+'-approval.json')
     original=shlex.quote(str(effect)) if effect else '<the effect file of the uncertain attempt>'
     flags=(' --abandon' if abandon else '')+' '+' '.join(shlex.quote(str(part)) for part in common)+' --step '+step
-    print('python3 '+setup+' prepare-recovery'+flags+' --attempt-effect '+original+' --effect '+shlex.quote(str(recovery)))
+    print('python3 '+setup+' prepare-recovery --repair'+flags+' --attempt-effect '+original+' --effect '+shlex.quote(str(recovery)))
     print('python3 '+approve+' approve-effect '+shlex.quote(str(recovery))+' '+shlex.quote(str(approval)))
-    print('python3 '+setup+' recover'+flags+' --attempt-effect '+original+' --effect '+shlex.quote(str(recovery))+' --approval '+shlex.quote(str(approval)))
+    print('python3 '+setup+' recover --repair'+flags+' --attempt-effect '+original+' --effect '+shlex.quote(str(recovery))+' --approval '+shlex.quote(str(approval)))
     if abandon:
         print('Abandonment needs proof that no write happened. Without it, recovery refuses and the stage stays uncertain; see "Reviewed stage recovery" in setup.md.')
 
@@ -794,7 +794,7 @@ def guide(args, reader, gate):
     from api import report_refusal
     progress=Path(args.progress).resolve()
     folder=Path(args.stage_files or Path.cwd()).resolve()
-    common=['--progress',str(progress)]+(['--secrets',args.secrets] if args.secrets else [])
+    common=['--repair','--progress',str(progress)]+(['--secrets',args.secrets] if args.secrets else [])
     try:
         try:
             with gate.terminal(): pass
@@ -864,6 +864,7 @@ def main(argv=None):
     parser.add_argument('command',choices=['root','init','plan','summary','approve','apply','bootstrap','prepare','run','candidate','discover','plan-destroy','retire','prepare-recovery','recover','prune-plans','preflight','install-tools','console','guide','check-secrets','secrets-status','operation-plan','operation-review','operation-run','operation-status','operation-reconcile'])
     parser.add_argument('--page'); parser.add_argument('--tools-home')
     parser.add_argument('--no-open', action='store_true', help='print console guidance without opening a browser')
+    parser.add_argument('--repair',action='store_true',help='use legacy stage approvals for reviewed repair')
     parser.add_argument('--partial',action='store_true')
     parser.add_argument('--abandon',action='store_true')
     parser.add_argument('--attempt-effect')
@@ -882,6 +883,8 @@ def main(argv=None):
         if value: setattr(args,field,str(Path(value).resolve()))
     try:
         reader=load_reader(); gate=approval_gate()
+        if args.command in ('prepare', 'run', 'prepare-recovery', 'recover') or (args.command == 'guide' and args.operation is None):
+            gate.repair_stage(parser, args)
         if args.command=='install-tools':
             toolchain.install(gate,args.tools_home); return 0
         if args.command=='console':

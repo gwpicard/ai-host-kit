@@ -229,7 +229,9 @@ def main():
     add_args(parser)
     parser.add_argument("--runtime-key", type=Path, action="append", default=[])
     parser.add_argument("--approval", type=Path)
+    parser.add_argument("--repair", action="store_true", help="use a stage command for reviewed repair")
     args = parser.parse_args()
+    pg.gate.repair_stage(parser, args)
     if (args.stage in ("apply", "resume")) != bool(args.approval):
         parser.error("apply and resume each require a new --approval file")
     place, packet, stamps, path, receipt, observed, values = selection(args)

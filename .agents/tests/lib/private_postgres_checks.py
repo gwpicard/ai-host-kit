@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as work:
     target = place, api, body
 
     def run(stage_name, *extra):
-        args = ['postgres.py', stage_name, '--place', str(directory/'place.json'), *extra]
+        args = ['postgres.py','--repair', stage_name, '--place', str(directory/'place.json'), *extra]
         with patch.object(sys, 'argv', args), redirect_stdout(io.StringIO()):
             stage.main()
 

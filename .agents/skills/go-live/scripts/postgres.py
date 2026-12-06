@@ -167,7 +167,9 @@ def main():
     parser.add_argument('--secrets', type=Path)
     parser.add_argument('--approval', type=Path)
     parser.add_argument('--receipt', type=Path, help='Read an existing receipt with check.')
+    parser.add_argument("--repair", action="store_true", help="use a stage command for reviewed repair")
     args = parser.parse_args()
+    gate.repair_stage(parser, args)
     if (args.stage == 'create') != bool(args.approval) or (args.receipt and args.stage != 'check'):
         parser.error('create requires --approval; only check accepts --receipt')
     place, api, body = load_target(args)

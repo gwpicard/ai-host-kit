@@ -38,7 +38,7 @@ from prerequisite_standins import POLICY
 
 def command(gate, *args):
     out=io.StringIO()
-    with patch.object(flow,'approval_gate',return_value=gate),patch.object(sys,'argv',['setup',*map(str,args)]),redirect_stdout(out),redirect_stderr(out):
+    with patch.object(flow,'approval_gate',return_value=gate),patch.object(sys,'argv',['setup','--repair',*map(str,args)]),redirect_stdout(out),redirect_stderr(out):
         try:status=flow.main()
         except SystemExit as error:status=error.code
     text=out.getvalue()

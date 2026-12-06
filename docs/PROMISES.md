@@ -85,9 +85,11 @@ process with the same access as the person.
 
 The Place receipts that mark an approval as used have the same limit. A
 missing or replaced receipt journal is refused, but restoring its earlier
-contents in place makes a used approval valid again. A counter kept on the
-live firewall and server, which no local file can roll back, is planned
-before the Coolify recipe joins the menu.
+contents in place makes a used approval valid again. Normal setup and first deployment use guided operations with local and
+remote claims. Restoring only the local journal cannot revive their used
+approvals. Legacy stage commands require `--repair` and display this warning;
+lane changes have no guided equivalent and retain the warned legacy route.
+Neither route constrains an agent with arbitrary access to the remote store.
 
 The person must run approval themselves, review unresolved effects, keep the
 passphrase, and leave agent permission prompts enabled. Agent settings are

@@ -195,7 +195,9 @@ def main():
     parser.add_argument('--file-key',required=True,type=Path)
     parser.add_argument('--plan',required=True,type=Path,help='A new local plan file for one check.')
     parser.add_argument('--approval',type=Path)
+    parser.add_argument("--repair", action="store_true", help="use a stage command for reviewed repair")
     args = parser.parse_args()
+    pg.gate.repair_stage(parser, args)
     if (args.stage != 'plan') != bool(args.approval):
         parser.error('apply, finish and cleanup each require a new --approval file')
     place,target,app,state = select(args)

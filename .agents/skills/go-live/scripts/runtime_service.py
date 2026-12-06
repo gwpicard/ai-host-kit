@@ -285,7 +285,9 @@ def main():
     )
     settings.add_args(parser)
     parser.add_argument("--approval", type=Path)
+    parser.add_argument("--repair", action="store_true", help="use a stage command for reviewed repair")
     args = parser.parse_args()
+    pg.gate.repair_stage(parser, args)
     if (args.stage in ("create", "start")) != bool(args.approval):
         parser.error("create and start each require a new --approval file")
     api, place, body, binding, path, receipt, uuid, packet = select(args)

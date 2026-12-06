@@ -195,7 +195,7 @@ with tempfile.TemporaryDirectory() as work:
         )
 
     def cli(module, mode=None):
-        cmd = ["runtime.py"] + ([mode] if mode else []) + args
+        cmd = ["runtime.py", "--repair"] + ([mode] if mode else []) + args
         if module is settings and mode in (None, "plan", "apply", "resume"):
             cmd += ["--runtime-key", str(keys)]
         if mode in ("apply", "resume", "create", "start"):

@@ -111,7 +111,7 @@ class Fixture:
                 dict(server_id=101,firewall_id=102,ssh_key_id=103,ipv4_address='192.0.2.10').items()}).encode(),b'')
         return self.original(*args)
     def raw(self,*args):
-        with ready(flow),patch.object(sys,'argv',['setup',*map(str,args),'--progress',str(self.progress)]),patch.object(flow,'approval_gate',return_value=self.gate):
+        with ready(flow),patch.object(sys,'argv',['setup','--repair',*map(str,args),'--progress',str(self.progress)]),patch.object(flow,'approval_gate',return_value=self.gate):
             return flow.main()
     def command(self,*args):
         out=io.StringIO()

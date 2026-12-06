@@ -57,7 +57,7 @@ class Place:
         import io
         from contextlib import redirect_stdout, redirect_stderr
         out = io.StringIO()
-        with patch.object(sys, 'argv', ['setup', *map(str, args), '--progress', str(self.progress)]), redirect_stdout(out), redirect_stderr(out):
+        with patch.object(sys, 'argv', ['setup','--repair', *map(str, args), '--progress', str(self.progress)]), redirect_stdout(out), redirect_stderr(out):
             status = flow.main()
         text = out.getvalue()
         for value in (CLOUD, COOLIFY, TAILSCALE, OAUTH, READ_SECRET, 'syntheticAuthPart'):

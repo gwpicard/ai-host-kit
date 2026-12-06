@@ -1,5 +1,10 @@
 # First private web and worker deployment
 
+Normal first deployment uses the [guided operation](../setup-hosting/operations.md#deploy-a-verified-image).
+The stage commands below are repair references. Add `--repair` to their calls.
+Each warns that restoring an earlier local journal can revive a used approval.
+
+
 For the native first-deployment guide, start after the committed image is verified and follow [guided operations](../setup-hosting/operations.md#deploy-a-verified-image). It reviews database creation through private application start as one bounded operation. Its recorded hosted trial is still required before advertising the new approval count.
 
 The stepwise route below starts after the image, first migration and role database credentials have been verified. It supports the PostgreSQL template with one private Hetzner S3 bucket, outbound SMTP, a web process and a worker.

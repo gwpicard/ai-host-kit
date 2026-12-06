@@ -45,7 +45,7 @@ def protected(path, values=VALUES):
 
 def invoke(module, *args, **kwargs):
     output=io.StringIO()
-    with patch.object(sys,'argv',[module.__name__,*map(str,args)]), redirect_stdout(output), redirect_stderr(output):
+    with patch.object(sys,'argv',[module.__name__,*map(str,args),*(['--repair'] if module is flow else [])]), redirect_stdout(output), redirect_stderr(output):
         status=module.main(**kwargs)
     text=output.getvalue()
     for value in VALUES.values():

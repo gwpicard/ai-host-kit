@@ -55,9 +55,9 @@ Before the person creates the Coolify team token, follow the recipe's
 Prepare the exact protected file path first. Explain that hidden terminal
 entry does not save the token for later commands, and verify the saved value
 before the person closes its one-time dialog.
-For the native guided route, follow [guided operations](operations.md). After
+For normal setup, use only the saved-plan gate and follow [guided operations](operations.md). After
 bootstrap, `guide --operation` reviews the nine remaining stages as one
-bounded operation. The legacy route keeps its separate write approvals.
+bounded operation. Legacy stage commands require `--repair` and warn that restoring an earlier local journal can revive a used approval. Use them only for reviewed repair.
 Keep the internal firewall lane closed until
 the claim is read back. Use `lane.py` for a separately approved public-lane
 test. The final record stage preserves the unchanged choice and writes the

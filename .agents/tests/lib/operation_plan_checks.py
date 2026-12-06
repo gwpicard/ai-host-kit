@@ -214,6 +214,20 @@ class Core(unittest.TestCase):
         self.refused(self.authority.complete, 'database', outputs(self.p, 'database'), evidence_sha256=op.ZERO)
         self.refused(self.authority.begin, 'database', {'step': 'database'}, bindings=self.p['bindings'])
 
+    def test_status_refuses_individually_valid_different_journals(self):
+        self.finish('database')
+        (self.local.path / self.p['operation_id'] / '00-database.json').unlink()
+        # Both histories validate separately. Status must still reject their difference.
+        self.refused(self.authority.status)
+
+    def test_directory_create_refuses_a_gap_before_writing(self):
+        self.begin()
+        first = self.authority.status()[0]
+        second = dict(first, index=1, step='migrate', parent_sha256=op.fingerprint(first))
+        store = op.DirectoryClaims(self.work / 'direct-store')
+        self.refused(store.create, second)
+        self.assertEqual([], list(store.path.rglob('*.json')))
+
     def test_typed_outputs_and_failed_checks_do_not_complete(self):
         self.dispatched()
         for out in ({}, {'database_uuid': 'wrong/uuid'}, {'database_uuid': True},
@@ -407,6 +421,10 @@ class Core(unittest.TestCase):
     def test_removed_binding_request_expiry_and_resource_slot_guards_fail_outcome_checks(self):
         source = path.read_text()
         mutations = [
+            ("require(local == remote,", 'require(True,',
+             'test_status_refuses_individually_valid_different_journals'),
+            ("require(receipt['index'] == len(rows)\n                    and receipt['parent_sha256'] == (fingerprint(rows[-1]) if rows else None)\n                    and (not rows or rows[-1]['state'] == 'completed'),", 'require(True,',
+             'test_directory_create_refuses_a_gap_before_writing'),
             ("require(bindings == self.plan['bindings'],", 'require(True,',
              'test_every_binding_checked_before_claim_and_again_before_dispatch'),
             ('require(fingerprint(inputs) == fingerprint(expected),', 'require(True,',

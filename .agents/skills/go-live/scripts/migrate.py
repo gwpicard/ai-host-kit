@@ -138,7 +138,9 @@ def main():
     parser.add_argument('--database-receipt', type=Path)
     parser.add_argument('--secrets', type=Path)
     parser.add_argument('--approval', type=Path)
+    parser.add_argument("--repair", action="store_true", help="use a stage command for reviewed repair")
     args = parser.parse_args()
+    pg.gate.repair_stage(parser, args)
     if (args.stage == 'apply') != bool(args.approval):
         parser.error('apply requires a new --approval file')
     place, target, path = select(args)

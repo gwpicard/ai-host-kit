@@ -263,7 +263,7 @@ class Scenario:
 
     def command(self,*args):
         out=io.StringIO()
-        with patch.object(sys,'argv',['setup',*map(str,args),'--progress',str(self.progress)]),redirect_stdout(out),redirect_stderr(out):
+        with patch.object(sys,'argv',['setup','--repair',*map(str,args),'--progress',str(self.progress)]),redirect_stdout(out),redirect_stderr(out):
             status=flow.main()
         text=out.getvalue()
         assert all(secret not in text for secret in (CLOUD,COOLIFY,TAILSCALE,OAUTH)), 'A value reached command output'
