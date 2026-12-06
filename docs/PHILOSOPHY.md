@@ -27,3 +27,7 @@ Local host choice and saved-plan approval tools are built.
 Recorded recipe runs define their checked outcomes and operating limits.
 [PROMISES.md](PROMISES.md) records the missing mechanisms; an intention is not
 a guarantee.
+
+
+The [owner decisions](PROMISES.md#owner-decisions-of-6-december-2026) define
+sign-in scope, legacy routes and the fresh-trial rule for broader claims.

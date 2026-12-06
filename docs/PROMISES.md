@@ -190,3 +190,21 @@ digests and confirms that an anonymous file download is refused. The local
 receipt records elapsed time after cleanup. The input manifest supplies the
 place and tool names. A hosted schedule, provider backup identity and live
 restore evidence still need verification before recording a live address.
+
+
+## Owner decisions of 6 December 2026
+
+Google Workspace and Microsoft Entra company sign-in remain experimental and
+unverified until a real-tenant run verifies the intended company access.
+
+Older Supabase and Vercel applications keep their legacy route. Host adoption
+of existing hosting is follow-up work; the current private recipe does not
+establish that route.
+
+The current proof combines a staged supervised trial with a later fresh
+partial run. Before any claim beyond private hosting, complete a full fresh
+trial on one place, using one kit version, across all eight required areas.
+Repeat that full fresh trial after any large change to how the kit runs a
+tool. The [proof format](../.agents/skills/host-fit/proof-format.md) applies
+this rule to recipe evidence. Local tests and a partial hosted run do not
+replace it.

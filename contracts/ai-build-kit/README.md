@@ -23,3 +23,13 @@ failures return exit 2. A difference in the vendored bytes returns exit 1.
 The command accepts no pin, file or transport overrides. Tests replace only
 the transport through an internal Python argument; a local repository cannot
 be named in the pin. Save an adopted pin and unchanged schema together.
+
+
+## Compatibility with AI Build Kit v2.0.0
+
+On 6 December 2026, the schema blob at AI Build Kit's `v2.0.0` was fetched
+and compared with this pinned `v1.3.0` copy. Its bytes are identical: Git blob
+`fdc401860c75279ccc10a576ffc615834585c086`, SHA-256
+`3252aeec8f4ab73e894e86967e33795a33e8fed2abae7144ad0d74e4f0a34905`.
+The existing pin remains unchanged. This comparison covers the handover schema,
+not every behaviour of either release.

@@ -62,3 +62,13 @@ This scope proves only the recorded invited-email access. Google Workspace
 and Microsoft Entra remain experimental and unverified. Their sign-in requires
 a separate real directory run before a release can claim company access.
 Existing company-sign-in records retain the original format above.
+
+
+## Scope and fresh trials
+
+The [owner decisions](https://github.com/gwpicard/ai-host-kit/blob/stable/docs/PROMISES.md#owner-decisions-of-6-december-2026)
+require a full fresh trial before any claim beyond private hosting, and after
+any large change to how the kit runs a tool. Use one place and one kit version
+for all eight required areas. The current proof combines a staged supervised
+trial and a later fresh partial run; neither replaces that full fresh trial.
+Keep company sign-in experimental until its real-tenant run passes.

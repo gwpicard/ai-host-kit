@@ -22,6 +22,11 @@ that file, set up the place where your tools run, put each tool live, and
 keep it recoverable: backups with a tested restore, a way back to an earlier
 version, and checks that never change anything.
 
+For the full Build Kit journey, read [new tool](https://gwpicard.github.io/ai-build-kit/new-tool/)
+or [existing tool](https://gwpicard.github.io/ai-build-kit/existing-tool/).
+The [owner decisions and proof limits](docs/PROMISES.md#owner-decisions-of-6-december-2026)
+define the current scope, legacy routes and evidence needed for broader claims.
+
 ## Commands
 
 | Command | When you reach for it |

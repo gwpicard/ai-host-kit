@@ -103,3 +103,12 @@ Microsoft Entra sign-in remain experimental and unverified. Public access,
 whole-system EU residency and a common atomic database/file restore point
 remain unverified. Trial retirement, exclusive credential and storage cleanup,
 and delayed provider billing reconciliation remain separate work.
+
+
+## Retirement addendum, 6 December 2026
+
+Both trial places were retired on 6 December 2026 with owner confirmations.
+Their dedicated storage, network identities and credentials were removed and
+checked absent. This completes the retirement and dedicated-resource cleanup
+that the earlier sections recorded as pending. The final provider invoice is
+not yet reconciled.
