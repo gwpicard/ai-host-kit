@@ -14,7 +14,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMANDS = {'setup-hosting', 'go-live', 'check-live', 'change-live'}
-BACKGROUNDS = {'host-fit'}
+BACKGROUNDS = {'host-fit', 'live-requests'}
 # Only these reviewed image bytes may bypass UTF-8 source scanning. JPEG's
 # compressed pixels can otherwise look like issue references or source text.
 PUBLIC_IMAGES = {

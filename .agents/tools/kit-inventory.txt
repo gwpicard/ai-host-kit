@@ -4,3 +4,4 @@ command go-live
 command check-live
 command change-live
 background host-fit
+background live-requests

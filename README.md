@@ -38,6 +38,9 @@ Workspace and Microsoft Entra sign-in remain experimental and unverified.
 Read the recorded recipe scope before choosing it. A private email viewer's
 successful sign-in establishes only that viewer's access. [Recorded-run scope](.agents/skills/host-fit/proof-format.md)
 
+The background `live-requests` skill routes Build Kit preview, logs, health and
+release requests to the existing Host scripts. Install it with the command skills.
+
 ## Install the beta
 
 From your project folder, choose one route. For Claude Code:
@@ -62,13 +65,13 @@ new project or your five-command Build Kit has no `/setup-hosting`, install
 all four Host Kit commands:
 
 ```sh
-npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit live-requests
 ```
 
 If Build Kit already supplies `/setup-hosting`, leave its command in place:
 
 ```sh
-npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit live-requests
 ```
 
 See [compatibility](docs/COMPATIBILITY.md) for updates and supported agents.

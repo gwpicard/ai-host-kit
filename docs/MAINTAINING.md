@@ -63,8 +63,8 @@ Edit `.agents/skills/<name>/SKILL.md`, then run:
 Save canonical skills and generated adapters together. The inventory is
 `.agents/tools/kit-inventory.txt`. [COMPATIBILITY.md](COMPATIBILITY.md) owns the
 installation routes and coding agent map. A command's description must remain
-honest about what is built. `host-fit` is a background skill with no command
-adapter; the inventory records it separately. No agents are shipped.
+honest about what is built. `host-fit` and `live-requests` are background skills with no command
+adapters; the inventory records them separately. No agents are shipped.
 
 Maintainer skills live in `.agents/maintainer-skills/`. They have no adapter or
 release entry. The writing skill retains its MIT licence. Before saving any

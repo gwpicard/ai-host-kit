@@ -185,10 +185,23 @@ def release_builder(work):
     for name in ('.agents/skills', 'agent-plugin/skills'):
         client = (pack / name / 'host-fit/resources/recipes/coolify-hetzner/scripts/api.py').read_text()
         assert "KIT_VERSION = '0.0.2'" in client and '0.0.1' not in client
-    for name in COMMANDS:
+    for name in COMMANDS | {'host-fit', 'live-requests'}:
         source = (ROOT / f'.agents/skills/{name}/SKILL.md').read_bytes()
         assert (pack / f'.agents/skills/{name}/SKILL.md').read_bytes() == source
         assert (pack / f'agent-plugin/skills/{name}/SKILL.md').read_bytes() == source
+    # Resolve sibling scripts from both plugin layouts and an isolated shared install.
+    import re
+    shared = work / 'shared-home' / '.agents/skills'
+    shared.parent.mkdir(parents=True)
+    shutil.copytree(pack / '.agents/skills', shared)
+    references = re.findall(r'\]\((\.\./[^)]+\.py)\)',
+                            (ROOT / '.agents/skills/live-requests/SKILL.md').read_text())
+    assert len(references) == 4
+    for skills in (pack / '.agents/skills', pack / 'agent-plugin/skills', shared):
+        for reference in references:
+            script = (skills / 'live-requests' / reference).resolve()
+            assert script.is_file(), f'Unresolved request script: {script}'
+            run([sys.executable, '-B', script, '--help'], cwd=work)
     for forbidden in ('AGENTS.md', '.agents/tools', '.agents/tests', '.agents/maintainer-skills', '.githooks', '.github/workflows', 'docs/MAINTAINING.md', 'release-manifest.txt'):
         assert not (pack / forbidden).exists(), f'maintainer material shipped: {forbidden}'
     # Use each packaged skill's documented command from a separate project.
