@@ -143,19 +143,16 @@ def source_rules(work):
     p.write_text(original.replace('Read\n> the selected recipe', 'Read the selected recipe'))
     run(validator, cwd=tree)
     p.write_text(original)
-    # A future stable version may remove the warning, but a different beta cannot.
+    # Both development and stable 1.x versions retain the warning.
     sys.path.insert(0, str(ROOT / '.agents/tools'))
     import kit
-    for version in ('0.9.9', '1.0.0'):
+    for version in ('0.9.9', '1.0.0', '1.1.1'):
         beta = snapshot(work / ('beta-' + version))
         for name, text in kit.stamp_versions(lambda name: (beta / name).read_text(), version).items():
             (beta / name).write_text(text)
         p = beta / 'README.md'
         p.write_text('\n'.join(s for s in p.read_text().splitlines() if not s.startswith('>')) + '\n')
-        if version.startswith('0'):
-            refused(validator, beta, 'README beta notice is required')
-        else:
-            run(validator, cwd=beta)
+        refused(validator, beta, 'README beta notice is required')
     print('Source mutations failed for their intended rules; stable-version notice boundary passed.')
 
 
@@ -402,13 +399,15 @@ def stable_release(work):
                    for name in kit.VERSION_JSON)
     stable_text = kit.stamp_versions(source_read, '1.0.0')
     assert kit.stamp_versions(lambda name: stable_text.get(name, source_read(name)), '1.0.0') == stable_text
-    assert '## Install the beta' not in stable_text['README.md']
+    assert kit.beta_notice(stable_text['README.md'])
+    assert '## Install the beta' in stable_text['README.md']
     assert 'no host is proven' not in stable_text['docs/PHILOSOPHY.md']
     assert 'scripts have offline checks only' not in stable_text['docs/PROMISES.md']
-    assert 'Installing the beta' not in stable_text['docs/COMPATIBILITY.md']
-    assert all(not json.loads(stable_text[name])['description'].startswith('Beta ')
+    assert 'Installing the beta' in stable_text['docs/COMPATIBILITY.md']
+    assert all(json.loads(stable_text[name])['description'].startswith('Beta ')
                for name in kit.VERSION_JSON)
     for name in beta_prose:
+        assert stable_text[name] == beta_before[name], name
         try:
             kit.stamp_versions(lambda current: source_read(current) + '\n' + source_read(current)
                                if current == name else source_read(current), '1.0.0')
@@ -421,7 +420,7 @@ def stable_release(work):
     run(prepare + ['v1.0.0'], cwd=tree)
     release = run(['git', 'rev-parse', 'release/v1.0.0'], cwd=tree).stdout.strip()
     changed = set(run(['git', 'diff', '--name-only', later, release], cwd=tree).stdout.split())
-    assert changed == set(kit.VERSION_FILES) | set(beta_prose), changed
+    assert changed == set(kit.VERSION_FILES), changed
     assert {name: source_read(name) for name in beta_prose} == beta_before
     assert run(['git', 'rev-parse', 'HEAD'], cwd=tree).stdout.strip() == later
     run(['git', 'worktree', 'add', '-q', checkout, 'release/v1.0.0'], cwd=tree)
@@ -436,7 +435,7 @@ def stable_release(work):
         assert (checkout / name).read_text() == text
     run(['git', 'worktree', 'remove', checkout], cwd=tree)
     assert not run(['git', 'status', '--porcelain'], cwd=tree).stdout
-    print('Release stamps preserve beta source, produce reviewed stable scope, and rebuild identical packages.')
+    print('Release stamps preserve beta source, retain reviewed beta scope in stable builds, and rebuild identical packages.')
 
 
 def yaml_document(path):

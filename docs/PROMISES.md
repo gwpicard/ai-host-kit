@@ -1,6 +1,7 @@
 # Hosting promises and their mechanisms
 
-AI Host Kit is beta. Local host choice and saved-plan approval tools are built.
+AI Host Kit remains beta at 1.x until the seven broad promises are delivered.
+Local host choice and saved-plan approval tools are built.
 The seven broad hosting promises below are not yet delivered. Every row that
 claims a protection must name its code, what it does not protect, and a test
 that fails when that code is removed. Keep a broad row marked "none yet" until

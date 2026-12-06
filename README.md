@@ -10,6 +10,8 @@
 > the selected recipe's recorded run and operating limits. Evidence covers only
 > its stated scope. Do not rely on it for a tool people depend on.
 
+Tested scope is private hosting of one tool shape on Coolify on Hetzner with invited-email sign-in; Google Workspace and Microsoft Entra sign-in are experimental and unverified, and the broad hosting promises are not yet delivered.
+
 AI Host Kit will put a tool built with [AI Build Kit](https://github.com/gwpicard/ai-build-kit)
 live on the infrastructure you choose, in accounts you or your organisation
 control, and look after it there.
