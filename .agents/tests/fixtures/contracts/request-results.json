@@ -7,7 +7,7 @@
       "branch": "preview",
       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     },
-    "result": {
+    "response": {
       "action": "preview",
       "status": "passed",
       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -29,7 +29,7 @@
       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "migration": true
     },
-    "result": {
+    "response": {
       "action": "preview",
       "status": "passed",
       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -48,7 +48,7 @@
       "action": "logs",
       "minutes": 30
     },
-    "result": {
+    "response": {
       "action": "logs",
       "status": "passed",
       "evidence": "checks/logs.txt"
@@ -60,7 +60,7 @@
       "handover": "hosting/handover.json",
       "action": "health"
     },
-    "result": {
+    "response": {
       "action": "health",
       "status": "could-not-check",
       "running_commit": null,
@@ -75,7 +75,7 @@
       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "migration": true
     },
-    "result": {
+    "response": {
       "action": "release",
       "status": "passed",
       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -96,7 +96,7 @@
       "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "migration": true
     },
-    "result": {
+    "response": {
       "action": "release",
       "status": "held",
       "reason": "rehearsal-failed",

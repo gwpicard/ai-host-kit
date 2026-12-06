@@ -2,12 +2,21 @@
 import contextlib
 import copy
 import io
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
 import sys
 
 from checks import ROOT, run
 from record_validation import SCHEMAS, dependencies, read_json, validate
 
 FIXTURES = ROOT / '.agents/tests/fixtures/contracts'
+
+
+def read_exchanges(path):
+    return [dict(case, response=case['response'] if 'response' in case else case['result'])
+            for case in read_json(path)]
 
 
 def checks():
@@ -38,10 +47,27 @@ def checks():
 
     request_schema = definition('request')
     result_schema = definition('response')
-    exchanges = read_json(FIXTURES / 'request-results.json')
+    exchanges = read_exchanges(FIXTURES / 'request-results.json')
+    # Exercise the cross-kit reader against current and older published spellings.
+    spec = importlib.util.spec_from_file_location('cross_kit_fixture', ROOT / '.agents/tools/check-cross-kit.py')
+    cross = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cross)
+    with tempfile.TemporaryDirectory() as work:
+        pairs = Path(work) / 'pairs.json'
+        for spelling in ('response', 'result'):
+            examples = [dict(request=case['request'], valid=True, **{spelling: case['response']}) for case in exchanges]
+            examples.append(dict(request=dict(exchanges[0]['request'], action='unsupported'), valid=False,
+                                 **{spelling: exchanges[0]['response']}))
+            pairs.write_text(json.dumps(examples))
+            assert cross.check_pairs(pairs, (validator, formats)) == len(examples)
+            # The local fixture reader normalises either spelling before the same checks.
+            loaded = read_exchanges(pairs)
+            assert [case['response'] for case in loaded] == [
+                case['response'] for case in exchanges] + [exchanges[0]['response']]
+    print('Both response and legacy result spellings pass both fixture readers.')
     assert {case['request']['action'] for case in exchanges} == {'preview', 'logs', 'health', 'release'}
     for case in exchanges:
-        request, result = case['request'], case['result']
+        request, result = case['request'], case['response']
         request_schema.validate(request)
         result_schema.validate(result)
         assert result['action'] == request['action']
@@ -74,8 +100,8 @@ def checks():
     result_schema.validate(repaired)
     # Exercise both migration branches and the passed-result rule on each action.
     for action in ('preview', 'release'):
-        baseline = next(case['result'] for case in exchanges
-                        if case['result']['action'] == action and case['result']['status'] == 'passed')
+        baseline = next(case['response'] for case in exchanges
+                        if case['response']['action'] == action and case['response']['status'] == 'passed')
         for migration, rehearsal in ((False, 'passed'), (True, 'not-needed'), (True, 'failed')):
             candidate = copy.deepcopy(baseline)
             candidate.update(migration=migration, rehearsal=dict(status=rehearsal, evidence='checks/rehearsal.txt'))
@@ -83,12 +109,12 @@ def checks():
         for commit in ('a' * 39, 'a' * 41, 'a' * 40 + '\n'):
             candidate = dict(baseline, commit=commit)
             assert not result_schema.is_valid(candidate), (action, 'incomplete commit')
-    held = next(case['result'] for case in exchanges if case['result']['status'] == 'held')
+    held = next(case['response'] for case in exchanges if case['response']['status'] == 'held')
     for candidate in (dict(held, reason='other'), {k: v for k, v in held.items() if k != 'reason'},
                       dict(held, status='failed')):
         assert not result_schema.is_valid(candidate), 'held-release reason rule was not enforced'
     for action in ('health', 'release'):
-        baseline = next(case['result'] for case in exchanges if case['result']['action'] == action)
+        baseline = next(case['response'] for case in exchanges if case['response']['action'] == action)
         result_schema.validate(dict(baseline, running_commit=None))
         assert not result_schema.is_valid(dict(baseline, running_commit='a' * 39))
     print('All four request and result actions pass; missing bindings, incomplete commits and contradictory rehearsals are refused by the schema.')
