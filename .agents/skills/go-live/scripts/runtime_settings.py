@@ -221,7 +221,8 @@ def add_args(parser):
     parser.add_argument("--config", type=Path, required=True)
 
 
-def main():
+def main(repair_work=None):
+    repair_work = [False] if repair_work is None else repair_work
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "stage", nargs="?", default="plan", choices=["plan", "apply", "resume", "check", "reconcile"]
@@ -231,7 +232,7 @@ def main():
     parser.add_argument("--approval", type=Path)
     parser.add_argument("--repair", action="store_true", help="use a stage command for reviewed repair")
     args = parser.parse_args()
-    pg.gate.repair_stage(parser, args)
+    pg.gate.repair_stage(parser, args, warn=False)
     if (args.stage in ("apply", "resume")) != bool(args.approval):
         parser.error("apply and resume each require a new --approval file")
     place, packet, stamps, path, receipt, observed, values = selection(args)
@@ -245,12 +246,14 @@ def main():
                 pg.require(observed["state"] == "verified", "Runtime settings changed during inspection.")
                 pg.save(path, dict(receipt, state="verified"))
         print("Verified both protected role launchers and their configuration files.")
+        repair_work[0] = True
         return
     resume = args.stage == "resume"
     reviewed = effect(place, packet, observed, resume)
     pg.gate.effect_sha(reviewed)
     if args.stage == "plan":
         print(reviewed["effect"])
+        repair_work[0] = True
         return
     pg.gate.approve_effect(reviewed, args.approval)
     with pg.place_lock(place):
@@ -267,7 +270,9 @@ def main():
                 state="attempted", attempt=packet["attempt"], binding=packet["binding"], input_files=stamps
             )
             pg.write_record(receipt, path, lambda _: None)
+            repair_work[0] = True
         packet["expected"] = observed
+        repair_work[0] = True
         pg.require(
             exchange("write", place, packet, values)["state"] == "verified",
             "Inspect the uncertain settings attempt before retrying.",
@@ -276,22 +281,20 @@ def main():
     print("Staged and verified the private role launchers and configuration.")
 
 
-if __name__ == "__main__":
+def cli():
+    repair_work = [False]
     try:
-        main()
+        main(repair_work)
     except (pg.Refused, pg.gate.GateRefused, db_stage.migrate.build_image.BuildRefused) as exc:
-        sys.exit(str(exc))
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        AttributeError,
-        RecursionError,
-        OSError,
-        tarfile.TarError,
-        ParseError,
-        subprocess.SubprocessError,
-    ):
-        sys.exit(
-            "Could not complete the runtime settings stage. Inspect the original attempt before retrying."
-        )
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OSError, tarfile.TarError, ParseError, subprocess.SubprocessError):
+        print('Could not complete the runtime settings stage. Inspect the original attempt before retrying.', file=sys.stderr)
+        sys.exit(1)
+    finally:
+        if repair_work[0]:
+            pg.gate.repair_warning()
+
+
+if __name__ == "__main__":
+    cli()

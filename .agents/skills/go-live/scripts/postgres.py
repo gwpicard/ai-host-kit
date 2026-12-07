@@ -147,11 +147,13 @@ def parent_metadata(parent):
     return dict(parent)
 
 
-def create(api, body, receipt_path, *, parent=None):
+def create(api, body, receipt_path, *, parent=None, repair_work=None):
     provenance = parent_metadata(parent)
     require(not inventory(api, body), 'A database with this name exists. Inspect it before another create.')
     receipt = dict(state='attempted', target=body, **provenance)
     write_record(receipt, receipt_path, lambda _: None)
+    if repair_work is not None:
+        repair_work[0] = True
     # A timeout can follow a successful POST. The exclusive attempt stays on disk.
     receipt['uuid'] = identity(api.coolify_write('POST', 'databases/postgresql', body))
     receipt['state'] = 'created'
@@ -159,7 +161,8 @@ def create(api, body, receipt_path, *, parent=None):
     return receipt
 
 
-def main():
+def main(repair_work=None):
+    repair_work = [False] if repair_work is None else repair_work
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', choices=['plan','create','check'])
     parser.add_argument('--handover', type=Path, default=Path('hosting/handover.json'))
@@ -169,7 +172,7 @@ def main():
     parser.add_argument('--receipt', type=Path, help='Read an existing receipt with check.')
     parser.add_argument("--repair", action="store_true", help="use a stage command for reviewed repair")
     args = parser.parse_args()
-    gate.repair_stage(parser, args)
+    gate.repair_stage(parser, args, warn=False)
     if (args.stage == 'create') != bool(args.approval) or (args.receipt and args.stage != 'check'):
         parser.error('create requires --approval; only check accepts --receipt')
     place, api, body = load_target(args)
@@ -177,6 +180,7 @@ def main():
     if args.stage == 'check':
         receipt = host_fit.rv.read_json(receipt_path)
         verify(place, api, body, receipt)
+        repair_work[0] = True
     else:
         require(not os.path.lexists(receipt_path), 'A database attempt is recorded. Inspect it before any retry.')
         require(not inventory(api, body), 'A database with this name exists. Inspect it before another create.')
@@ -185,21 +189,36 @@ def main():
         if args.stage == 'plan':
             print(review['effect'])
             print('Receipt:', receipt_path)
+            repair_work[0] = True
             return
         gate.approve_effect(review, args.approval)
         with place_lock(place):
             current, api, body = load_target(args)
             gate.match_effect(effect(current, body), args.approval)
-            receipt = create(api, body, receipt_path)
+            receipt = create(api, body, receipt_path, repair_work=repair_work)
             receipt['verification'] = verify(current, api, body, receipt)
             receipt['state'] = 'verified'
             save(receipt_path, receipt)
     print('Verified PostgreSQL 17, a healthy container, a writable data volume and zero published ports.')
 
 
-if __name__ == '__main__':
-    try: main()
-    except (Refused, gate.GateRefused) as exc: sys.exit(str(exc))
-    except HTTPError as exc: sys.exit(f'Coolify returned HTTP {exc.code}. Inspect any recorded attempt before retrying.')
+def cli():
+    repair_work = [False]
+    try:
+        main(repair_work)
+    except (Refused, gate.GateRefused) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    except HTTPError as exc:
+        print(f'Coolify returned HTTP {exc.code}. Inspect any recorded attempt before retrying.', file=sys.stderr)
+        sys.exit(1)
     except (ValueError, KeyError, TypeError, AttributeError, OSError, subprocess.SubprocessError):
-        sys.exit('Could not complete the database stage. Check the records and private connection before any retry.')
+        print('Could not complete the database stage. Check the records and private connection before any retry.', file=sys.stderr)
+        sys.exit(1)
+    finally:
+        if repair_work[0]:
+            gate.repair_warning()
+
+
+if __name__ == "__main__":
+    cli()

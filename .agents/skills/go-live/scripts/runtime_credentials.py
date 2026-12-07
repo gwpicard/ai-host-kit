@@ -75,7 +75,8 @@ def inspect(args):
     return place, packet, binding, path, receipt, observed
 
 
-def main():
+def main(repair_work=None):
+    repair_work = [False] if repair_work is None else repair_work
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', nargs='?', default='plan', choices=['plan','apply','check','reconcile','resume'])
     parser.add_argument('--repo', required=True, type=Path)
@@ -87,7 +88,7 @@ def main():
     parser.add_argument('--approval', type=Path)
     parser.add_argument("--repair", action="store_true", help="use a stage command for reviewed repair")
     args = parser.parse_args()
-    pg.gate.repair_stage(parser, args)
+    pg.gate.repair_stage(parser, args, warn=False)
     if (args.stage in ('apply','resume')) != bool(args.approval):
         parser.error('apply and resume each require a new --approval file')
     place, packet, binding, path, receipt, observed = inspect(args)
@@ -100,12 +101,14 @@ def main():
                 pg.require(observed['state'] == 'verified', 'The staged credentials changed during verification.')
                 pg.save(path, dict(receipt, state='verified'))
         print('Verified the protected database settings for web and worker on the selected server.')
+        repair_work[0] = True
         return
     resume = args.stage == 'resume'
     reviewed = effect(place, packet, binding, observed, resume)
     pg.gate.effect_sha(reviewed)
     if args.stage == 'plan':
         print(reviewed['effect'])
+        repair_work[0] = True
         return
     pg.gate.approve_effect(reviewed, args.approval)
     with pg.place_lock(place):
@@ -115,7 +118,9 @@ def main():
             packet['attempt'] = secrets.token_hex(16)
             receipt = dict(state='attempted', attempt=packet['attempt'], binding=binding)
             pg.write_record(receipt, path, lambda _: None)
+            repair_work[0] = True
         packet['expected'] = observed
+        repair_work[0] = True
         result = migrate.remote('credentials-write', place, packet)
         pg.require(result == {'state':'verified','present':['web','web/settings','worker','worker/settings']},
                    'The server did not verify both credential files. Inspect the saved attempt.')
@@ -123,11 +128,20 @@ def main():
     print('Staged and verified the protected database settings for web and worker.')
 
 
-if __name__ == '__main__':
+def cli():
+    repair_work = [False]
     try:
-        main()
+        main(repair_work)
     except (pg.Refused, pg.gate.GateRefused, migrate.build_image.BuildRefused) as exc:
-        sys.exit(str(exc))
-    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OSError,
-            tarfile.TarError, subprocess.SubprocessError):
-        sys.exit('Could not complete the credential stage. Check the original receipt before any retry.')
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError, OSError, tarfile.TarError, subprocess.SubprocessError):
+        print('Could not complete the credential stage. Check the original receipt before any retry.', file=sys.stderr)
+        sys.exit(1)
+    finally:
+        if repair_work[0]:
+            pg.gate.repair_warning()
+
+
+if __name__ == "__main__":
+    cli()
