@@ -5,6 +5,9 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import types
+from types import SimpleNamespace
+from unittest.mock import patch
 from unittest import TestCase
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -76,6 +79,30 @@ esac
         return subprocess.run(['sh','-c',rb.REMOTE,'probe',*targets],env=dict(env,**changes)).returncode
     assert probe()==0 and probe(SERVER='999')==40 and probe(WORKER='wrong')==41
     assert probe(CURRENT_CONTEXT='changed')==42 and probe(OLDER='missing')==43
+    # Call the named Python boundary as well as the shell probe. Only the local
+    # record readers and SSH transport are stand-ins; compare uses the real source.
+    args = SimpleNamespace(place=work/'place.json', record=work/'host.json', repo=repo,
+                           current=active, previous=earlier)
+    observed_place = dict(place, phase='place', infrastructure=dict(place['infrastructure'], tailnet_ipv4='100.64.0.1'))
+    remote_status = [0]
+    local_run = subprocess.run
+    sent = []
+    def ssh(command, **kwargs):
+        if command[0] != 'tailscale':
+            return local_run(command, **kwargs)
+        sent.append(command)
+        assert command[:3] == ['tailscale', 'ssh', 'root@100.64.0.1']
+        assert kwargs['stdout'] == kwargs['stderr'] == subprocess.DEVNULL
+        return subprocess.CompletedProcess(command, remote_status[0])
+    with patch.object(rb.pg.host_fit, 'read', side_effect=lambda kind, _: observed_place if kind == 'place-record' else host), \
+         patch.object(rb.pg.host_fit, 'existing_host', return_value='coolify-hetzner'), \
+         patch.object(rb.pg, 'local_state', return_value='apply recorded locally; current provider state unverified'), \
+         patch.object(rb, 'tailscale_env', return_value={}), patch.object(rb.subprocess, 'run', side_effect=ssh):
+        assert rb.check(args)[0] == 0
+        remote_status[0] = 43
+        with test.assertRaisesRegex(rb.pg.Refused, 'earlier image, revision or build context is unavailable'):
+            rb.check(args)
+        assert len(sent) == 2
     sql.write_text('SELECT 2;\n')
     save_release(active,'2026-01-03T10:00:00Z','3')
     with test.assertRaisesRegex(rb.pg.Refused,'SQL migration ledger'):
@@ -83,6 +110,23 @@ esac
     print('Passed earlier release identity, source ancestry, SQL ledger, host identity, both running roles and retained image checks.')
 
 
+def status_guard_removal():
+    mutant = types.ModuleType('rollback_without_status_guard')
+    mutant.__file__ = rb.__file__
+    source = Path(rb.__file__).read_text()
+    guard = "    pg.require(status == 0,reasons.get(status,'Could not verify the remote Docker state.'))"
+    assert source.count(guard) == 1
+    exec(compile(source.replace(guard, '', 1), rb.__file__, 'exec'), mutant.__dict__)
+    with tempfile.TemporaryDirectory() as work, patch.dict(globals(), rb=mutant):
+        try:
+            main(Path(work))
+        except AssertionError:
+            print('Removal detected: rollback remote-status refusal.')
+        else:
+            raise AssertionError('rollback remote-status refusal removal escaped the outcome tests')
+
+
 if __name__=='__main__':
     with tempfile.TemporaryDirectory() as work:
         main(Path(work))
+    status_guard_removal()
