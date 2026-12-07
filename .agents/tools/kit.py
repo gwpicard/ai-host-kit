@@ -282,8 +282,33 @@ def read_versions(read):
 
 def stable_prose(name, text):
     """Keep the reviewed beta scope in stable packages and stamped tags."""
+    scope = {
+        'README.md': (
+            'Tested scope is private hosting of one tool shape on Coolify on Hetzner with invited-email sign-in; '
+            'Google Workspace and Microsoft Entra sign-in are experimental and unverified, '
+            'and the broad hosting promises are not yet delivered.\n'
+        ),
+        'docs/PHILOSOPHY.md': (
+            'The kit remains beta at 1.x until the broad hosting promises are delivered.\n'
+            'Local host choice and saved-plan approval tools are built.\n'
+            'Recorded recipe runs define their checked outcomes and operating limits.\n'
+            '[PROMISES.md](PROMISES.md) records the missing mechanisms; an intention is not\n'
+            'a guarantee.\n'
+        ),
+        'docs/PROMISES.md': (
+            'AI Host Kit remains beta at 1.x until the seven broad promises are delivered.\n'
+            'Local host choice and saved-plan approval tools are built.\n'
+            'The seven broad hosting promises below are not yet delivered. Every row that\n'
+            'claims a protection must name its code, what it does not protect, and a test\n'
+            'that fails when that code is removed. Keep a broad row marked "none yet" until\n'
+            'it meets all three conditions.\n'
+        ),
+        'docs/COMPATIBILITY.md': (
+            'AI Host Kit remains beta at 1.x until the broad hosting promises are delivered.\n'
+        ),
+    }[name]
     heading = text.splitlines()[0] + '\n'
-    if text.count(heading) != 1:
+    if text.count(heading) != 1 or text.count(scope) != 1 or text.count(scope.splitlines()[0] + '\n') != 1:
         error(f'{name}: stable scope differs from the reviewed release wording')
     if name == 'README.md' and not beta_notice(text):
         error('README beta notice is required for 0.x and 1.x')

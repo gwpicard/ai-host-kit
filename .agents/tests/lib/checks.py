@@ -415,6 +415,34 @@ def stable_release(work):
             assert 'reviewed release wording' in str(exc)
         else:
             raise AssertionError('duplicate release prose was accepted')
+    # A full stamp must refuse a scope removal or a claim that every promise is delivered.
+    scope_lines = {
+        'README.md': 'Tested scope is private hosting of one tool shape on Coolify on Hetzner with invited-email sign-in; Google Workspace and Microsoft Entra sign-in are experimental and unverified, and the broad hosting promises are not yet delivered.\n',
+        'docs/PHILOSOPHY.md': 'The kit remains beta at 1.x until the broad hosting promises are delivered.\n',
+        'docs/PROMISES.md': 'AI Host Kit remains beta at 1.x until the seven broad promises are delivered.\n',
+        'docs/COMPATIBILITY.md': 'AI Host Kit remains beta at 1.x until the broad hosting promises are delivered.\n',
+    }
+    for name, scope in scope_lines.items():
+        original = source_read(name)
+        assert original.count(scope) == 1, name
+        for changed in (original.replace(scope, ''),
+                        original.replace(scope, 'All hosting promises are delivered.\n'),
+                        original + '\n' + scope):
+            try:
+                kit.stamp_versions(lambda current: changed if current == name else source_read(current), '1.0.0')
+            except ValueError as exc:
+                assert 'reviewed release wording' in str(exc), str(exc)
+            else:
+                raise AssertionError(f'{name}: altered reviewed beta scope was accepted')
+    contradictory = {name: (source_read(name).replace(scope_lines[name], '') if name == 'README.md'
+                           else source_read(name).splitlines()[0] + '\nAll hosting promises are delivered.\n')
+                     for name in beta_prose}
+    try:
+        kit.stamp_versions(lambda name: contradictory.get(name, source_read(name)), '1.0.0')
+    except ValueError as exc:
+        assert 'reviewed release wording' in str(exc), str(exc)
+    else:
+        raise AssertionError('contradictory release scope was accepted')
     package = work / 'stable-from-source'
     run(['./.agents/tools/build-release.sh', 'v1.0.0', package], cwd=tree)
     run(prepare + ['v1.0.0'], cwd=tree)
