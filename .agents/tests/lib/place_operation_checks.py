@@ -1,6 +1,7 @@
 """Fixed Place templates reject unproved IDs and incomplete provider observations."""
 # These are synthetic data and local stand-ins, never a person's approval or
 # a live recipe result. No cloud, SSH, credentials, Docker or model is used.
+import ast
 import copy
 from datetime import datetime, timezone, timedelta
 import importlib.util
@@ -23,6 +24,44 @@ CORE_PATH = fixture.ROOT / '.agents/skills/setup-hosting/scripts/operation_plan.
 spec = importlib.util.spec_from_file_location('place_operation_test_core', CORE_PATH)
 core = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(core)
+
+
+def internal_reason(error):
+    """Describe trusted source comparisons, never exception values or locals."""
+    lines = [type(error).__name__]
+    trace = error.__traceback__
+    skills = fixture.ROOT / '.agents/skills'
+    while trace is not None:
+        frame = trace.tb_frame
+        path = Path(frame.f_code.co_filename)
+        if path.is_file() and skills in path.resolve().parents:
+            source = path.read_text()
+            location = str(path.resolve().relative_to(skills))
+            lines.append(f'{location}:{trace.tb_lineno} in {frame.f_code.co_name}')
+            # Include the whole condition when a multi-line require refused.
+            calls = [node for node in ast.walk(ast.parse(source))
+                     if isinstance(node, ast.Call) and node.args
+                     and ((isinstance(node.func, ast.Name) and node.func.id == 'require')
+                          or (isinstance(node.func, ast.Attribute) and node.func.attr == 'require'))
+                     and node.lineno <= trace.tb_lineno <= node.end_lineno]
+            for call in calls:
+                lines.append('comparison: ' + ast.unparse(call.args[0]))
+        trace = trace.tb_next
+    return '\n'.join(lines)
+
+
+def diagnostic_command(place, *args):
+    import api
+    reasons = []
+    report = api.report_refusal
+    def capture(error, gate=None):
+        reasons.append(internal_reason(error))
+        return report(error, gate)
+    with patch.object(api, 'report_refusal', side_effect=capture):
+        status, text = place.command(*args)
+    if status:
+        text += '\nInternal refusal diagnostics (source only):\n' + '\n'.join(reasons)
+    return status, text
 
 
 class Provider:
@@ -371,7 +410,7 @@ class Checks(unittest.TestCase):
         def exercise(session, provider, approvals, confirmations, evidence):
             home = evidence / 'owner-home'
             with patch.object(runtime.Path, 'home', return_value=home):
-                status, text = self.place.command('guide', '--operation')
+                status, text = diagnostic_command(self.place, 'guide', '--operation')
                 self.assertEqual(status, 0, text)
                 folder = home / '.local/share/ai-host-kit/operations' / operation.resource_slot(self.state)
                 self.assertTrue((folder / 'plan.json').is_file())
@@ -379,12 +418,39 @@ class Checks(unittest.TestCase):
                 self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
                 self.assertEqual(len(approvals), 1)
                 before = self.place.progress.read_bytes()
-                status, text = self.place.command('guide', '--operation')
+                status, text = diagnostic_command(self.place, 'guide', '--operation')
                 self.assertEqual(status, 0, text)
                 self.assertEqual(self.place.progress.read_bytes(), before)
                 self.assertEqual(len(approvals), 1)
                 self.assertEqual(len(provider.writes), 7)
                 self.assertEqual(confirmations, ['claim', 'team'])
+        self.runtime_case(exercise, prepare=False)
+
+    def test_native_cli_diagnostics_name_record_comparison_without_values(self):
+        def exercise(session, provider, approvals, confirmations, evidence):
+            verify = runtime.Session.verify
+            secret = 'synthetic-diagnostic-secret'
+            def edit(active, step, *args, **kwargs):
+                result = verify(active, step, *args, **kwargs)
+                if step == 'record':
+                    state = self.place.read()
+                    state['config']['canary_name'] = secret
+                    flow.save(self.place.progress, state)
+                return result
+            with patch.object(runtime.Session, 'verify', edit):
+                status, text = diagnostic_command(self.place, 'guide', '--operation', session.path)
+            self.assertNotEqual(status, 0)
+            self.assertIn('Stopped: setup inputs, approval or transport failed; values withheld', text)
+            self.assertIn('Internal refusal diagnostics (source only):\nRefused\n', text)
+            self.assertIn('in completion_check', text)
+            self.assertIn('comparison: self.state() == expected', text)
+            self.assertNotIn(secret, text)
+            self.assertEqual(self.place.read()['uncertain'], 'record')
+            # Even an arbitrary exception message is excluded from diagnostics.
+            try:
+                raise ValueError(secret)
+            except ValueError as error:
+                self.assertEqual(internal_reason(error), 'ValueError')
         self.runtime_case(exercise, prepare=False)
 
     def test_lost_project_reply_without_identifier_stays_held_without_resending(self):
