@@ -12,15 +12,16 @@
 
 Tested scope is private hosting of one tool shape on Coolify on Hetzner with invited-email sign-in; Google Workspace and Microsoft Entra sign-in are experimental and unverified, and the broad hosting promises are not yet delivered.
 
-AI Host Kit will put a tool built with [AI Build Kit](https://github.com/gwpicard/ai-build-kit)
+AI Host Kit puts a tool built with [AI Build Kit](https://github.com/gwpicard/ai-build-kit)
 live on the infrastructure you choose, in accounts you or your organisation
-control, and look after it there.
+control, and helps you look after it there, within the scope above.
 
 AI Build Kit owns what the tool is: its code, its tests and its records. It
-writes a handover file that says what the tool needs to run. AI Host Kit will read
-that file, set up the place where your tools run, put each tool live, and
-keep it recoverable: backups with a tested restore, a way back to an earlier
-version, and checks that never change anything.
+writes a handover file that says what the tool needs to run. AI Host Kit reads
+that file, sets up the place where your tools run, puts each tool live, and
+works towards keeping it recoverable: backups with a tested restore, a way back
+to an earlier version, and checks that never change anything. Build Kit 2 needs
+AI Host Kit 1.2.0 or later.
 
 For the full Build Kit journey, read [new tool](https://gwpicard.github.io/ai-build-kit/new-tool/)
 or [existing tool](https://gwpicard.github.io/ai-build-kit/existing-tool/).
@@ -33,20 +34,20 @@ define the current scope, legacy routes and evidence needed for broader claims.
 |---|---|
 | `/setup-hosting` | You need somewhere to run your tools, or you already have hosting you want the kit to look after |
 | `/go-live` | A tool is ready to go live for the first time |
-| `/check-live` | You want to know whether a live tool is healthy. It will only read, and never change anything |
+| `/check-live` | You want to know whether a live tool is healthy. It only reads and never changes anything |
 | `/change-live` | Something about a live tool needs to change: undo a release, secrets, access, a restore test, a move, or retiring it |
 
 Use `/setup-hosting` to compare each hosting option with the tool's requirements and save your choice. Its experimental Coolify on Hetzner recipe can create a private place after you review the resources, cost and access. [Coolify on Hetzner recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md)
 
 On that place, `/go-live` can build a committed image, prepare its database and start a private web process and worker. Use `/check-live` to read the running commit, database and worker health. Use `/change-live` to review a rollout or return a compatible service to an earlier retained image. A first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md) · [Release and rollback](.agents/skills/change-live/private-update.md)
 
-The first release acceptance targets private invited-email access. Google
+Acceptance of a tool's first release to users targets private invited-email access. Google
 Workspace and Microsoft Entra sign-in remain experimental and unverified.
 Read the recorded recipe scope before choosing it. A private email viewer's
 successful sign-in establishes only that viewer's access. [Recorded-run scope](.agents/skills/host-fit/proof-format.md)
 
 The background `live-requests` skill routes Build Kit preview, logs, health and
-release requests to the existing Host scripts. Install it with the command skills.
+release requests to the existing Host Kit scripts. Install it with the command skills.
 
 ## Install the beta
 
