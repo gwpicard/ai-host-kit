@@ -20,8 +20,9 @@ verification and separate stable-promotion jobs follow Build Kit's release
 boundaries. Host Kit retains its native release-only version stamp and checks
 that the release tree is exactly that stamp of reviewed main source. The release label check is adapted
 further: a missing category produces a notice instead of a failure, and the
-categories are enforced when a release is prepared. The commit hook was already present and
-is unchanged. The published handover schema is vendored unchanged under
+categories are enforced when a release is prepared. The commit hook and its
+attribution tests are copied from AI Build Kit. The published handover schema
+is vendored unchanged under
 `contracts/ai-build-kit/`, with its origin in `upstream.json` and its MIT notice
 in [NOTICES](../NOTICES). No installable Build Kit skills are copied.
 
