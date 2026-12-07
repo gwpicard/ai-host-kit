@@ -15,11 +15,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 COMMANDS = {'setup-hosting', 'go-live', 'check-live', 'change-live'}
 BACKGROUNDS = {'host-fit', 'live-requests'}
-# Only these reviewed image bytes may bypass UTF-8 source scanning. JPEG's
-# compressed pixels can otherwise look like issue references or source text.
+# Only these reviewed PNG and JPEG bytes may bypass UTF-8 source scanning.
+# Compressed pixels can otherwise look like issue references or source text.
 PUBLIC_IMAGES = {
-    'assets/og.jpg': 'ee25aaf4dfa4845b37ab2d0f37a03740ac15a9b8c46e863bf5e5cdf73f854af6',
-    'assets/screenshot.jpg': '12e743882cf7fb5f7cc52314e2c8e4e2ee576d31f3c9013f73a2beb8bf91a65c',
+    'assets/og.png': '8df3ba85a24e1ff7ace8efbecb619705754ce4caf8d03c63bef60363b18eb711',
+    'assets/hero.png': 'defc7737930b789d148348ec6517c23489935d8936c0024954f3aa60fbb5ee38',
 }
 ADAPTER_DIRS = ('.claude/commands', '.cursor/commands', '.gemini/commands')
 HOST_FIT_SETUP_SCRIPTS = ('approval_gate.py', 'init-s3.py', 'operation_plan.py', 'operation_transport.py')
@@ -489,8 +489,14 @@ def validate(args):
             require(not re.search(r'(^|/)(?:\.env(?:\.|$)|.*\.(?:pem|key)$)', name), f'{name}: secret file is tracked')
             data = p.read_bytes()
             if name in PUBLIC_IMAGES:
-                require(data.startswith(b'\xff\xd8\xff') and data.endswith(b'\xff\xd9'),
-                        f'{name}: public artwork must be a JPEG image')
+                if p.suffix == '.png':
+                    require(data.startswith(b'\x89PNG\r\n\x1a\n') and data.endswith(b'IEND\xaeB`\x82'),
+                            f'{name}: public artwork must be a PNG image')
+                elif p.suffix == '.jpg':
+                    require(data.startswith(b'\xff\xd8\xff') and data.endswith(b'\xff\xd9'),
+                            f'{name}: public artwork must be a JPEG image')
+                else:
+                    error(f'{name}: public artwork format is not supported')
                 require(len(data) < 1_000_000, f'{name}: public artwork must be smaller than one megabyte')
                 require(hashlib.sha256(data).hexdigest() == PUBLIC_IMAGES[name],
                         f'{name}: public artwork differs from its reviewed bytes')

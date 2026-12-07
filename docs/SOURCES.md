@@ -34,9 +34,17 @@ maintainer's writing framework. It is excluded from installation and releases.
 Legal notices and these source credits identify borrowed work. They do not
 attribute commits or reviews to a coding agent.
 
-The repository cover and social preview follow AI Build Kit's cream background,
-block lettering, dark tile and red accent in its
-[cover image](https://github.com/gwpicard/ai-build-kit/blob/stable/site/public/hero.jpg).
+The repository cover and social image follow the SmartAI Labs brand. The
+line mark and Host Kit drawing (a bounded plot with a server cabinet and a
+clay module) were drawn with its ink generator. Their SVG sources live in
+`.agents/brand/` and stay outside the release. The image template and render
+script are adapted from [AI Build Kit](https://github.com/gwpicard/ai-build-kit),
+under its MIT licence.
+
+[Host Grotesk](https://github.com/Element-Type/HostGrotesk), from the fontsource
+package `@fontsource-variable/host-grotesk` 5.3.1, uses the SIL Open Font
+Licence 1.1, verified in the unpacked package's `LICENSE` file. The font is
+used only to render the images and is not shipped.
 
 The Place work studied coolify-launchpad v0.1.1, commit
 `d8b5813ad5c6728057b7c006a8371bdd0b1183ed`, read only from the maintainer's

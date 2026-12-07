@@ -91,6 +91,15 @@ prose, including error messages, commits and pull request text, load
 Follow the writing rule and copied-skill exception in [AGENTS.md](../AGENTS.md#writing).
 Preserve facts and conditions, use natural verbs, and cut unsupported claims.
 
+## Brand images
+
+[The render script](../.agents/tools/render-brand-images.sh) renders `assets/og.png`
+(1200 x 630) and the README's `assets/hero.png` (1920 x 960). Run it from the
+repository root. It needs Chrome and npm, with network access on the first run
+to fetch the font. The template and SVG sources live in `.agents/brand/` and
+stay outside the release. After rendering, update the two image hash pins in
+`.agents/tools/kit.py` with the SHA-256 values the script prints.
+
 ## Checks and their limits
 
 The checks require Git, dash or posh for shell syntax checks, Python 3 and Ruby
