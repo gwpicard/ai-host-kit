@@ -111,11 +111,13 @@ def source_rules(work):
     output = mutation('README.md', lambda t: t + '\n' + fake + '\n', 'possible secret, value withheld')
     assert fake not in output
     # Images cannot become a general exception for unreviewed binary or metadata.
-    artwork = tree / 'assets/og.jpg'
+    artwork = tree / 'assets/og.png'
     original_artwork = artwork.read_bytes()
     for data, reason in (
-            (b'not an image', 'public artwork must be a JPEG image'),
-            (original_artwork[:-2] + b'\n' + fake.encode() + b'\n\xff\xd9',
+            (b'not an image', 'public artwork must be a PNG image'),
+            (b'\xff\xd8\xff\xe0JPEG bytes\xff\xd9', 'public artwork must be a PNG image'),
+            (original_artwork[:-1], 'public artwork must be a PNG image'),
+            (original_artwork[:-8] + b'\n' + fake.encode() + b'\n' + original_artwork[-8:],
              'public artwork differs from its reviewed bytes')):
         artwork.write_bytes(data)
         try:
@@ -123,13 +125,13 @@ def source_rules(work):
             assert fake not in output
         finally:
             artwork.write_bytes(original_artwork)
-    extra = tree / 'assets/unreviewed.jpg'
+    extra = tree / 'assets/unreviewed.png'
     extra.write_bytes(original_artwork)
-    run(['git', 'add', '--', 'assets/unreviewed.jpg'], cwd=tree)
+    run(['git', 'add', '--', 'assets/unreviewed.png'], cwd=tree)
     try:
         refused(validator, tree, 'binary source is not declared public artwork')
     finally:
-        run(['git', 'rm', '-f', '--', 'assets/unreviewed.jpg'], cwd=tree)
+        run(['git', 'rm', '-f', '--', 'assets/unreviewed.png'], cwd=tree)
     path = tree / '.agents/maintainer-skills/writing-review/LICENSE'
     licence = path.read_bytes()
     path.unlink()
@@ -171,7 +173,7 @@ def release_builder(work):
                 for p in pack.rglob('*') if p.is_file()}
     assert contents(packs[0]) == contents(packs[1]), 'release is not repeatable'
     pack = packs[0]
-    for name in ('assets/og.jpg', 'assets/screenshot.jpg'):
+    for name in ('assets/og.png', 'assets/hero.png'):
         assert (pack / name).read_bytes() == (ROOT / name).read_bytes()
     assert (pack / '.ai-host-kit-version').read_text() == 'v0.0.2\n'
     for name in ('LICENSE', 'NOTICES'):
@@ -199,7 +201,7 @@ def release_builder(work):
             script = (skills / 'live-requests' / reference).resolve()
             assert script.is_file(), f'Unresolved request script: {script}'
             run([sys.executable, '-B', script, '--help'], cwd=work)
-    for forbidden in ('AGENTS.md', '.agents/tools', '.agents/tests', '.agents/maintainer-skills', '.githooks', '.github/workflows', 'docs/MAINTAINING.md', 'release-manifest.txt'):
+    for forbidden in ('AGENTS.md', '.agents/tools', '.agents/tests', '.agents/brand', '.agents/maintainer-skills', '.githooks', '.github/workflows', 'docs/MAINTAINING.md', 'release-manifest.txt'):
         assert not (pack / forbidden).exists(), f'maintainer material shipped: {forbidden}'
     # Use each packaged skill's documented command from a separate project.
     # A plugin root is resolved once from the skill's installed location.

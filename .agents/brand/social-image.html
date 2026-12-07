@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>AI Host Kit social image</title>
+<!--
+  Source of assets/og.png and assets/hero.png, rendered by
+  .agents/tools/render-brand-images.sh. Layout follows the SmartAI Labs social
+  image; colours are the brand's dark-ground tokens. The drawing is a Host Kit
+  subject (a bounded plot with a server cabinet and a clay module), drawn with
+  the SmartAI Labs ink generator and cropped to its outline.
+  The query string sets the size: w and h in CSS pixels, k scales every
+  measure from the 1200 x 630 master, dw is the drawing width at k = 1.
+-->
+<style>
+@font-face {
+	font-family: 'Host Grotesk';
+	font-weight: 300 800;
+	font-display: block;
+	src: url('../tmp/brand-font/package/files/host-grotesk-latin-wght-normal.woff2') format('woff2');
+}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+:root { --k: 1; --w: 1200px; --h: 630px; --dw: 470; }
+body {
+	width: var(--w); height: var(--h); overflow: hidden;
+	background: #1c1b19; color: #edebe6;
+	font-family: 'Host Grotesk', system-ui, sans-serif;
+	padding: calc(70px * var(--k)) calc(80px * var(--k));
+	display: flex; flex-direction: column; justify-content: space-between;
+}
+.top { display: flex; align-items: center; gap: calc(14px * var(--k)); }
+.top img { width: calc(34px * var(--k)); height: calc(34px * var(--k)); }
+.wordmark { font-size: calc(30px * var(--k)); font-weight: 500; letter-spacing: -0.01em; }
+.wordmark span { color: #aba69c; }
+.main { display: flex; align-items: center; flex: 1; gap: calc(40px * var(--k)); margin-top: calc(10px * var(--k)); }
+.text { flex: 1; }
+h1 { font-size: calc(82px * var(--k)); font-weight: 500; line-height: 1; letter-spacing: -0.035em; }
+.tagline { margin-top: calc(26px * var(--k)); font-size: calc(34px * var(--k)); line-height: 1.22; letter-spacing: -0.015em; }
+.drawing { width: calc(var(--dw) * 1px * var(--k)); flex-shrink: 0; margin-right: calc(-20px * var(--k)); }
+.drawing img { width: 100%; display: block; }
+.foot { font-size: calc(24px * var(--k)); font-weight: 500; color: #aba69c; }
+</style>
+<script>
+	const q = new URLSearchParams(location.search), root = document.documentElement.style;
+	if (q.has('w')) root.setProperty('--w', q.get('w') + 'px');
+	if (q.has('h')) root.setProperty('--h', q.get('h') + 'px');
+	if (q.has('k')) root.setProperty('--k', q.get('k'));
+	if (q.has('dw')) root.setProperty('--dw', q.get('dw'));
+</script>
+</head>
+<body>
+	<div class="top"><img src="mark-line-dark.svg" alt=""><div class="wordmark">SmartAI <span>Labs</span></div></div>
+	<div class="main">
+		<div class="text">
+			<h1>AI Host Kit</h1>
+			<p class="tagline">Run tools in accounts<br>you control.</p>
+		</div>
+		<div class="drawing"><img src="place-dark.svg" alt=""></div>
+	</div>
+	<div class="foot">github.com/gwpicard/ai-host-kit</div>
+<script>
+	const font = '500 82px "Host Grotesk"';
+	function checkFont() {
+		if (document.fonts.check(font)) return;
+		document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;inset:0 0 auto;background:#c4502b;color:#edebe6;padding:24px;text-align:center;z-index:1000">Host Grotesk did not load</div>');
+		document.title = 'FONT-MISSING';
+	}
+	document.fonts.load(font).then(checkFont, checkFont);
+</script>
+</body>
+</html>
