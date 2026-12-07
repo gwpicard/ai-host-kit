@@ -239,6 +239,7 @@ def reasons(work):
                 status,text=invoke(flow,*args,'--progress',progress)
         lines=text.splitlines()
         assert status!=0 and lines and lines[-1].startswith('Stopped: setup inputs, approval or transport failed'),text
+        assert 'Repair warning:' not in text, text
         return lines
     lines=run('apply','--plan',plan,'--approval',approval,applied=True)
     assert 'do not apply a place twice' in lines[0],lines
