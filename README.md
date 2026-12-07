@@ -10,6 +10,8 @@
 > the selected recipe's recorded run and operating limits. Evidence covers only
 > its stated scope. Do not rely on it for a tool people depend on.
 
+Tested scope is private hosting of one tool shape on Coolify on Hetzner with invited-email sign-in; Google Workspace and Microsoft Entra sign-in are experimental and unverified, and the broad hosting promises are not yet delivered.
+
 AI Host Kit will put a tool built with [AI Build Kit](https://github.com/gwpicard/ai-build-kit)
 live on the infrastructure you choose, in accounts you or your organisation
 control, and look after it there.
@@ -19,6 +21,11 @@ writes a handover file that says what the tool needs to run. AI Host Kit will re
 that file, set up the place where your tools run, put each tool live, and
 keep it recoverable: backups with a tested restore, a way back to an earlier
 version, and checks that never change anything.
+
+For the full Build Kit journey, read [new tool](https://gwpicard.github.io/ai-build-kit/new-tool/)
+or [existing tool](https://gwpicard.github.io/ai-build-kit/existing-tool/).
+The [owner decisions and proof limits](docs/PROMISES.md#owner-decisions-of-6-december-2026)
+define the current scope, legacy routes and evidence needed for broader claims.
 
 ## Commands
 
@@ -37,6 +44,9 @@ The first release acceptance targets private invited-email access. Google
 Workspace and Microsoft Entra sign-in remain experimental and unverified.
 Read the recorded recipe scope before choosing it. A private email viewer's
 successful sign-in establishes only that viewer's access. [Recorded-run scope](.agents/skills/host-fit/proof-format.md)
+
+The background `live-requests` skill routes Build Kit preview, logs, health and
+release requests to the existing Host scripts. Install it with the command skills.
 
 ## Install the beta
 
@@ -62,13 +72,13 @@ new project or your five-command Build Kit has no `/setup-hosting`, install
 all four Host Kit commands:
 
 ```sh
-npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit live-requests
 ```
 
 If Build Kit already supplies `/setup-hosting`, leave its command in place:
 
 ```sh
-npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit live-requests
 ```
 
 See [compatibility](docs/COMPATIBILITY.md) for updates and supported agents.

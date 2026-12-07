@@ -22,6 +22,11 @@ AI Host Kit owns the [host record schema](host-record.schema.json) and
 names and constraints; the [fixtures](../.agents/tests/fixtures/contracts/)
 show complete records. All examples describe fictional places.
 
+The background [live-requests skill](../.agents/skills/live-requests/SKILL.md)
+owns routing for preview, logs, health and release requests. It uses the
+existing scripts and adds no request logic. Install it beside `host-fit`,
+`setup-hosting`, `go-live`, `check-live` and `change-live`.
+
 ## Reading the handover
 
 The published schema uses JSON Schema draft 2020-12. `schema_version` is a `major.minor`

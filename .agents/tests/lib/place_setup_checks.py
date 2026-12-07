@@ -185,7 +185,7 @@ def cli(work,flow,gate,reader,config,choice,facts,journal_probes=True):
     config_path=folder/'setup.json';config_path.write_text(json.dumps(config))
     progress=folder/'hosting/place-progress.json';root=folder/'hosting/tofu'
     def command(*args):
-        with patch.object(sys,'argv',['setup',*args,'--progress',str(progress)]), patch.object(flow,'approval_gate',return_value=gate):
+        with patch.object(sys,'argv',['setup','--repair',*args,'--progress',str(progress)]), patch.object(flow,'approval_gate',return_value=gate):
             return flow.main()
     assert command('root','--config',str(config_path),'--choice',str(choice_path),'--directory',str(root))==0
     with patch.object(flow,'prompt',return_value='synthetic-only'), patch.dict(os.environ,{'AWS_PROFILE':'synthetic-refusal'}), patch.object(gate,'tofu',side_effect=AssertionError('Initialisation reached the command stand-in with an inherited override.')):

@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as work:
                                         words='', approved_at='2026-01-01T00:00:00Z', method='foreground-terminal')))
 
     def cli(mode=None):
-        args = ['runtime_credentials.py'] + ([mode] if mode else []) + [
+        args = ['runtime_credentials.py','--repair'] + ([mode] if mode else []) + [
             '--repo',work,'--commit',target['commit'],'--image-id',target['image'],'--place',str(root/'place.json')]
         if mode in ('apply','resume'):
             args += ['--approval',str(approval)]

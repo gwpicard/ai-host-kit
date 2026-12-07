@@ -188,7 +188,7 @@ def partial_cli(p, checks, gate, creds):
   state['config']['secrets']=str(secrets)
   flow.save(progress,state)
   def command(*args):
-   with patch.object(sys,'argv',['setup',*args,'--progress',str(progress)]), patch.object(flow,'approval_gate',return_value=gate), patch.object(flow,'prompt',return_value='synthetic-state-passphrase'):
+   with patch.object(sys,'argv',['setup','--repair',*args,'--progress',str(progress)]), patch.object(flow,'approval_gate',return_value=gate), patch.object(flow,'prompt',return_value='synthetic-state-passphrase'):
     return flow.main()
   assert command('apply','--plan',str(p/'plan'),'--approval',str(p/'synthetic-approval.json')) == 0
   assert json.loads(progress.read_text())['applied'] is True

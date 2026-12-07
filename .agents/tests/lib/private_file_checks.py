@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory() as work:
                                                         choice_path=str(place_path),applied=True)))
     def cli(mode, name='plan', actual='app-files'):
         dest=folder/(name+'.json')
-        args=['files.py',mode,'--handover',str(handover_path),'--place',str(place_path),'--declared','uploads',
+        args=['files.py','--repair',mode,'--handover',str(handover_path),'--place',str(place_path),'--declared','uploads',
               '--bucket',actual,'--region','fsn1','--file-key',str(key),'--plan',str(dest)]
         if mode!='plan':
             args+=['--approval',str(folder/'approval')]

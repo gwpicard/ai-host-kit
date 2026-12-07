@@ -143,19 +143,16 @@ def source_rules(work):
     p.write_text(original.replace('Read\n> the selected recipe', 'Read the selected recipe'))
     run(validator, cwd=tree)
     p.write_text(original)
-    # A future stable version may remove the warning, but a different beta cannot.
+    # Both development and stable 1.x versions retain the warning.
     sys.path.insert(0, str(ROOT / '.agents/tools'))
     import kit
-    for version in ('0.9.9', '1.0.0'):
+    for version in ('0.9.9', '1.0.0', '1.1.1'):
         beta = snapshot(work / ('beta-' + version))
         for name, text in kit.stamp_versions(lambda name: (beta / name).read_text(), version).items():
             (beta / name).write_text(text)
         p = beta / 'README.md'
         p.write_text('\n'.join(s for s in p.read_text().splitlines() if not s.startswith('>')) + '\n')
-        if version.startswith('0'):
-            refused(validator, beta, 'README beta notice is required')
-        else:
-            run(validator, cwd=beta)
+        refused(validator, beta, 'README beta notice is required')
     print('Source mutations failed for their intended rules; stable-version notice boundary passed.')
 
 
@@ -185,10 +182,23 @@ def release_builder(work):
     for name in ('.agents/skills', 'agent-plugin/skills'):
         client = (pack / name / 'host-fit/resources/recipes/coolify-hetzner/scripts/api.py').read_text()
         assert "KIT_VERSION = '0.0.2'" in client and '0.0.1' not in client
-    for name in COMMANDS:
+    for name in COMMANDS | {'host-fit', 'live-requests'}:
         source = (ROOT / f'.agents/skills/{name}/SKILL.md').read_bytes()
         assert (pack / f'.agents/skills/{name}/SKILL.md').read_bytes() == source
         assert (pack / f'agent-plugin/skills/{name}/SKILL.md').read_bytes() == source
+    # Resolve sibling scripts from both plugin layouts and an isolated shared install.
+    import re
+    shared = work / 'shared-home' / '.agents/skills'
+    shared.parent.mkdir(parents=True)
+    shutil.copytree(pack / '.agents/skills', shared)
+    references = re.findall(r'\]\((\.\./[^)]+\.py)\)',
+                            (ROOT / '.agents/skills/live-requests/SKILL.md').read_text())
+    assert len(references) == 4
+    for skills in (pack / '.agents/skills', pack / 'agent-plugin/skills', shared):
+        for reference in references:
+            script = (skills / 'live-requests' / reference).resolve()
+            assert script.is_file(), f'Unresolved request script: {script}'
+            run([sys.executable, '-B', script, '--help'], cwd=work)
     for forbidden in ('AGENTS.md', '.agents/tools', '.agents/tests', '.agents/maintainer-skills', '.githooks', '.github/workflows', 'docs/MAINTAINING.md', 'release-manifest.txt'):
         assert not (pack / forbidden).exists(), f'maintainer material shipped: {forbidden}'
     # Use each packaged skill's documented command from a separate project.
@@ -389,13 +399,15 @@ def stable_release(work):
                    for name in kit.VERSION_JSON)
     stable_text = kit.stamp_versions(source_read, '1.0.0')
     assert kit.stamp_versions(lambda name: stable_text.get(name, source_read(name)), '1.0.0') == stable_text
-    assert '## Install the beta' not in stable_text['README.md']
+    assert kit.beta_notice(stable_text['README.md'])
+    assert '## Install the beta' in stable_text['README.md']
     assert 'no host is proven' not in stable_text['docs/PHILOSOPHY.md']
     assert 'scripts have offline checks only' not in stable_text['docs/PROMISES.md']
-    assert 'Installing the beta' not in stable_text['docs/COMPATIBILITY.md']
-    assert all(not json.loads(stable_text[name])['description'].startswith('Beta ')
+    assert 'Installing the beta' in stable_text['docs/COMPATIBILITY.md']
+    assert all(json.loads(stable_text[name])['description'].startswith('Beta ')
                for name in kit.VERSION_JSON)
     for name in beta_prose:
+        assert stable_text[name] == beta_before[name], name
         try:
             kit.stamp_versions(lambda current: source_read(current) + '\n' + source_read(current)
                                if current == name else source_read(current), '1.0.0')
@@ -403,12 +415,40 @@ def stable_release(work):
             assert 'reviewed release wording' in str(exc)
         else:
             raise AssertionError('duplicate release prose was accepted')
+    # A full stamp must refuse a scope removal or a claim that every promise is delivered.
+    scope_lines = {
+        'README.md': 'Tested scope is private hosting of one tool shape on Coolify on Hetzner with invited-email sign-in; Google Workspace and Microsoft Entra sign-in are experimental and unverified, and the broad hosting promises are not yet delivered.\n',
+        'docs/PHILOSOPHY.md': 'The kit remains beta at 1.x until the broad hosting promises are delivered.\n',
+        'docs/PROMISES.md': 'AI Host Kit remains beta at 1.x until the seven broad promises are delivered.\n',
+        'docs/COMPATIBILITY.md': 'AI Host Kit remains beta at 1.x until the broad hosting promises are delivered.\n',
+    }
+    for name, scope in scope_lines.items():
+        original = source_read(name)
+        assert original.count(scope) == 1, name
+        for changed in (original.replace(scope, ''),
+                        original.replace(scope, 'All hosting promises are delivered.\n'),
+                        original + '\n' + scope):
+            try:
+                kit.stamp_versions(lambda current: changed if current == name else source_read(current), '1.0.0')
+            except ValueError as exc:
+                assert 'reviewed release wording' in str(exc), str(exc)
+            else:
+                raise AssertionError(f'{name}: altered reviewed beta scope was accepted')
+    contradictory = {name: (source_read(name).replace(scope_lines[name], '') if name == 'README.md'
+                           else source_read(name).splitlines()[0] + '\nAll hosting promises are delivered.\n')
+                     for name in beta_prose}
+    try:
+        kit.stamp_versions(lambda name: contradictory.get(name, source_read(name)), '1.0.0')
+    except ValueError as exc:
+        assert 'reviewed release wording' in str(exc), str(exc)
+    else:
+        raise AssertionError('contradictory release scope was accepted')
     package = work / 'stable-from-source'
     run(['./.agents/tools/build-release.sh', 'v1.0.0', package], cwd=tree)
     run(prepare + ['v1.0.0'], cwd=tree)
     release = run(['git', 'rev-parse', 'release/v1.0.0'], cwd=tree).stdout.strip()
     changed = set(run(['git', 'diff', '--name-only', later, release], cwd=tree).stdout.split())
-    assert changed == set(kit.VERSION_FILES) | set(beta_prose), changed
+    assert changed == set(kit.VERSION_FILES), changed
     assert {name: source_read(name) for name in beta_prose} == beta_before
     assert run(['git', 'rev-parse', 'HEAD'], cwd=tree).stdout.strip() == later
     run(['git', 'worktree', 'add', '-q', checkout, 'release/v1.0.0'], cwd=tree)
@@ -423,7 +463,7 @@ def stable_release(work):
         assert (checkout / name).read_text() == text
     run(['git', 'worktree', 'remove', checkout], cwd=tree)
     assert not run(['git', 'status', '--porcelain'], cwd=tree).stdout
-    print('Release stamps preserve beta source, produce reviewed stable scope, and rebuild identical packages.')
+    print('Release stamps preserve beta source, retain reviewed beta scope in stable builds, and rebuild identical packages.')
 
 
 def yaml_document(path):

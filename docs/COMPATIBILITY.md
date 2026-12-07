@@ -1,6 +1,7 @@
 # Installing the beta kit
 
-AI Host Kit is beta. Its four commands are `/setup-hosting`, `/go-live`,
+AI Host Kit remains beta at 1.x until the broad hosting promises are delivered.
+Its four commands are `/setup-hosting`, `/go-live`,
 `/check-live` and `/change-live`. See the [Coolify on Hetzner recipe](../.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md)
 for the hosting operations available in this version.
 
@@ -55,14 +56,14 @@ For a new project, a five-command Build Kit project without that entry, or
 an update to a copy supplied by Host Kit, run:
 
 ```sh
-npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit live-requests
 ```
 
 A six-command Build Kit project already has its own `/setup-hosting`. Keep
 that copy and install the other three commands and their `host-fit` dependency:
 
 ```sh
-npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit
+npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit live-requests
 ```
 
 If you maintain a local `setup-hosting` skill, the three-command selection
@@ -89,7 +90,7 @@ Build Kit release that still has `/setup-hosting`.
 ## Packaged plugin folder
 
 The release builder adds full copies of the four command skills and the
-`host-fit` background skill under
+`host-fit` and `live-requests` background skills under
 `agent-plugin/skills/`. A client of the Agent Plugins format can use that
 folder and its `plugin.json`; source keeps only the metadata to avoid maintaining
 duplicate skills. No client behaviour is claimed from a metadata check alone.

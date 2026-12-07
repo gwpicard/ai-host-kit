@@ -8,6 +8,7 @@ from pathlib import Path
 import pty
 import select
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -44,7 +45,7 @@ def protected(path, values=VALUES):
 
 def invoke(module, *args, **kwargs):
     output=io.StringIO()
-    with patch.object(sys,'argv',[module.__name__,*map(str,args)]), redirect_stdout(output), redirect_stderr(output):
+    with patch.object(sys,'argv',[module.__name__,*map(str,args),*(['--repair'] if module is flow else [])]), redirect_stdout(output), redirect_stderr(output):
         status=module.main(**kwargs)
     text=output.getvalue()
     for value in VALUES.values():
@@ -57,6 +58,7 @@ def terminal_pastes():
     sys.stdout.flush();sys.stderr.flush()
     pid,fd=pty.fork()
     if pid==0:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
         try:
             gate=approval.load()
             with gate.terminal() as tty:
@@ -115,6 +117,7 @@ def hidden_refusals():
     import termios
     pid, fd = pty.fork()
     if pid == 0:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
         try:
             gate = approval.load()
             with gate.terminal() as terminal:
@@ -167,6 +170,7 @@ def s3_key_prompts():
         target = folder / 's3.env'
         pid, fd = pty.fork()
         if pid == 0:
+            signal.signal(signal.SIGINT, signal.default_int_handler)
             os.umask(0o777)
             os.execv(sys.executable, [sys.executable, str(script), '--output', str(target)])
         output = b''
@@ -210,6 +214,7 @@ def shown_echo():
     sys.stdout.flush();sys.stderr.flush()
     pid,fd=pty.fork()
     if pid==0:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
         try:
             gate=approval.load()
             results=[]
@@ -271,6 +276,7 @@ def forgiving_checksum():
     pid,fd=pty.fork()
     expected='1a2b-3c4d-5e6f'
     if pid==0:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
         try:
             gate=approval.load()
             results=[]

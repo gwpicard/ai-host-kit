@@ -753,7 +753,7 @@ def recovery_commands(step, effect, folder, common, gate):
         number+=1; recovery=folder/(step+'-recovery-'+str(number)+'.json')
     approval=recovery.with_name(recovery.stem+'-approval.json')
     original=shlex.quote(str(effect)) if effect else '<the effect file of the uncertain attempt>'
-    flags=(' --abandon' if abandon else '')+' '+' '.join(shlex.quote(str(part)) for part in common)+' --step '+step
+    flags=' --repair'+(' --abandon' if abandon else '')+' '+' '.join(shlex.quote(str(part)) for part in common if part!='--repair')+' --step '+step
     print('python3 '+setup+' prepare-recovery'+flags+' --attempt-effect '+original+' --effect '+shlex.quote(str(recovery)))
     print('python3 '+approve+' approve-effect '+shlex.quote(str(recovery))+' '+shlex.quote(str(approval)))
     print('python3 '+setup+' recover'+flags+' --attempt-effect '+original+' --effect '+shlex.quote(str(recovery))+' --approval '+shlex.quote(str(approval)))
@@ -761,7 +761,7 @@ def recovery_commands(step, effect, folder, common, gate):
         print('Abandonment needs proof that no write happened. Without it, recovery refuses and the stage stays uncertain; see "Reviewed stage recovery" in setup.md.')
 
 
-def guide_discover(args, state, gate, common):
+def guide_discover(args, state, gate, common, repair_work):
     """Select the localhost server and its destination, reading Coolify only, then record them."""
     server,destination=args.server_uuid,args.destination_uuid
     if not (server and destination):
@@ -781,10 +781,10 @@ def guide_discover(args, state, gate, common):
                 and IDENTITY.fullmatch(destinations[0]['uuid'])): raise OperationRefused(GUIDE_DESTINATIONS)
         destination=destinations[0]['uuid']
         print('Coolify lists one localhost server, '+server+', with one destination named coolify, '+destination+'.')
-    return main(['discover','--server-uuid',server,'--destination-uuid',destination,*common])
+    return main(['discover','--server-uuid',server,'--destination-uuid',destination,*common], _repair_work=repair_work)
 
 
-def guide(args, reader, gate):
+def guide(args, reader, gate, repair_work):
     """Run the remaining place stages in order. The person approves each one in this terminal."""
     # Each stage runs through the same prepare, approve-effect and run steps
     # as the manual commands, with every check and receipt. The guide never
@@ -794,7 +794,7 @@ def guide(args, reader, gate):
     from api import report_refusal
     progress=Path(args.progress).resolve()
     folder=Path(args.stage_files or Path.cwd()).resolve()
-    common=['--progress',str(progress)]+(['--secrets',args.secrets] if args.secrets else [])
+    common=['--repair','--progress',str(progress)]+(['--secrets',args.secrets] if args.secrets else [])
     try:
         try:
             with gate.terminal(): pass
@@ -817,7 +817,7 @@ def guide(args, reader, gate):
             state=reader.read_json(progress)
             if step!='claim' and not ('server_uuid' in state and 'destination_uuid' in state):
                 print('\nReading the localhost server and its Docker destination in Coolify.')
-                if guide_discover(args,state,gate,common)!=0:
+                if guide_discover(args,state,gate,common,repair_work)!=0:
                     print('Guide stopped at server discovery. Nothing was written to Coolify. Fix the reason above, then run guide again.'); return 1
                 state=reader.read_json(progress)
             effect,approval,unused=guide_paths(folder,step,state,journal,gate)
@@ -832,7 +832,7 @@ def guide(args, reader, gate):
                           +effect.name+' and '+approval.name+' out of this folder and keep them for review; the next run prepares a fresh effect.')
                     return 1
             else:
-                if main(['prepare','--step',step,'--effect',str(effect),*common])!=0:
+                if main(['prepare','--step',step,'--effect',str(effect),*common], _repair_work=repair_work)!=0:
                     print('Guide stopped before approval. Nothing was sent. Fix the reason above, then run guide again.'); return 1
                 try:
                     gate.approve_effect(reader.read_json(effect),str(approval))
@@ -840,7 +840,7 @@ def guide(args, reader, gate):
                     print(str(error))
                     print('Guide stopped before '+step+'. No approval was recorded and nothing was sent. Run guide again to continue.')
                     return 1
-            status=main(['run','--step',step,'--effect',str(effect),'--approval',str(approval),*common])
+            status=main(['run','--step',step,'--effect',str(effect),'--approval',str(approval),*common], _repair_work=repair_work)
             state=reader.read_json(progress)
             if status==0 and step in state['done'] and not state.get('uncertain'): continue
             if state.get('uncertain'):
@@ -859,11 +859,16 @@ def guide(args, reader, gate):
         return 1
 
 
-def main(argv=None):
+def main(argv=None, *, _repair_work=None):
+    # Internal guide calls share activity, but only the outer command prints
+    # the warning, after its result and any refusal. Input-only refusals stay quiet.
+    outer_repair = _repair_work is None
+    repair_work = [False] if outer_repair else _repair_work
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command',choices=['root','init','plan','summary','approve','apply','bootstrap','prepare','run','candidate','discover','plan-destroy','retire','prepare-recovery','recover','prune-plans','preflight','install-tools','console','guide','check-secrets','secrets-status','operation-plan','operation-review','operation-run','operation-status','operation-reconcile'])
     parser.add_argument('--page'); parser.add_argument('--tools-home')
     parser.add_argument('--no-open', action='store_true', help='print console guidance without opening a browser')
+    parser.add_argument('--repair',action='store_true',help='use legacy stage approvals for reviewed repair')
     parser.add_argument('--partial',action='store_true')
     parser.add_argument('--abandon',action='store_true')
     parser.add_argument('--attempt-effect')
@@ -882,6 +887,8 @@ def main(argv=None):
         if value: setattr(args,field,str(Path(value).resolve()))
     try:
         reader=load_reader(); gate=approval_gate()
+        if args.command in ('prepare', 'run', 'prepare-recovery', 'recover') or (args.command == 'guide' and args.operation is None):
+            gate.repair_stage(parser, args, warn=False)
         if args.command=='install-tools':
             toolchain.install(gate,args.tools_home); return 0
         if args.command=='console':
@@ -913,7 +920,7 @@ def main(argv=None):
             return place_operation_runtime.command(args,reader,gate,sys.modules[__name__])
         if args.command=='guide':
             # Each stage takes its own locks; the guide only reads progress.
-            return guide(args,reader,gate)
+            return guide(args,reader,gate,repair_work)
         progress=Path(args.progress).resolve()
         locks.enter_context(progress_lock(progress))
         state=reader.read_json(progress)
@@ -964,7 +971,8 @@ def main(argv=None):
             require(args.step and args.attempt_effect and args.effect, 'Name the stage, original attempt effect and recovery effect path.')
             recovery=recovery_effect(state,args.step,args.attempt_effect,reader,args.abandon)
             if args.command=='prepare-recovery':
-                write_record(recovery,args.effect,lambda value:None); print('Prepared recovery. Run approve-effect to review it and decide.'); return 0
+                write_record(recovery,args.effect,lambda value:None); repair_work[0]=True
+                print('Prepared recovery. Run approve-effect to review it and decide.'); return 0
             require(args.approval and reader.read_json(args.effect)==recovery, 'The recovery effect differs from current progress or receipt.')
             gate.match_effect(recovery,args.approval)
             original,receipt,saved=recovery_context(state,args.step,args.attempt_effect,reader)
@@ -976,6 +984,7 @@ def main(argv=None):
                 # Close first. A crash here blocks another recovery rather than
                 # allowing the consumed approval to become usable again.
                 save(receipt,saved)
+                repair_work[0]=True
                 state.setdefault('abandoned_attempts',[]).append(dict(step=args.step,receipt=receipt.name,reason=reason))
                 state['uncertain']=None; save(progress,state)
                 print('Recorded the abandoned attempt. Prepare a new effect and obtain fresh approval.'); return 0
@@ -989,6 +998,7 @@ def main(argv=None):
                 reason=oauth_shortfall(api.service_env_state(original['arguments']['uuid'],key),key)
                 if reason: raise OperationRefused(reason+' The stage stays uncertain.')
                 state['done'].append(args.step); state['uncertain']=None; save(progress,state)
+                repair_work[0]=True
                 finish_attempt(receipt)
                 print('Completed the checked '+args.step+' stage and its receipt. No value was sent.'); return 0
             print('The Hetzner project token reads the firewall to confirm that inbound access is closed.')
@@ -1004,6 +1014,7 @@ def main(argv=None):
             answer=prompt(gate,claim_label(record['place']['name']))
             check_claim(record,api,lambda name:answer)
             state['done'].append('claim'); state['uncertain']=None; save(progress,state)
+            repair_work[0]=True
             finish_attempt(receipt)
             print('Completed the checked administrator claim and its receipt.'); return 0
         if args.command=='prepare':
@@ -1013,6 +1024,7 @@ def main(argv=None):
                 replace_effect(effect,args.effect)
                 print('Replaced the earlier effect at this path. It had no recorded approval beside it and no attempt receipt.')
             else: write_record(effect,args.effect,lambda value:None)
+            repair_work[0]=True
             print('Prepared the effect. Run approve-effect to review it and decide.')
             if args.step=='claim': print('After approval, run this stage. It records the attempt before restarting Coolify, then guides you through the claim.')
             return 0
@@ -1140,6 +1152,7 @@ def main(argv=None):
             destinations=api.request('GET','http://'+address+':8000/api/v1/servers/'+args.server_uuid+'/destinations',token)
             require(any(item.get('uuid')==args.destination_uuid for item in destinations), 'The destination does not belong to the selected server.')
             state.update(server_uuid=args.server_uuid,destination_uuid=args.destination_uuid); save(progress,state)
+            if not outer_repair: repair_work[0]=True
             print('Recorded the read-back localhost server and Docker destination.'); return 0
         require(args.step and args.approval and args.effect,'Name the stage, prepared effect and approval.')
         effect=effect_for(state,args.step)
@@ -1160,6 +1173,7 @@ def main(argv=None):
             # The person must be able to confirm the claim before its effect is spent.
             with gate.terminal(): pass
             receipt=start_attempt(effect,args.approval,Path(state['choice_path']).parent/'place-attempts')
+            repair_work[0]=True
             state['uncertain']='claim'; save(progress,state)
             reopen_claim(record['infrastructure']['tailnet_ipv4'])
             def check_window():
@@ -1224,6 +1238,7 @@ def main(argv=None):
             candidate=record_candidate(state,reader)
         # Writes are not retried automatically if the process or read-back fails.
         if receipt is None: receipt=start_attempt(effect,args.approval,Path(state['choice_path']).parent/'place-attempts',not_sent=args.step!='claim',coolify_team_id=team['id'])
+        repair_work[0]=True
         state['uncertain']=args.step; save(progress,state)
         if args.step=='record':
             mark_dispatch(receipt)
@@ -1261,6 +1276,8 @@ def main(argv=None):
         os.chdir(previous_directory)
         for key in ('TF_VAR_host_state_passphrase','TF_VAR_hcloud_token','TF_VAR_tailnet_auth_key'):
             os.environ.pop(key,None)
+        if outer_repair and repair_work[0]:
+            gate.repair_warning()
 
 
 if __name__=='__main__': sys.exit(main())

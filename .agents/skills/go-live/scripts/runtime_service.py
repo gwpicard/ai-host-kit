@@ -275,7 +275,8 @@ def effect(place, body, binding, start):
     )
 
 
-def main():
+def main(repair_work=None):
+    repair_work = [False] if repair_work is None else repair_work
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "stage",
@@ -285,7 +286,9 @@ def main():
     )
     settings.add_args(parser)
     parser.add_argument("--approval", type=Path)
+    parser.add_argument("--repair", action="store_true", help="use a stage command for reviewed repair")
     args = parser.parse_args()
+    pg.gate.repair_stage(parser, args, warn=False)
     if (args.stage in ("create", "start")) != bool(args.approval):
         parser.error("create and start each require a new --approval file")
     api, place, body, binding, path, receipt, uuid, packet = select(args)
@@ -293,6 +296,7 @@ def main():
         with pg.place_lock(place):
             _, _, _, _, _, receipt, uuid, _ = select(args)
             pg.save(path, dict(receipt, state="created", uuid=uuid))
+            repair_work[0] = True
         print("Reconciled the stopped service after matching its target and complete definition.")
         return
     if args.stage == "check":
@@ -324,6 +328,7 @@ def main():
                         verified_utc=datetime.now(timezone.utc).isoformat(),
                     ),
                 )
+        repair_work[0] = True
         print(
             "Verified the reviewed service, role containers, private route and HTTPS health for this commit, database and worker."
         )
@@ -334,6 +339,7 @@ def main():
     print(body["docker_compose_raw"])
     if args.stage in ("plan", "plan-start"):
         print(reviewed["effect"])
+        repair_work[0] = True
         return
     pg.gate.approve_effect(reviewed, args.approval)
     with pg.place_lock(place):
@@ -341,6 +347,7 @@ def main():
         pg.gate.match_effect(effect(place, body, binding, start), args.approval)
         if start:
             pg.save(path, dict(receipt, state="starting"))
+            repair_work[0] = True
             pg.require(
                 claim(place, packet, binding, "start", uuid, spend=True) == "spent",
                 "Could not record the start claim.",
@@ -350,6 +357,7 @@ def main():
         else:
             receipt = dict(binding, state="creating")
             pg.write_record(receipt, path, lambda _: None)
+            repair_work[0] = True
             pg.require(
                 claim(place, packet, binding, "create", spend=True) == "spent",
                 "Could not record the create claim.",
@@ -368,19 +376,20 @@ def main():
     )
 
 
-if __name__ == "__main__":
+def cli():
+    repair_work = [False]
     try:
-        main()
+        main(repair_work)
     except (pg.Refused, pg.gate.GateRefused, settings.db_stage.migrate.build_image.BuildRefused) as exc:
-        sys.exit(str(exc))
-    except (
-        ValueError,
-        TypeError,
-        KeyError,
-        AttributeError,
-        RecursionError,
-        OSError,
-        tarfile.TarError,
-        subprocess.SubprocessError,
-    ):
-        sys.exit("Could not complete the service operation. Inspect its receipt before any retry.")
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    except (ValueError, TypeError, KeyError, AttributeError, RecursionError, OSError, tarfile.TarError, subprocess.SubprocessError):
+        print('Could not complete the service operation. Inspect its receipt before any retry.', file=sys.stderr)
+        sys.exit(1)
+    finally:
+        if repair_work[0]:
+            pg.gate.repair_warning()
+
+
+if __name__ == "__main__":
+    cli()

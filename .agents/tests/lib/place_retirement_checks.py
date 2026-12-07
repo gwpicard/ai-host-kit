@@ -75,7 +75,7 @@ class Place:
 
     def command(self,*args,**patches):
         out=io.StringIO();err=io.StringIO()
-        with patch.object(sys,'argv',['setup',*map(str,args),'--progress',str(self.progress)]), \
+        with patch.object(sys,'argv',['setup','--repair',*map(str,args),'--progress',str(self.progress)]), \
              patch.object(flow,'approval_gate',return_value=self.gate), \
              patch.object(self.gate,'configure_secrets',create=True), \
              patch.object(flow,'prompt',return_value=TOKEN), redirect_stdout(out), redirect_stderr(err):

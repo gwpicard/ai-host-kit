@@ -683,3 +683,13 @@ labels against that record, requires the typed place name and applies only
 the deletions in the approved saved plan. A resource outside those addresses
 is refused. Keep the state and request a reviewed recovery step if credentials
 or state are unavailable. A failed command may have created resources.
+
+
+## Stage repair boundary
+
+Normal setup uses the saved-plan approval and `guide --operation`, as described
+in [guided operations](../../setup-hosting/operations.md). The stage examples
+in this guide are repair references. Add `--repair` to `prepare`, `run`,
+`prepare-recovery`, `recover` and a guide without `--operation`. They warn that
+restoring an earlier local journal can revive a used approval. Lane changes
+have no guided equivalent and retain that warning and their separate approval.

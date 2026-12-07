@@ -1,8 +1,11 @@
 # Hosting promises and their mechanisms
 
-AI Host Kit is beta. Local host choice and saved-plan approval tools are built.
-The hosting promises below still lack complete mechanisms and are not guarantees. Add a mechanism and a test that
-fails when it is removed before changing a row from "none yet".
+AI Host Kit remains beta at 1.x until the seven broad promises are delivered.
+Local host choice and saved-plan approval tools are built.
+The seven broad hosting promises below are not yet delivered. Every row that
+claims a protection must name its code, what it does not protect, and a test
+that fails when that code is removed. Keep a broad row marked "none yet" until
+it meets all three conditions.
 
 | Hosting promise | Mechanism today | Check today |
 |---|---|---|
@@ -14,6 +17,15 @@ fails when it is removed before changing a row from "none yet".
 | A check that did not run is never a pass. | none yet | none yet |
 | An accepted gap is recorded as "accepted", never "done". | none yet | none yet |
 
+The following protections cover narrower cases only.
+
+| Protection today | Code | Limits | Test that fails without the protection |
+|---|---|---|---|
+| Saved-plan apply and guided operations require a foreground checksum. | `approval_gate.py` terminal and approval checks; `operation_plan.py` approval matching. | A terminal cannot authenticate a person or constrain an agent with shell access. | `approval-gate.sh` terminal and checksum refusals; `operation-plan.sh` approval and terminal cases, including guard removals. |
+| Host writers refuse an address without a passed restore drill for that tool and place. | `host_fit.py record_for_write`, called by `go-live/scripts/record_host.py` and `recovery_record.py`. | Trusted local receipts can be forged. This does not open or close network access, prove a hosted backup schedule or change historical record validity. | `host-record-gate.sh` removes the shared gate and each writer call separately. |
+| The rollback check verifies a retained earlier image. | `rollback_readiness.py check` requires the remote status, including earlier-image inspection. | It does not execute rollback or prove application compatibility. | `rollback-readiness.sh` requires status 43 when the earlier image is unavailable. |
+| A host-record gap cannot be marked done. | `contracts/host-record.schema.json` gap status enumeration. | Schema validity does not establish approval or that the gap was resolved. | `contracts.sh` rejects the done-gap fixture. |
+
 The maintainer source has narrower, tested protections. These do not prove
 the hosting promises above.
 
@@ -23,7 +35,7 @@ the hosting promises above.
 | Maintainer material stays outside the public kit. | Release allowlist and packer; `release-builder.sh` checks the assembled files and refusal cases. |
 | Attribution lines and issue references stay out of tracked files. | `validate-kit.sh`; `source-rules.sh` plants violations. |
 | The configured commit hook removes recognised attribution for all five supported agents. | `attribution-scrub.sh` checks real disposable commits for each agent, ordinary prose and human co-author trailers. `commit-hook.sh` checks the original Claude block and separator. [MAINTAINING.md](MAINTAINING.md#prepare-a-clone) lists the forms and limits. |
-| A beta version keeps its README notice. | `validate-kit.sh`; `source-rules.sh` removes the notice in a scratch copy. |
+| Every 0.x and 1.x build keeps its README beta notice. | `validate-kit.sh`; `source-rules.sh` removes the notice in a scratch copy. |
 | A pull request names a release category and targets only main. | The base and label scripts and workflows; `pull-request-checks.sh` tests accepted and refused inputs. |
 | The suite continues after failures and distinguishes incomplete checks. | `run-all.sh`; `rehearsal-runner.sh` plants passing, failing and incomplete tests. |
 | Invalid handover and hosting records name the field at fault. | `record_validation.py` uses the schemas in `contracts/`; `contracts.sh` checks invalid fixtures and their field paths. The published AI Build Kit schema is vendored unchanged. |
@@ -74,9 +86,11 @@ process with the same access as the person.
 
 The Place receipts that mark an approval as used have the same limit. A
 missing or replaced receipt journal is refused, but restoring its earlier
-contents in place makes a used approval valid again. A counter kept on the
-live firewall and server, which no local file can roll back, is planned
-before the Coolify recipe joins the menu.
+contents in place makes a used approval valid again. Normal setup and first deployment use guided operations with local and
+remote claims. Restoring only the local journal cannot revive their used
+approvals. Legacy stage commands require `--repair` and display this warning;
+lane changes have no guided equivalent and retain the warned legacy route.
+Neither route constrains an agent with arbitrary access to the remote store.
 
 The person must run approval themselves, review unresolved effects, keep the
 passphrase, and leave agent permission prompts enabled. Agent settings are
@@ -176,3 +190,21 @@ digests and confirms that an anonymous file download is refused. The local
 receipt records elapsed time after cleanup. The input manifest supplies the
 place and tool names. A hosted schedule, provider backup identity and live
 restore evidence still need verification before recording a live address.
+
+
+## Owner decisions of 6 December 2026
+
+Google Workspace and Microsoft Entra company sign-in remain experimental and
+unverified until a real-tenant run verifies the intended company access.
+
+Older Supabase and Vercel applications keep their legacy route. Host adoption
+of existing hosting is follow-up work; the current private recipe does not
+establish that route.
+
+The current proof combines a staged supervised trial with a later fresh
+partial run. Before any claim beyond private hosting, complete a full fresh
+trial on one place, using one kit version, across all eight required areas.
+Repeat that full fresh trial after any large change to how the kit runs a
+tool. The [proof format](../.agents/skills/host-fit/proof-format.md) applies
+this rule to recipe evidence. Local tests and a partial hosted run do not
+replace it.

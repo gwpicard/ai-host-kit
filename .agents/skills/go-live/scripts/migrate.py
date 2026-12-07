@@ -128,7 +128,8 @@ def review(place, target):
                 plan_sha256=pg.fingerprint(target), effect=summary)
 
 
-def main():
+def main(repair_work=None):
+    repair_work = [False] if repair_work is None else repair_work
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', choices=['plan','apply','check','reconcile'])
     parser.add_argument('--repo', required=True, type=Path)
@@ -138,7 +139,9 @@ def main():
     parser.add_argument('--database-receipt', type=Path)
     parser.add_argument('--secrets', type=Path)
     parser.add_argument('--approval', type=Path)
+    parser.add_argument("--repair", action="store_true", help="use a stage command for reviewed repair")
     args = parser.parse_args()
+    pg.gate.repair_stage(parser, args, warn=False)
     if (args.stage == 'apply') != bool(args.approval):
         parser.error('apply requires a new --approval file')
     place, target, path = select(args)
@@ -148,6 +151,7 @@ def main():
             pg.require(receipt.get('target') == target and receipt.get('state') in ('attempted','verified'),
                        'Select the original migration receipt, source and image.')
             evidence = remote('check', place, target)
+            repair_work[0] = True
             if args.stage == 'reconcile' and receipt['state'] == 'attempted':
                 pg.save(path, dict(receipt, state='verified', verification=evidence))
     else:
@@ -158,6 +162,7 @@ def main():
         if args.stage == 'plan':
             print(effect['effect'])
             print('Receipt:', path)
+            repair_work[0] = True
             return
         pg.gate.approve_effect(effect, args.approval)
         with pg.place_lock(place):
@@ -165,18 +170,30 @@ def main():
             pg.gate.match_effect(review(current, target), args.approval)
             receipt = dict(state='attempted', target=target)
             pg.write_record(receipt, path, lambda _: None)
+            repair_work[0] = True
             evidence = remote('apply', current, target)
             pg.save(path, dict(receipt, state='verified', verification=evidence))
     print(f"Verified {evidence['roles']} restricted roles, {evidence['migrations']} migration checksums "
           f"and {evidence['queues']} queues.")
 
 
-if __name__ == '__main__':
+def cli():
+    repair_work = [False]
     try:
-        main()
+        main(repair_work)
     except (pg.Refused, pg.gate.GateRefused, build_image.BuildRefused) as exc:
-        sys.exit(str(exc))
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
     except HTTPError as exc:
-        sys.exit(f'Coolify returned HTTP {exc.code}. Inspect any recorded attempt before retrying.')
+        print(f'Coolify returned HTTP {exc.code}. Inspect any recorded attempt before retrying.', file=sys.stderr)
+        sys.exit(1)
     except (ValueError, KeyError, TypeError, OSError, tarfile.TarError, subprocess.SubprocessError):
-        sys.exit('Could not complete the migration stage. Check the source, place, receipts and private connection.')
+        print('Could not complete the migration stage. Check the source, place, receipts and private connection.', file=sys.stderr)
+        sys.exit(1)
+    finally:
+        if repair_work[0]:
+            pg.gate.repair_warning()
+
+
+if __name__ == "__main__":
+    cli()

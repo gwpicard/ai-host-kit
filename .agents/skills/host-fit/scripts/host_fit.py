@@ -51,6 +51,20 @@ def read(kind, path):
     return checked(kind, rv.read_json(path))
 
 
+def record_for_write(value, restore=None):
+    """Keep old records readable; require tool-bound restore evidence for address writes."""
+    checked('host-record', value)
+    if value.get('address') or value.get('health_address'):
+        drill = value.get('last_restore_drill')
+        if not (isinstance(drill, dict) and drill.get('result') == 'passed'
+                and isinstance(restore, dict) and restore.get('result') == 'passed'
+                and restore.get('tool') == value['tool'] and restore.get('place') == value['place']
+                and restore.get('at') == drill['at']
+                and restore.get('scope') in ('local-backup-export', 'hosted-backup-selected-row-and-file')):
+            raise ValueError('A live address requires a passed restore drill for this tool and place.')
+    return value
+
+
 def handover(path, questions_only=False):
     value = rv.read_json(path)
     candidate = value

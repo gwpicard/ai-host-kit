@@ -156,12 +156,14 @@ def finish(app, target, plan, receipt, path):
     print('Verified the state read refusals, private file, signed download, link expiry and removal.')
 
 
-def apply(app,target,plan,path,*,parent=None):
+def apply(app,target,plan,path,*,parent=None,repair_work=None):
     provenance = pg.parent_metadata(parent)
     bucket, key = target['bucket'], object_key(plan)
     pg.require(send(app.request('HEAD',bucket,key))[0] == 404, 'The selected test object is not known to be absent.')
     receipt = dict(plan_sha256=pg.fingerprint(plan),state='attempted',**provenance)
     pg.write_record(receipt,path,lambda _: None)
+    if repair_work is not None:
+        repair_work[0] = True
     status, _, _ = send(app.request('PUT',bucket,key,body=marker(plan),headers={
         'if-none-match':'*','content-type':'application/octet-stream','cache-control':'no-store'}))
     pg.require(status == 200, 'The conditional upload did not succeed. Inspect the receipt before retrying.')
@@ -184,7 +186,8 @@ def apply(app,target,plan,path,*,parent=None):
         raise
 
 
-def main():
+def main(repair_work=None):
+    repair_work = [False] if repair_work is None else repair_work
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('stage', choices=['plan','apply','finish','cleanup'])
     parser.add_argument('--handover',type=Path,default=Path('hosting/handover.json'))
@@ -195,7 +198,9 @@ def main():
     parser.add_argument('--file-key',required=True,type=Path)
     parser.add_argument('--plan',required=True,type=Path,help='A new local plan file for one check.')
     parser.add_argument('--approval',type=Path)
+    parser.add_argument("--repair", action="store_true", help="use a stage command for reviewed repair")
     args = parser.parse_args()
+    pg.gate.repair_stage(parser, args, warn=False)
     if (args.stage != 'plan') != bool(args.approval):
         parser.error('apply, finish and cleanup each require a new --approval file')
     place,target,app,state = select(args)
@@ -206,6 +211,7 @@ def main():
         review = effect(target,plan,False)
         pg.gate.effect_sha(review)
         pg.write_record(plan,args.plan,lambda _: None)
+        repair_work[0] = True
         print(review['effect'])
         return
     plan = pg.host_fit.rv.read_json(args.plan)
@@ -228,9 +234,10 @@ def main():
         pg.gate.match_effect(effect(target,plan,args.stage != 'apply'),args.approval)
         preflight(target,app,state)
         if args.stage == 'apply':
-            apply(app,target,plan,receipt_path)
+            apply(app,target,plan,receipt_path,repair_work=repair_work)
             return
         pg.require(pg.host_fit.rv.read_json(receipt_path) == receipt, 'The file attempt changed during approval.')
+        repair_work[0] = True
         if args.stage == 'finish':
             finish(app,target,plan,receipt,receipt_path)
         else:
@@ -239,8 +246,20 @@ def main():
             print('Checked removal of the matching test object. The file proof is incomplete.')
 
 
-if __name__ == '__main__':
-    try: main()
-    except (pg.Refused,pg.gate.GateRefused) as exc: sys.exit(str(exc))
-    except (ValueError,TypeError,KeyError,OSError,URLError,ElementTree.ParseError):
-        sys.exit('Could not complete the file check. Inspect the plan and any receipt. Credential and link values withheld.')
+def cli():
+    repair_work = [False]
+    try:
+        main(repair_work)
+    except (pg.Refused, pg.gate.GateRefused) as exc:
+        print(str(exc), file=sys.stderr)
+        sys.exit(1)
+    except (ValueError, TypeError, KeyError, OSError, URLError, ElementTree.ParseError):
+        print('Could not complete the file check. Inspect the plan and any receipt. Credential and link values withheld.', file=sys.stderr)
+        sys.exit(1)
+    finally:
+        if repair_work[0]:
+            pg.gate.repair_warning()
+
+
+if __name__ == "__main__":
+    cli()

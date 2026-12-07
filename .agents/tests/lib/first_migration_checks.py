@@ -53,7 +53,7 @@ with tempfile.TemporaryDirectory() as work:
     receipt = repo/'demo-postgres-first-migration.json'
 
     def cli(mode, image='a'*64):
-        args = ['migrate.py',mode,'--repo',work,'--commit',revision,'--place',str(repo/'place.json'),
+        args = ['migrate.py','--repair',mode,'--repo',work,'--commit',revision,'--place',str(repo/'place.json'),
                 '--image-id','sha256:'+image,'--database-receipt',str(db_receipt)]
         if mode == 'apply':
             args.extend(['--approval',str(approval)])

@@ -81,8 +81,8 @@ Edit `.agents/skills/<name>/SKILL.md`, then run:
 Save canonical skills and generated adapters together. The inventory is
 `.agents/tools/kit-inventory.txt`. [COMPATIBILITY.md](COMPATIBILITY.md) owns the
 installation routes and coding agent map. A command's description must remain
-honest about what is built. `host-fit` is a background skill with no command
-adapter; the inventory records it separately. No agents are shipped.
+honest about what is built. `host-fit` and `live-requests` are background skills with no command
+adapters; the inventory records them separately. No agents are shipped.
 
 Maintainer skills live in `.agents/maintainer-skills/`. They have no adapter or
 release entry. The writing skill retains its MIT licence. Before saving any
@@ -165,11 +165,10 @@ and overlapping destinations are refused before output is created.
 The destination must be new and outside the source repository. Packaging stamps
 both plugin manifests and `.ai-host-kit-version`, and puts full skill copies
 in `agent-plugin/skills/`. It publishes nothing. Version `0.0.1` is the initial
-beta version. Every version below `1.0.0` requires the README beta notice.
-At `1.0.0` and above, the builder applies the reviewed stable scope in the
-README, philosophy, promises, compatibility guide and plugin descriptions.
-`prepare-stable.sh` applies the same text. Rebuilding the stamped tag produces
-the same package. Source can keep its development version and beta wording.
+beta version. Every 0.x and 1.x version requires the README beta notice.
+Stable builds and `prepare-stable.sh` retain the reviewed beta scope and plugin
+descriptions. A 1.x number does not establish that the broad hosting promises
+are delivered. Rebuilding the stamped tag produces the same package.
 This transformation does not establish a recipe's proof. Before publishing,
 check the recorded run and release notes against the completed live evidence.
 

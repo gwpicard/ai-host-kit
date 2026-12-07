@@ -20,6 +20,7 @@ def main():
     parser.add_argument('--new-record')
     secrets_options(parser)
     args=parser.parse_args()
+    print('Lane warning: no guided lane operation exists. Restoring an earlier local journal can revive a used approval.', file=sys.stderr)
     gate=None
     try:
         reader=load_reader()

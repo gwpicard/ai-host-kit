@@ -35,7 +35,7 @@ def check_pairs(path, loaded):
     cases = records.read_json(path)
     actions, invalid = set(), 0
     for case in cases:
-        request, response = case['request'], case['response']
+        request, response = case['request'], case['response'] if 'response' in case else case['result']
         fields = ['action']
         if request.get('action') in ('preview', 'release'):
             fields.extend(['commit', 'migration'])

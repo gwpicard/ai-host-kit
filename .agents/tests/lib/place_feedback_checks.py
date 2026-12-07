@@ -28,7 +28,7 @@ import api
 
 def invoke(module,*args):
     out=io.StringIO()
-    with patch.object(sys,'argv',[module.__name__,*map(str,args)]),redirect_stdout(out),redirect_stderr(out):
+    with patch.object(sys,'argv',[module.__name__,*map(str,args),*(['--repair'] if module is flow else [])]),redirect_stdout(out),redirect_stderr(out):
         result=module.main()
     text=out.getvalue()
     assert 'synthetic-private-marker' not in text
@@ -239,6 +239,7 @@ def reasons(work):
                 status,text=invoke(flow,*args,'--progress',progress)
         lines=text.splitlines()
         assert status!=0 and lines and lines[-1].startswith('Stopped: setup inputs, approval or transport failed'),text
+        assert 'Repair warning:' not in text, text
         return lines
     lines=run('apply','--plan',plan,'--approval',approval,applied=True)
     assert 'do not apply a place twice' in lines[0],lines

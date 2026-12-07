@@ -102,6 +102,8 @@ def measured(args, work, host):
     # identities, protected file locations and export fingerprints which the tool record does not need.
     evidence = dict(
         scope=result["scope"],
+        tool=host["tool"],
+        place=host["place"],
         source_commit=commit,
         result="passed",
         started_at=result["started_at"],
@@ -177,6 +179,7 @@ def run(args):
         materialize(folder / BINDING, binding, True)
     pg.require(current(args.host_record) == (host, digest), "The current tool record changed during review.")
     materialize(folder / reference, evidence, verify)
+    pg.host_fit.record_for_write(draft, record(work / window.RESULT))
     materialize(folder / "hosting" / "host-record.json", draft, verify)
     pg.require(
         current(args.host_record) == (host, digest),

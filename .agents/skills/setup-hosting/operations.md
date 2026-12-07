@@ -43,7 +43,12 @@ Save it in the configured protected file before confirming the claim. Hidden
 terminal entry uses the token only for that process and does not retain it
 for deployment or later checks.
 
-The legacy guide without `--operation` retains its separate stage approvals.
+Normal setup uses the saved-plan gate, then `guide --operation`. The legacy
+guide and individual stage commands require `--repair` for reviewed repair.
+Each warns that restoring an earlier local journal can revive a used approval.
+Reviewed recovery keeps its original evidence and requires the same option.
+Lane changes have no guided equivalent: `lane.py` keeps its separately approved
+route and displays the same warning.
 Keep the installation selection described in the
 [compatibility guide](https://github.com/gwpicard/ai-host-kit/blob/stable/docs/COMPATIBILITY.md); an
 existing six-command Build Kit installation keeps its own setup command.
@@ -73,7 +78,8 @@ image, provider choices and protected inputs, then reviews one operation.
 
 This native route supports invited email sign-in, SMTP STARTTLS on port 587,
 PostgreSQL 17 with web and worker, and one private unversioned Hetzner S3 bucket
-with a one-minute file link. Other configurations retain the stepwise route.
+with a one-minute file link. Other configurations stop for follow-up work. Stage commands are available only
+with `--repair` for reviewed repair, including interrupted attempts.
 The seven native stages create the database, run migrations, test private file
 access and expiry, stage database credentials and application settings, create
 the stopped service and start it. The final read checks the selected image,

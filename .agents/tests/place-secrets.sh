@@ -8,4 +8,6 @@ for tool in python3 git tofu; do
     exit 2
   }
 done
+# Agent shells can inherit ignored SIGINT. Each terminal child restores it.
+trap '' INT
 exec python3 "$ROOT/.agents/tests/lib/place_secrets_checks.py"

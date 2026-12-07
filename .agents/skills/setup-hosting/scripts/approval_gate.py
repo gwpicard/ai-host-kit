@@ -1135,3 +1135,15 @@ def main():
 
 if __name__ == '__main__':
     sys.exit(main())
+
+
+def repair_stage(parser, args, *, warn=True):
+    """Keep local-journal stage approvals available only for explicit repair."""
+    if not args.repair:
+        parser.error('Stage commands require --repair. Use guided operations for normal setup and first deployment.')
+    if warn:
+        repair_warning()
+
+
+def repair_warning():
+    print('Repair warning: restoring an earlier local journal can revive a used approval. Inspect the original attempt before continuing.', file=sys.stderr)

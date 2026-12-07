@@ -14,7 +14,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 COMMANDS = {'setup-hosting', 'go-live', 'check-live', 'change-live'}
-BACKGROUNDS = {'host-fit'}
+BACKGROUNDS = {'host-fit', 'live-requests'}
 # Only these reviewed image bytes may bypass UTF-8 source scanning. JPEG's
 # compressed pixels can otherwise look like issue references or source text.
 PUBLIC_IMAGES = {
@@ -245,8 +245,8 @@ def build_release(args):
         error('output must be outside the maintainer source')
     if output.exists() or output.is_symlink():
         error('output already exists')
-    if int(version[1:].split('.')[0]) < 1 and not beta_notice((ROOT / 'README.md').read_text()):
-        error('README beta notice is required below 1.0')
+    if int(version[1:].split('.')[0]) < 2 and not beta_notice((ROOT / 'README.md').read_text()):
+        error('README beta notice is required for 0.x and 1.x')
     packing = packing_list()
     # Stamp every version-bearing source before creating the destination.
     stamped = stamp_versions(lambda name: (ROOT / name).read_text(), version[1:])
@@ -281,87 +281,37 @@ def read_versions(read):
 
 
 def stable_prose(name, text):
-    """Apply the reviewed stable scope once, including when rebuilding its tag."""
-    replacements = {
+    """Keep the reviewed beta scope in stable packages and stamped tags."""
+    scope = {
         'README.md': (
-        (
-            "> **Beta and experimental.** AI Host Kit is under active development. Its\n"
-            "> commands, file formats and host recipes will change without notice. Read\n"
-            "> the selected recipe's recorded run and operating limits. Evidence covers only\n"
-            "> its stated scope. Do not rely on it for a tool people depend on.",
-            "> **Private hosting and live operations.** Read the selected recipe's recorded\n"
-            "> run and operating limits before approving a live service. The supported\n"
-            "> sign-in scope is private invited-email access. Google Workspace and\n"
-            "> Microsoft Entra remain experimental and unverified.",
+            'Tested scope is private hosting of one tool shape on Coolify on Hetzner with invited-email sign-in; '
+            'Google Workspace and Microsoft Entra sign-in are experimental and unverified, '
+            'and the broad hosting promises are not yet delivered.\n'
         ),
-        (
-            "AI Host Kit will put a tool built with [AI Build Kit](https://github.com/gwpicard/ai-build-kit)\n"
-            "live on the infrastructure you choose, in accounts you or your organisation\n"
-            "control, and look after it there.",
-            "AI Host Kit helps you choose where an application runs, deploy it and look\n"
-            "after its live service in accounts you or your organisation control. It can\n"
-            "read an application handover written by [AI Build Kit](https://github.com/gwpicard/ai-build-kit).",
+        'docs/PHILOSOPHY.md': (
+            'The kit remains beta at 1.x until the broad hosting promises are delivered.\n'
+            'Local host choice and saved-plan approval tools are built.\n'
+            'Recorded recipe runs define their checked outcomes and operating limits.\n'
+            '[PROMISES.md](PROMISES.md) records the missing mechanisms; an intention is not\n'
+            'a guarantee.\n'
         ),
-        (
-            "AI Build Kit owns what the tool is: its code, its tests and its records. It\n"
-            "writes a handover file that says what the tool needs to run. AI Host Kit will read\n"
-            "that file, set up the place where your tools run, put each tool live, and\n"
-            "keep it recoverable: backups with a tested restore, a way back to an earlier\n"
-            "version, and checks that never change anything.",
-            "AI Build Kit owns the application code, tests and development records.\n"
-            "Host Kit owns the hosting choice and live operations. Its records describe\n"
-            "the observed deployment, access and recovery results. Database and selected-file\n"
-            "backup commands require an approved destination and retention policy. The\n"
-            "recovery drill covers one selected row and file. A complete recurring file\n"
-            "backup policy needs separate setup and verification.",
-        ),
-        (
-            "Its experimental Coolify on Hetzner recipe can create a private place after you review the resources, cost and access.",
-            "Its private Coolify on Hetzner recipe can create a place after you review the resources, cost and access. Read its recorded outcomes and limits before choosing it.",
-        ),
-        (
-            "The first release acceptance targets private invited-email access.",
-            "The supported sign-in scope is private invited-email access.",
-        ),
-        ("## Install the beta", "## Install"),
-        ),
-        'docs/PHILOSOPHY.md': ((
-            "The kit is beta. Local host choice and saved-plan approval tools are built.\n"
-            "Recorded recipe runs define their checked outcomes and operating limits.\n"
-            "[PROMISES.md](PROMISES.md) records the missing mechanisms; an intention is not\n"
-            "a guarantee.",
-            "The selected recipe's recorded run defines its verified scope and limits.\n"
-            "[PROMISES.md](PROMISES.md) distinguishes local protections from broader\n"
-            "hosting promises. An intention is not a guarantee.",
-        ),),
         'docs/PROMISES.md': (
-            (
-                "AI Host Kit is beta. Local host choice and saved-plan approval tools are built.",
-                "AI Host Kit has local protections and recipe-specific operating checks.",
-            ),
-            (
-                "The saved-plan gate has local checks. The [recorded private trial](../.agents/skills/host-fit/resources/recipes/coolify-hetzner/PROVEN.md)\n"
-                "covers supervised provisioning and selected application operations. These\n"
-                "observations do not establish the broad promises above. Further host scripts,\n"
-                "API writes and directory changes need their own approval mechanisms and checks.",
-                "The saved-plan gate is built and tested locally. The selected recipe's\n"
-                "recorded run owns the evidence for live operations. The broad promises\n"
-                "above remain unproven. Local checks and one hosted trial cannot establish\n"
-                "them for every host or failure.",
-            ),
+            'AI Host Kit remains beta at 1.x until the seven broad promises are delivered.\n'
+            'Local host choice and saved-plan approval tools are built.\n'
+            'The seven broad hosting promises below are not yet delivered. Every row that\n'
+            'claims a protection must name its code, what it does not protect, and a test\n'
+            'that fails when that code is removed. Keep a broad row marked "none yet" until\n'
+            'it meets all three conditions.\n'
         ),
-        'docs/COMPATIBILITY.md': ((
-            "# Installing the beta kit\n\nAI Host Kit is beta. Its four commands are",
-            "# Installing AI Host Kit\n\nAI Host Kit's four commands are",
-        ),),
-    }
-    for beta, stable in replacements[name]:
-        if text.count(beta) == 1:
-            text = text.replace(beta, stable)
-        elif beta in text:
-            error(f'{name}: stable scope differs from the reviewed release wording')
-        if text.count(stable) != 1:
-            error(f'{name}: stable scope differs from the reviewed release wording')
+        'docs/COMPATIBILITY.md': (
+            'AI Host Kit remains beta at 1.x until the broad hosting promises are delivered.\n'
+        ),
+    }[name]
+    heading = text.splitlines()[0] + '\n'
+    if text.count(heading) != 1 or text.count(scope) != 1 or text.count(scope.splitlines()[0] + '\n') != 1:
+        error(f'{name}: stable scope differs from the reviewed release wording')
+    if name == 'README.md' and not beta_notice(text):
+        error('README beta notice is required for 0.x and 1.x')
     return text
 
 
@@ -377,7 +327,7 @@ def stamp_versions(read, version):
         content['version'] = version
         if stable:
             beta = 'Beta hosting kit for choosing a host, deploying a private tool and checking its live state.'
-            description = 'Hosting kit for choosing a host, deploying a private tool and checking its live state.'
+            description = beta
             if content.get('description') not in (beta, description):
                 error(f'{name}: plugin description differs from the reviewed stable wording')
             content['description'] = description
@@ -609,9 +559,9 @@ def validate(args):
         version = versions['.claude-plugin/plugin.json']
         require(re.fullmatch(VERSION_RE, version) is not None, 'plugin version is not a version number')
         require(len(set(versions.values())) == 1, 'version markers disagree: ' + ', '.join(f'{k}={v}' for k, v in versions.items()))
-        if int(version.split('.')[0]) < 1:
+        if int(version.split('.')[0]) < 2:
             readme = (ROOT / 'README.md').read_text()
-            require(beta_notice(readme), 'README beta notice is required below 1.0')
+            require(beta_notice(readme), 'README beta notice is required for 0.x and 1.x')
     check('plugin metadata, versions and required beta notice', metadata)
     def syntax():
         shell = posix_shell()
