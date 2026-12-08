@@ -109,6 +109,11 @@ class Outside(unittest.TestCase):
         host_fit.checked('host-record', unbound)
         with self.assertRaisesRegex(ValueError, 'does not match'):
             host_fit.record_for_write(unbound, handover=self.tool)
+        for key in ('tool', 'service'):
+            bad = copy.deepcopy(record)
+            bad['gaps'][0]['acceptance']['review'][key] = 'https://user:fixture@example.invalid'
+            with self.assertRaises(ValueError):
+                host_fit.checked('host-record', bad)
         for key in ('tool', 'service', 'handover_sha256'):
             bad = copy.deepcopy(record)
             bad['gaps'][0]['acceptance']['review'][key] = 'a'*64 if key == 'handover_sha256' else 'another'

@@ -241,11 +241,13 @@
                 "properties": {
                   "tool": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                   },
                   "service": {
                     "type": "string",
-                    "minLength": 1
+                    "minLength": 1,
+                    "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
                   },
                   "handover_sha256": {
                     "type": "string",
