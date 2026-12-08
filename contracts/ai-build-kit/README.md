@@ -31,5 +31,17 @@ On 6 December 2026, the schema blob at AI Build Kit's `v2.0.0` was fetched
 and compared with this pinned `v1.3.0` copy. Its bytes are identical: Git blob
 `fdc401860c75279ccc10a576ffc615834585c086`, SHA-256
 `3252aeec8f4ab73e894e86967e33795a33e8fed2abae7144ad0d74e4f0a34905`.
-The existing pin remains unchanged. This comparison covers the handover schema,
+That comparison did not change the pin. This comparison covers the handover schema,
 not every behaviour of either release.
+
+
+## Schema 1.2
+
+The current pin is AI Build Kit `v2.2.0`, commit
+`9980e5fca4f70c8bb84934a7b6b4a3e868dc183c`. It adds optional outside services.
+The schema is copied byte for byte through the confirmed upstream reader;
+`upstream.json` owns its blob and SHA-256. Host Kit also checks that each
+outside-service setting name occurs in `config`, and applies the published
+`outsideServiceConfig` definition to those declarations. Schema 1.1 handovers
+remain valid. Older Host Kit releases need an update to accept Supabase
+handovers that omit the Host-managed database and sign-in declarations.
