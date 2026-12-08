@@ -481,7 +481,7 @@ def mutations(work, project):
         finally: schema_path.write_text(schema_original)
     reader = scratch / 'resources/record_validation.py'
     reader_original = reader.read_text()
-    reader.write_text(mutate_text(reader_original, "'capabilities', 'approval-record', 'plan-identity'):", "'capabilities', 'plan-identity'):", 'record secret scanner'))
+    reader.write_text(mutate_text(reader_original, "'capabilities', 'approval-record', 'plan-identity', 'recovery-review'):", "'capabilities', 'plan-identity', 'recovery-review'):", 'record secret scanner'))
     try:
         record_checks(load(scratch), work)
     except AssertionError:

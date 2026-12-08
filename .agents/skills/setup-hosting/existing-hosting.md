@@ -117,3 +117,17 @@ request. Move only the reviewed draft into `hosting/host-record.json`, preservin
 any earlier record for comparison. Keep the local journal out of that pull
 request and remove temporary provider output when review ends. Cleaning up or
 changing the hosting requires its own approved plan.
+
+For a handover declaring Supabase as its database service, pass
+`--supabase-plan <free|paid|unknown>` to `draft`. Keep previews off. The review
+uses the named gap "Backups and restore belong to Supabase." and reports the
+Free plan notice once when selected. Record each answer with `accept`. Follow
+the sibling [Supabase guide](../go-live/supabase.md) to set the service settings,
+confirm project migrations and add the sign-in address.
+
+The Host Kit-only recovery review record lives beside `host-record.draft.json`
+as `host-record.draft.json.recovery-review.json`. It binds accepted service
+recovery to the exact answer, tool, place, service and handover digest. Keep it
+beside the draft for the address writer, which copies it beside the proposal.
+The [Supabase guide](../go-live/supabase.md#record-recovery-responsibility)
+owns the acceptance and address procedure. Build Kit reads only the host record.

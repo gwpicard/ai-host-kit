@@ -1,0 +1,6 @@
+{
+  "repository": "https://github.com/gwpicard/ai-build-kit",
+  "ref": "v2.2.0",
+  "path": ".agents/skills/merge/scripts/host-record-validator.cjs",
+  "sha256": "9861f0ca2c9beb3bd59cc40767d070b9ef6082c3705d25da8eb98f1844471a28"
+}

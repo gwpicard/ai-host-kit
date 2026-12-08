@@ -30,3 +30,7 @@ to deploy or to change a live service. Never turn a held or could-not-check
 response into a pass. Keep secrets out of requests, responses and evidence.
 The [contract guide](https://github.com/gwpicard/ai-host-kit/blob/stable/contracts/README.md#reading-the-handover)
 owns the exchange format. Do not copy its definitions into this skill.
+
+Previews stay off for Supabase projects. For their releases, follow the sibling
+[Supabase route](../go-live/supabase.md), including migration confirmation.
+An existing deployment on merge continues without calling Host Kit.

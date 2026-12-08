@@ -138,6 +138,8 @@ def observe(port, path, commit, *, worker_required):
 
 
 def local_run(root, folder, request, handover, image, db_image):
+    if handover.get('outside_services'):
+        raise ValueError('Previews are off for Supabase projects.')
     commit, branch = request['commit'], request['branch']
     ref = 'refs/heads/'+branch
     output(['git','-C',str(root),'check-ref-format',ref])

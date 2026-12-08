@@ -51,10 +51,72 @@ def read(kind, path):
     return checked(kind, rv.read_json(path))
 
 
-def record_for_write(value, restore=None):
-    """Keep old records readable; require tool-bound restore evidence for address writes."""
+def recovery_gaps(handover):
+    return [{'field': entry['service'] + '.recovery',
+             'reason': 'Backups and restore belong to ' + ('Supabase' if entry['service'] == 'supabase' else entry['service']) + '.',
+             'status': 'open'}
+            for entry in handover.get('outside_services', []) if entry.get('recovery') == 'service' and 'database' in entry.get('provides', [])]
+
+
+class RecoveryReviewMismatch(ValueError):
+    """A fixed diagnostic for an acceptance that needs another review."""
+
+
+def recovery_review(handover, field):
+    if field not in {gap['field'] for gap in recovery_gaps(handover)}:
+        return None
+    digest = hashlib.sha256(json.dumps(handover, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()).hexdigest()
+    return dict(tool=handover['tool']['name'], service=field.removesuffix('.recovery'), handover_sha256=digest)
+
+
+def recovery_review_path(record_path):
+    return record_path.with_name(record_path.name + '.recovery-review.json')
+
+
+def read_recovery_reviews(record_path):
+    path = recovery_review_path(record_path)
+    return read('recovery-review', path) if path.exists() else None
+
+
+def bind_recovery(value, field, handover, reviews=None):
+    gap = next(g for g in value['gaps'] if g['field'] == field)
+    binding = dict(field=field, reason=gap['reason'], acceptance=dict(gap['acceptance']),
+                   review=recovery_review(handover, field))
+    result = dict(schema_version='1.0', place=value['place'],
+                  bindings=[b for b in (reviews or {}).get('bindings', []) if b['field'] != field] + [binding])
+    return checked('recovery-review', result)
+
+
+def save_recovery_reviews(record_path, reviews):
+    if reviews is not None:
+        checked('recovery-review', reviews)
+        with recovery_review_path(record_path).open('x') as out:
+            out.write(json.dumps(reviews, indent=2) + '\n')
+
+
+def record_for_write(value, restore=None, *, handover=None, recovery_reviews=None):
+    """Keep old records readable; gate addresses on restore evidence or a declared service gap."""
     checked('host-record', value)
+    if recovery_reviews is not None:
+        checked('recovery-review', recovery_reviews)
     if value.get('address') or value.get('health_address'):
+        if handover is not None:
+            checked('handover', handover)
+            if handover['tool']['name'] != value['tool']:
+                raise ValueError('The handover names another tool.')
+            gaps = recovery_gaps(handover)
+            if gaps:
+                for expected in gaps:
+                    matches = [gap for gap in value['gaps'] if gap['field'] == expected['field']
+                               and gap['reason'] == expected['reason'] and gap['status'] == 'accepted']
+                    if len(matches) != 1 or any(not matches[0]['acceptance'][key].strip() for key in ('words', 'by')):
+                        raise ValueError('Accept the named outside-service recovery gap with words, name and date before recording an address.')
+                    binding = dict(field=expected['field'], reason=expected['reason'],
+                                   acceptance=matches[0]['acceptance'], review=recovery_review(handover, expected['field']))
+                    if (recovery_reviews is None or recovery_reviews['place'] != value['place']
+                            or [b for b in recovery_reviews['bindings'] if b['field'] == expected['field']] != [binding]):
+                        raise RecoveryReviewMismatch('The recovery acceptance does not match this tool, service and handover. Review the current handover and record a fresh acceptance.')
+                return value
         drill = value.get('last_restore_drill')
         if not (isinstance(drill, dict) and drill.get('result') == 'passed'
                 and isinstance(restore, dict) and restore.get('result') == 'passed'

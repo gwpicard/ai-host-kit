@@ -11,6 +11,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMAS = {
+    'recovery-review': 'contracts/recovery-review.schema.json',
     'plan-identity': 'contracts/plan-identity.schema.json',
     'approval-record': 'contracts/approval-record.schema.json',
     'capabilities': 'contracts/capabilities.schema.json',
@@ -156,6 +157,10 @@ def secret_fields(value, path=(), *, field_name=False):
         if field_name and re.search(r'(?:AKIA|ASIA)[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}', value):
             yield path
             return
+        if (len(path) == 4 and path[0] == 'bindings' and isinstance(path[1], int)
+                and path[2:] == ('review', 'handover_sha256')
+                and re.fullmatch(r'[0-9a-f]{64}', value)):
+            return
         if (path == ('plan_sha256',) or (len(path) == 2 and path[0] == 'target' and
                 path[1] in {'project_sha256', 'configuration_sha256', 'state_sha256'})) and re.fullmatch(r'[0-9a-f]{64}', value):
             return
@@ -190,13 +195,36 @@ def validate(kind, path):
                 return 1
     schema = read_json(ROOT / SCHEMAS[kind])
     validator_type.check_schema(schema)
+    if kind == 'handover' and isinstance(value, dict) and value.get('outside_services') and 'outside_services' not in schema.get('properties', {}):
+        print('outside_services: this handover needs a newer AI Host Kit with schema 1.2 support. Update Host Kit before continuing.')
+        return 1
     errors = set()
     for error in validator_type(schema, format_checker=formats).iter_errors(value):
         for parts, reason in error_fields(error, value, schema):
             errors.add((field_path(parts), reason))
-    if kind in ('host-record', 'place-record', 'capabilities', 'approval-record', 'plan-identity'):
+    if kind in ('host-record', 'place-record', 'capabilities', 'approval-record', 'plan-identity', 'recovery-review'):
         for parts in secret_fields(value):
             errors.add((field_path(parts), 'contains possible secret content; use a name or reference'))
+    if kind == 'handover' and not errors:
+        declarations = {entry['name']: entry for entry in value['config']}
+        if value.get('outside_services'):
+            for position, entry in enumerate(value['config']):
+                name = entry['name'].upper()
+                if ('SECRET' in name or 'SERVICE_ROLE' in name) and (entry['phase'] != 'runtime' or entry['kind'] != 'secret'):
+                    errors.add((field_path(['config', position]), 'service secrets must be runtime secrets'))
+        for index, service in enumerate(value.get('outside_services', [])):
+            for name in service['config_names']:
+                if sum(entry['name'] == name for entry in value['config']) > 1:
+                    errors.add(('config', 'must not declare an outside-service name twice'))
+                if name not in declarations:
+                    errors.add((f'outside_services[{index}].config_names', 'each name must appear in config'))
+                elif 'outsideServiceConfig' in schema.get('$defs', {}):
+                    rule = {'$schema': schema['$schema'], '$defs': schema['$defs'],
+                            '$ref': '#/$defs/outsideServiceConfig'}
+                    for error in validator_type(rule, format_checker=formats).iter_errors(declarations[name]):
+                        position = next(i for i, entry in enumerate(value['config']) if entry['name'] == name)
+                        for parts, reason in error_fields(error, declarations[name], rule):
+                            errors.add((field_path(['config', position, *parts]), reason))
     if errors:
         for name, reason in sorted(errors):
             print(f'{name}: {reason}')

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "AI Build Kit handover v1",
-  "description": "AI Build Kit owns hosting/handover.json and this schema. AI Host Kit vendors the published release copy unchanged. The config list declares secrets and settings by name only. Version 1.1 adds request-bound results, running commits, migration rehearsals and held releases in $defs/response; 1.0 handover files remain valid unchanged. Requests are defined in $defs/request. Result definitions became normative in 1.1, before any reader of results existed, so their new required fields do not require a major version. They do not add requirements to handover files. Later changes to results follow the normal version rule: a removal, changed meaning or new required field requires a new major version. Readers accept 1.x; minor versions may add optional fields outside config entries and readers report unknown fields before ignoring them. Config entries remain closed to their descriptive fields in every minor version. After publication, a removal, changed meaning or new required field needs a new major version and a supporting reader update. Free text rejects scheme URLs. Extension keys cannot contain password, passwd, secret, token, key or credential in any letter case. Reference fields accept credential-free HTTPS addresses or repository paths, without queries, fragments, user information, escapes or key text. Validation cannot detect arbitrary secrets disguised as ordinary prose.",
+  "description": "AI Build Kit owns hosting/handover.json and this schema. AI Host Kit vendors the published release copy unchanged. The config list declares secrets and settings by name only. Version 1.1 adds request-bound results, running commits, migration rehearsals and held releases in $defs/response; 1.0 handover files remain valid unchanged. Version 1.2 adds optional outside_services for retained application data, sign-in, files and jobs; existing handover files remain valid unchanged. Outside-service config_names must also occur in config. The shared validator applies outsideServiceConfig only to those entries: browser-visible names must be build settings and Supabase secret names must be runtime secrets. Requests are defined in $defs/request. Result definitions became normative in 1.1, before any reader of results existed, so their new required fields do not require a major version. They do not add requirements to handover files. Later changes to results follow the normal version rule: a removal, changed meaning or new required field requires a new major version. Readers accept 1.x; minor versions may add optional fields outside config entries and readers report unknown fields before ignoring them. Config entries remain closed to their descriptive fields in every minor version. After publication, a removal, changed meaning or new required field needs a new major version and a supporting reader update. Free text rejects scheme URLs. Extension keys cannot contain password, passwd, secret, token, key or credential in any letter case. Reference fields accept credential-free HTTPS addresses or repository paths, without queries, fragments, user information, escapes or key text. Validation cannot detect arbitrary secrets disguised as ordinary prose.",
   "type": "object",
   "properties": {
     "schema_version": {
@@ -184,8 +184,7 @@
         }
       },
       "required": [
-        "web",
-        "migrate"
+        "web"
       ],
       "additionalProperties": {
         "$ref": "#/$defs/credentialFreeValue"
@@ -1221,6 +1220,142 @@
         "$ref": "#/$defs/freeText",
         "pattern": "^[a-z][a-z0-9_]{0,63}$"
       }
+    },
+    "outside_services": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "service": {
+            "const": "supabase"
+          },
+          "provides": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "database",
+                "sign_in",
+                "files",
+                "jobs"
+              ]
+            }
+          },
+          "region": {
+            "type": "string",
+            "minLength": 1,
+            "allOf": [
+              {
+                "$ref": "#/$defs/freeText"
+              }
+            ]
+          },
+          "config_names": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[A-Z][A-Z0-9_]*$",
+              "allOf": [
+                {
+                  "$ref": "#/$defs/freeText"
+                }
+              ]
+            }
+          },
+          "migrations": {
+            "type": "object",
+            "properties": {
+              "owner": {
+                "const": "project"
+              },
+              "command": {
+                "$ref": "#/$defs/path"
+              }
+            },
+            "required": [
+              "owner",
+              "command"
+            ],
+            "additionalProperties": false
+          },
+          "sign_in_redirect_paths": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^/(?!/)[^\\s?#]*$",
+              "allOf": [
+                {
+                  "$ref": "#/$defs/freeText"
+                }
+              ]
+            }
+          },
+          "recovery": {
+            "const": "service"
+          }
+        },
+        "required": [
+          "service",
+          "provides",
+          "config_names",
+          "recovery"
+        ],
+        "additionalProperties": {
+          "$ref": "#/$defs/credentialFreeValue"
+        },
+        "propertyNames": {
+          "$ref": "#/$defs/freeText",
+          "pattern": "^[a-z][a-z0-9_]{0,63}$"
+        },
+        "patternProperties": {
+          "^(?!(?:service|provides|region|config_names|migrations|sign_in_redirect_paths|recovery)$).*(?:[pP][aA][sS][sS][wW][oO][rR][dD]|[pP][aA][sS][sS][wW][dD]|[sS][eE][cC][rR][eE][tT]|[tT][oO][kK][eE][nN]|[kK][eE][yY]|[cC][rR][eE][dD][eE][nN][tT][iI][aA][lL]).*": false
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "provides": {
+                  "contains": {
+                    "const": "database"
+                  }
+                }
+              },
+              "required": [
+                "provides"
+              ]
+            },
+            "then": {
+              "required": [
+                "migrations"
+              ]
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "provides": {
+                  "contains": {
+                    "const": "sign_in"
+                  }
+                }
+              },
+              "required": [
+                "provides"
+              ]
+            },
+            "then": {
+              "required": [
+                "sign_in_redirect_paths"
+              ]
+            }
+          }
+        ]
+      }
     }
   },
   "required": [
@@ -1230,8 +1365,6 @@
     "processes",
     "health",
     "config",
-    "postgres",
-    "sign_in",
     "access",
     "residency",
     "data_risk",
@@ -1791,6 +1924,130 @@
               }
             ]
           }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outside_services": {
+            "contains": {
+              "properties": {
+                "provides": {
+                  "contains": {
+                    "const": "database"
+                  }
+                }
+              },
+              "required": [
+                "provides"
+              ]
+            }
+          }
+        },
+        "required": [
+          "outside_services"
+        ]
+      },
+      "else": {
+        "required": [
+          "postgres"
+        ],
+        "properties": {
+          "processes": {
+            "required": [
+              "migrate"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outside_services": {
+            "contains": {
+              "properties": {
+                "provides": {
+                  "contains": {
+                    "const": "sign_in"
+                  }
+                }
+              },
+              "required": [
+                "provides"
+              ]
+            }
+          }
+        },
+        "required": [
+          "outside_services"
+        ]
+      },
+      "then": {
+        "properties": {
+          "sign_in": false
+        }
+      },
+      "else": {
+        "required": [
+          "sign_in"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outside_services": {
+            "contains": {
+              "properties": {
+                "provides": {
+                  "contains": {
+                    "const": "files"
+                  }
+                }
+              },
+              "required": [
+                "provides"
+              ]
+            }
+          }
+        },
+        "required": [
+          "outside_services"
+        ]
+      },
+      "then": {
+        "properties": {
+          "files": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "outside_services": {
+            "contains": {
+              "properties": {
+                "provides": {
+                  "contains": {
+                    "const": "jobs"
+                  }
+                }
+              },
+              "required": [
+                "provides"
+              ]
+            }
+          }
+        },
+        "required": [
+          "outside_services"
+        ]
+      },
+      "then": {
+        "properties": {
+          "jobs": false
         }
       }
     }
@@ -2415,6 +2672,63 @@
       ],
       "additionalProperties": false,
       "description": "Every preview and release result reports the database rehearsal outcome for this commit, with an evidence reference. With no migration, the outcome is not-needed; with a migration, not-needed is refused. A passed result requires a passed or not-needed rehearsal. Evidence accepts the same credential-free HTTPS addresses or repository paths as other reference fields. Reverting code does not reverse database changes."
+    },
+    "outsideServiceConfig": {
+      "type": "object",
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "pattern": "^NEXT_PUBLIC_"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "setting"
+              },
+              "phase": {
+                "const": "build"
+              },
+              "name": {
+                "not": {
+                  "pattern": "(?:SECRET|SERVICE_ROLE)"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "name": {
+                "enum": [
+                  "SUPABASE_SECRET_KEY",
+                  "SUPABASE_SERVICE_ROLE_KEY"
+                ]
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "secret"
+              },
+              "phase": {
+                "const": "runtime"
+              }
+            }
+          }
+        }
+      ]
     }
   },
   "patternProperties": {

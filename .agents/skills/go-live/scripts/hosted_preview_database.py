@@ -61,6 +61,7 @@ def select(args, *, open_head):
             'The pull request must still be open at the selected revision.',
         )
     tool = committed_handover(args.repo, args.commit)
+    pg.require(not tool.get('outside_services'), 'Previews are off for Supabase projects.')
     previews = tool.get('previews', {})
     pg.require(
         previews.get('wanted') is True and previews.get('data') == 'separate-database',

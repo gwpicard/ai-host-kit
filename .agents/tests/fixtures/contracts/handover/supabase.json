@@ -1,0 +1,100 @@
+{
+  "schema_version": "1.2",
+  "tool": {
+    "name": "leave-approvals",
+    "owner": "Example owner",
+    "successor": "Example successor"
+  },
+  "image": {
+    "dockerfile": "Dockerfile"
+  },
+  "processes": {
+    "web": {
+      "command": "web",
+      "port": 3000
+    },
+    "worker": null
+  },
+  "health": {
+    "path": "/api/health",
+    "checks": [
+      "database"
+    ],
+    "commit_env": "SOURCE_COMMIT"
+  },
+  "config": [
+    {
+      "name": "NEXT_PUBLIC_SUPABASE_URL",
+      "kind": "setting",
+      "phase": "build",
+      "source": "host"
+    },
+    {
+      "name": "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "kind": "setting",
+      "phase": "build",
+      "source": "host"
+    },
+    {
+      "name": "SUPABASE_SECRET_KEY",
+      "kind": "secret",
+      "phase": "runtime",
+      "source": "host"
+    },
+    {
+      "name": "SOURCE_COMMIT",
+      "kind": "setting",
+      "phase": "runtime",
+      "source": "host"
+    },
+    {
+      "name": "PORT",
+      "kind": "setting",
+      "phase": "runtime",
+      "source": "host"
+    }
+  ],
+  "access": "private",
+  "residency": "eu",
+  "data_risk": [
+    "personal"
+  ],
+  "recovery": {
+    "max_data_loss_hours": 24,
+    "max_restore_hours": 8
+  },
+  "limits": {
+    "longest_request_seconds": 30,
+    "memory_mb": 512,
+    "outbound_internet": true
+  },
+  "previews": {
+    "wanted": false,
+    "data": "separate-database"
+  },
+  "outside_services": [
+    {
+      "service": "supabase",
+      "provides": [
+        "database",
+        "sign_in",
+        "files",
+        "jobs"
+      ],
+      "region": "eu-central-1",
+      "config_names": [
+        "NEXT_PUBLIC_SUPABASE_URL",
+        "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+        "SUPABASE_SECRET_KEY"
+      ],
+      "migrations": {
+        "owner": "project",
+        "command": "scripts/migrate.sh"
+      },
+      "sign_in_redirect_paths": [
+        "/auth/callback"
+      ],
+      "recovery": "service"
+    }
+  ]
+}

@@ -94,13 +94,20 @@ def draft(args, journal, target):
     else:
         require(args.supabase_project, 'Select the Supabase project for this Vercel application.')
         gaps.update(vercel_outputs(outputs, args))
+    for gap in host_fit.recovery_gaps(h):
+        gaps[gap['field']] = gap['reason']
+    if h.get('outside_services'):
+        gaps['previews'] = 'Previews are off for this Supabase project.'
+        if getattr(args, 'supabase_plan', None) == 'free':
+            gaps['supabase.free'] = 'Supabase Free has no backups and may pause after seven days of low activity.'
     if args.supabase_project:
         projects = [row for row in outputs['supabase_projects'] if row.get('id') == args.supabase_project]
         require(len(projects) == 1,
                 'The selected Supabase project is absent or repeated in the supplied project list.')
         if projects[0].get('status') != 'ACTIVE_HEALTHY':
             gaps['supabase.runtime'] = 'The supplied Supabase project list does not confirm an active healthy project.'
-        gaps['supabase.recovery'] = "Backups and restore are Supabase's. Their coverage and a restore of this tool have not been verified."
+        if not host_fit.recovery_gaps(h):
+            gaps['supabase.recovery'] = "Backups and restore are Supabase's. Their coverage and a restore of this tool have not been verified."
         gaps['supabase.link'] = 'The project list does not prove which Supabase project the application uses. Confirm that link privately.'
     identity = {'source': args.source, 'project': args.project,
                 'application': args.application if args.source == 'coolify' else None,
@@ -118,19 +125,26 @@ def draft(args, journal, target):
               'rollback_targets': [], 'last_backup_check': None, 'last_restore_drill': None,
               'fit': 'unassessed', 'gaps': []}
     acceptances = state.get('acceptances', {})
+    bindings = host_fit.read_recovery_reviews(target)
+    recovery_reviews = {gap['field']: host_fit.recovery_review(h, gap['field']) for gap in host_fit.recovery_gaps(h)}
     notified = state.get('notified', [])
     notices = []
     for field, reason in gaps.items():
         gap = {'field': field, 'reason': reason, 'status': 'open'}
         key = fingerprint([field, reason])
         if key in acceptances:
-            gap.update(status='accepted', acceptance=acceptances[key])
+            acceptance = acceptances[key]
+            if field not in recovery_reviews or any(
+                    b == dict(field=field, reason=reason, acceptance=acceptance, review=recovery_reviews[field])
+                    for b in (bindings or {}).get('bindings', [])):
+                gap.update(status='accepted', acceptance=acceptance)
         record['gaps'].append(gap)
         if key not in notified:
             notices.append({'field': field, 'reason': reason})
             notified.append(key)
     host_fit.record_for_write(record)
     state.update(identity=identity, record=record, notified=notified, proof='drafted',
+                 recovery_reviews=recovery_reviews,
                  selected_commit=args.commit, selected_application=args.application)
     save(target, record)
     save(journal, state)
@@ -145,9 +159,18 @@ def accept(args, journal, target):
     matches = [gap for gap in record['gaps'] if gap['field'] == args.field]
     require(len(matches) == 1, 'Select one gap from this draft.')
     matches[0].update(status='accepted', acceptance={'words': args.words, 'by': args.by, 'at': args.at})
+    if args.field in state.get('recovery_reviews', {}):
+        h = host_fit.checked('handover', read(journal.parent / 'handover.json'))
+        review = host_fit.recovery_review(h, args.field)
+        require(review == state['recovery_reviews'][args.field], 'The handover changed. Review a fresh draft before accepting recovery.')
+        bindings = host_fit.bind_recovery(record, args.field, h, host_fit.read_recovery_reviews(target))
+    else:
+        bindings = host_fit.read_recovery_reviews(target)
     host_fit.record_for_write(record)
     key = fingerprint([matches[0]['field'], matches[0]['reason']])
     state.setdefault('acceptances', {})[key] = matches[0]['acceptance']
+    if bindings is not None:
+        save(host_fit.recovery_review_path(target), bindings)
     save(target, record)
     save(journal, state)
     return {'accepted': args.field, 'draft': 'hosting/host-record.draft.json'}
@@ -167,6 +190,7 @@ def main():
     for name in ('place', 'project', 'application', 'repository', 'commit'):
         draft_parser.add_argument('--' + name, required=True)
     draft_parser.add_argument('--supabase-project')
+    draft_parser.add_argument('--supabase-plan', choices=('free', 'paid', 'unknown'))
     draft_parser.add_argument('--merge-behaviour', choices=('automatic', 'manual'), required=True)
     acceptance = sub.add_parser('accept')
     for name in ('field', 'words', 'by', 'at'):

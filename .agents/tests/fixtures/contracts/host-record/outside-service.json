@@ -1,0 +1,26 @@
+{
+  "schema_version": "1.0",
+  "tool": "leave-approvals",
+  "recipe": "supabase-private-containers",
+  "place": "test-place",
+  "address": "https://tool.example.invalid",
+  "health_address": "https://tool.example.invalid/api/health",
+  "deploys_on_merge": false,
+  "services": [],
+  "rollback_targets": [],
+  "last_backup_check": null,
+  "last_restore_drill": null,
+  "fit": "unassessed",
+  "gaps": [
+    {
+      "field": "supabase.recovery",
+      "reason": "Backups and restore belong to Supabase.",
+      "status": "accepted",
+      "acceptance": {
+        "words": "I accept that Supabase owns recovery.",
+        "by": "A person",
+        "at": "2026-12-08T10:00:00Z"
+      }
+    }
+  ]
+}

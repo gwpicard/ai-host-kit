@@ -147,3 +147,13 @@ Stopping supplies `docker_cleanup=false`. Service retirement retains provider
 volumes and connected networks, removes only the selected service configuration,
 and disables broad Docker cleanup. The independent gateway uses a salted password verifier and a separately pinned
 official Node runtime. It strips its credential before forwarding to preview code.
+
+## Published Build Kit host-record reader
+
+The offline compatibility fixture in `.agents/tests/fixtures/build-kit-v2.2.0/`
+copies the [published merge validator](https://github.com/gwpicard/ai-build-kit/blob/v2.2.0/.agents/skills/merge/scripts/host-record-validator.cjs)
+from AI Build Kit v2.2.0 byte for byte. `pin.json` records its source and SHA-256.
+The fixture retains the upstream MIT licence and the bundled validator's legal
+notice. Tests run this reader against a Supabase host-record proposal with an
+accepted recovery gap, then require rejection of an `acceptance.review` field.
+The fixture does not ship in Host Kit releases.

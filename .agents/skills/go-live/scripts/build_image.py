@@ -1,6 +1,7 @@
 """Build the first application image on a recorded Coolify place, after review."""
 import argparse
 import hashlib
+import json
 from pathlib import Path, PurePosixPath
 import re
 import shlex
@@ -44,6 +45,36 @@ docker image inspect --format '{{.Id}}' "$image"
 """
 
 
+# Public build settings travel over standard input, never in the SSH command.
+REMOTE_BUILD_SETTINGS = r"""
+import json, os, subprocess, sys
+server, image, dockerfile, context, revision = sys.argv[1:]
+assert subprocess.check_output(['curl','--noproxy','*','-fsS','--max-time','5',
+    'http://169.254.169.254/hetzner/v1/metadata/instance-id']).decode().strip() == server
+stream = os.fdopen(os.dup(sys.stdin.fileno()), 'rb', buffering=0)
+values = json.loads(stream.readline())
+if any('SECRET' in name.upper() or 'SERVICE_ROLE' in name.upper() for name in values):
+    stream.close()
+    raise ValueError('Service secrets cannot be image build arguments.')
+import fcntl
+with open('/run/lock/ai-host-kit-build-' + image.split('/')[-1] + '.lock', 'w') as lock:
+    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    found = subprocess.run(['docker','image','inspect',image], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+    if found.returncode == 0:
+        assert json.loads(found.stdout)[0]['Config']['Labels']['org.ai-host-kit.context'] == context
+    else:
+        env = dict(os.environ, **values)
+        args = ['docker','build','--label','org.ai-host-kit.context=' + context,
+                '--label','org.opencontainers.image.revision=' + revision, '--tag',image,'--file',dockerfile]
+        for name in sorted(values):
+            args += ['--build-arg',name]
+        subprocess.run(args + ['-'], stdin=stream, stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, env=env, check=True)
+    print(subprocess.check_output(['docker','image','inspect','--format','{{.Id}}',image]).decode().strip())
+stream.close()
+"""
+
+
 # Inspect one tag in one Docker call so the ID and both labels refer to the same image.
 REMOTE_INSPECT = r"""
 set -eu
@@ -65,9 +96,11 @@ class BuildRefused(ValueError):
     """A fixed diagnostic suitable for display."""
 
 
-def prepare_source(repo, commit, archive):
+def prepare_source(repo, commit, archive, build_values=None):
     if not re.fullmatch(r'[0-9a-f]{40}', commit):
         raise BuildRefused('Supply the full source commit.')
+    archive.seek(0)
+    archive.truncate()
     git = ['git', '-C', str(repo)]
     resolved = subprocess.check_output(git + ['rev-parse', '--verify', commit + '^{commit}'],
                                        stderr=subprocess.DEVNULL).decode().strip()
@@ -102,6 +135,14 @@ def prepare_source(repo, commit, archive):
     for chunk in iter(lambda: archive.read(1024 * 1024), b''):
         digest.update(chunk)
     archive.seek(0)
+    if build_values is not None:
+        if any('SECRET' in name.upper() or 'SERVICE_ROLE' in name.upper() for name in build_values):
+            raise BuildRefused('Service secrets cannot be image build arguments.')
+        expected = {entry['name'] for entry in handover['config'] if entry['phase'] == 'build'}
+        if set(build_values) != expected or any(not isinstance(value, str) or not value
+                or len(value) > 4096 or any(ord(c) < 32 for c in value) for value in build_values.values()):
+            raise BuildRefused('Supply exactly the declared public build settings, with non-empty single-line values.')
+        digest.update(json.dumps(build_values, sort_keys=True, separators=(',', ':')).encode())
     return handover['tool']['name'], dockerfile, digest.hexdigest()
 
 
@@ -130,7 +171,8 @@ def remote_image_id(place, script, arguments, stdin, timeout):
     bootstrap(place)
     infra = place['infrastructure']
     address = tailnet_address(infra['tailnet_ipv4'])
-    command = shlex.join(['sh', '-c', script, 'host-kit', str(infra['server_id']), *arguments])
+    runner = ['python3', '-I', '-c', script] if script == REMOTE_BUILD_SETTINGS else ['sh', '-c', script, 'host-kit']
+    command = shlex.join([*runner, str(infra['server_id']), *arguments])
     result = subprocess.run(['tailscale', 'ssh', 'root@' + address, command],
                             stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                             env=tailscale_env(), timeout=timeout)
@@ -153,11 +195,21 @@ def main():
     parser.add_argument('--commit', required=True)
     parser.add_argument('--place', required=True, type=Path)
     parser.add_argument('--approval', type=Path)
+    parser.add_argument('--build-settings', type=Path)
     args = parser.parse_args()
     if args.command == 'build' and not args.approval:
         parser.error('build needs a new --approval file')
+    values = None
+    if args.build_settings:
+        gate.configure_secrets(args.build_settings)
+        values = dict(gate.SECRET_VALUES)
     with tempfile.TemporaryFile() as archive:
-        tool, dockerfile, context = prepare_source(args.repo, args.commit, archive)
+        tool, dockerfile, context = prepare_source(args.repo, args.commit, archive, values)
+        with tarfile.open(fileobj=archive, mode='r:') as tree:
+            handover = json.load(tree.extractfile('hosting/handover.json'))
+        archive.seek(0)
+        if values is None and any(entry['phase'] == 'build' for entry in handover['config']):
+            raise BuildRefused('Supply the declared public build settings with --build-settings.')
         place, image, effect = build_effect(args.place, tool, args.commit, context)
         gate.effect_sha(effect)
         if args.command == 'inspect':
@@ -175,7 +227,15 @@ def main():
         if host_fit.read('place-record', args.place) != place or local_state(args.place) != 'apply recorded locally; current provider state unverified':
             raise BuildRefused('The selected place changed during approval.')
         print('Checking the place and building the image. This can take several minutes.', flush=True)
-        image_id = remote_image_id(place, REMOTE_BUILD, [image, dockerfile, context, args.commit], archive, 3600)
+        if values is None:
+            image_id = remote_image_id(place, REMOTE_BUILD, [image, dockerfile, context, args.commit], archive, 3600)
+        else:
+            with tempfile.TemporaryFile() as packet:
+                packet.write(json.dumps(values).encode() + b'\n')
+                import shutil
+                shutil.copyfileobj(archive, packet)
+                packet.seek(0)
+                image_id = remote_image_id(place, REMOTE_BUILD_SETTINGS, [image, dockerfile, context, args.commit], packet, 3600)
         print('Verified image:', image, image_id)
 
 
