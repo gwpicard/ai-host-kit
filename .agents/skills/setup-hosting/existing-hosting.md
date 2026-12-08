@@ -117,3 +117,10 @@ request. Move only the reviewed draft into `hosting/host-record.json`, preservin
 any earlier record for comparison. Keep the local journal out of that pull
 request and remove temporary provider output when review ends. Cleaning up or
 changing the hosting requires its own approved plan.
+
+For a handover declaring Supabase as its database service, pass
+`--supabase-plan <free|paid|unknown>` to `draft`. Keep previews off. The review
+uses the named gap "Backups and restore belong to Supabase." and reports the
+Free plan notice once when selected. Record each answer with `accept`. Follow
+the sibling [Supabase guide](../go-live/supabase.md) to set the service settings,
+confirm project migrations and add the sign-in address.

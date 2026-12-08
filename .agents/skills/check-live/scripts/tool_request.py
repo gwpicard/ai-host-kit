@@ -115,7 +115,7 @@ def answer(project, exchange, *, action='health', place=None, deployment=None, o
             if record['tool'] != request['tool']:
                 raise ValueError('The host record names a different tool from the request.')
             if action == 'health':
-                code, summary, running = observe(record, expected)
+                code, summary, running = observe(record, expected, worker_required='worker' in handover['health']['checks'])
             else:
                 if expected is not None:
                     raise ValueError('A logs invocation has no expected running commit.')

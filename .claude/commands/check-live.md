@@ -1,5 +1,5 @@
 ---
-description: Read-only checks of a Place and of a live PostgreSQL tool's health, logs and backups.
+description: Read-only checks of a Place and a tool's health, logs and recovery gaps, with backups for Host-managed PostgreSQL.
 ---
 <!-- GENERATED from .agents/skills/check-live/. Do not edit; run .agents/tools/build-adapters.sh -->
 

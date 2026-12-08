@@ -1,6 +1,6 @@
 # GENERATED from .agents/skills/check-live/SKILL.md. Do not edit.
 # Run .agents/tools/build-adapters.sh to regenerate.
-description = "Read-only checks of a Place and of a live PostgreSQL tool's health, logs and backups."
+description = "Read-only checks of a Place and a tool's health, logs and recovery gaps, with backups for Host-managed PostgreSQL."
 prompt = """
 Load and follow `.agents/skills/check-live/SKILL.md`.
 Treat the following as the person's request (it may be empty): {{args}}

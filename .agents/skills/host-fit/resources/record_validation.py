@@ -190,6 +190,9 @@ def validate(kind, path):
                 return 1
     schema = read_json(ROOT / SCHEMAS[kind])
     validator_type.check_schema(schema)
+    if kind == 'handover' and isinstance(value, dict) and value.get('outside_services') and 'outside_services' not in schema.get('properties', {}):
+        print('outside_services: this handover needs a newer AI Host Kit with schema 1.2 support. Update Host Kit before continuing.')
+        return 1
     errors = set()
     for error in validator_type(schema, format_checker=formats).iter_errors(value):
         for parts, reason in error_fields(error, value, schema):
@@ -197,6 +200,21 @@ def validate(kind, path):
     if kind in ('host-record', 'place-record', 'capabilities', 'approval-record', 'plan-identity'):
         for parts in secret_fields(value):
             errors.add((field_path(parts), 'contains possible secret content; use a name or reference'))
+    if kind == 'handover' and not errors:
+        declarations = {entry['name']: entry for entry in value['config']}
+        if len(declarations) != len(value['config']):
+            errors.add(('config', 'must not declare the same name twice'))
+        for index, service in enumerate(value.get('outside_services', [])):
+            for name in service['config_names']:
+                if name not in declarations:
+                    errors.add((f'outside_services[{index}].config_names', 'each name must appear in config'))
+                elif 'outsideServiceConfig' in schema.get('$defs', {}):
+                    rule = {'$schema': schema['$schema'], '$defs': schema['$defs'],
+                            '$ref': '#/$defs/outsideServiceConfig'}
+                    for error in validator_type(rule, format_checker=formats).iter_errors(declarations[name]):
+                        position = next(i for i, entry in enumerate(value['config']) if entry['name'] == name)
+                        for parts, reason in error_fields(error, declarations[name], rule):
+                            errors.add((field_path(['config', position, *parts]), reason))
     if errors:
         for name, reason in sorted(errors):
             print(f'{name}: {reason}')

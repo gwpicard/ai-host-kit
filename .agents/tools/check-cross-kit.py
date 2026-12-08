@@ -70,10 +70,10 @@ def compare(tree, work, loaded):
     tool = records.read_json(fixtures / 'valid.json')['tool']
     reader = ['node', tree / '.agents/skills/merge/scripts/host-record.cjs',
               'check', work, '--stdin', '--tool', tool]
-    for path in [fixtures / 'valid.json', fixtures / 'found.json', *invalid]:
+    for path in [fixtures / 'valid.json', fixtures / 'found.json', fixtures / 'outside-service.json', *invalid]:
         check_status(reader, int(path in invalid), input_text=path.read_text(), label=path.name)
     pairs = check_pairs(template / 'tests/fixtures/request-results.json', loaded)
-    print(f'passed: Build handover and its planted fault; 2 valid and {len(invalid)} invalid Host records; {pairs} Build request/result pairs')
+    print(f'passed: Build handover and its planted fault; 3 valid and {len(invalid)} invalid Host records; {pairs} Build request/result pairs')
 
 
 def main():

@@ -94,13 +94,20 @@ def draft(args, journal, target):
     else:
         require(args.supabase_project, 'Select the Supabase project for this Vercel application.')
         gaps.update(vercel_outputs(outputs, args))
+    for gap in host_fit.recovery_gaps(h):
+        gaps[gap['field']] = gap['reason']
+    if h.get('outside_services'):
+        gaps['previews'] = 'Previews are off for this Supabase project.'
+        if getattr(args, 'supabase_plan', None) == 'free':
+            gaps['supabase.free'] = 'Supabase Free has no backups and may pause after seven days of low activity.'
     if args.supabase_project:
         projects = [row for row in outputs['supabase_projects'] if row.get('id') == args.supabase_project]
         require(len(projects) == 1,
                 'The selected Supabase project is absent or repeated in the supplied project list.')
         if projects[0].get('status') != 'ACTIVE_HEALTHY':
             gaps['supabase.runtime'] = 'The supplied Supabase project list does not confirm an active healthy project.'
-        gaps['supabase.recovery'] = "Backups and restore are Supabase's. Their coverage and a restore of this tool have not been verified."
+        if not host_fit.recovery_gaps(h):
+            gaps['supabase.recovery'] = "Backups and restore are Supabase's. Their coverage and a restore of this tool have not been verified."
         gaps['supabase.link'] = 'The project list does not prove which Supabase project the application uses. Confirm that link privately.'
     identity = {'source': args.source, 'project': args.project,
                 'application': args.application if args.source == 'coolify' else None,
@@ -167,6 +174,7 @@ def main():
     for name in ('place', 'project', 'application', 'repository', 'commit'):
         draft_parser.add_argument('--' + name, required=True)
     draft_parser.add_argument('--supabase-project')
+    draft_parser.add_argument('--supabase-plan', choices=('free', 'paid', 'unknown'))
     draft_parser.add_argument('--merge-behaviour', choices=('automatic', 'manual'), required=True)
     acceptance = sub.add_parser('accept')
     for name in ('field', 'words', 'by', 'at'):

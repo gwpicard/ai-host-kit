@@ -51,10 +51,29 @@ def read(kind, path):
     return checked(kind, rv.read_json(path))
 
 
-def record_for_write(value, restore=None):
-    """Keep old records readable; require tool-bound restore evidence for address writes."""
+def recovery_gaps(handover):
+    return [{'field': entry['service'] + '.recovery',
+             'reason': 'Backups and restore belong to ' + ('Supabase' if entry['service'] == 'supabase' else entry['service']) + '.',
+             'status': 'open'}
+            for entry in handover.get('outside_services', []) if entry.get('recovery') == 'service' and 'database' in entry.get('provides', [])]
+
+
+def record_for_write(value, restore=None, *, handover=None):
+    """Keep old records readable; gate addresses on restore evidence or a declared service gap."""
     checked('host-record', value)
     if value.get('address') or value.get('health_address'):
+        if handover is not None:
+            checked('handover', handover)
+            if handover['tool']['name'] != value['tool']:
+                raise ValueError('The handover names another tool.')
+            gaps = recovery_gaps(handover)
+            if gaps:
+                for expected in gaps:
+                    matches = [gap for gap in value['gaps'] if gap['field'] == expected['field']
+                               and gap['reason'] == expected['reason'] and gap['status'] == 'accepted']
+                    if len(matches) != 1 or any(not matches[0]['acceptance'][key].strip() for key in ('words', 'by')):
+                        raise ValueError('Accept the named outside-service recovery gap with words, name and date before recording an address.')
+                return value
         drill = value.get('last_restore_drill')
         if not (isinstance(drill, dict) and drill.get('result') == 'passed'
                 and isinstance(restore, dict) and restore.get('result') == 'passed'

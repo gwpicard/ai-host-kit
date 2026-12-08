@@ -37,6 +37,13 @@ changed meaning or newly required field needs a major version. An unknown major
 stops validation and asks for an AI Host Kit update that supports it. No such
 update is claimed to exist.
 
+Schema 1.2 adds `outside_services`. Host Kit checks that its setting names
+occur in `config` and applies the published outside-service config rule to
+those declarations. A database with `recovery: service` can use its accepted
+named recovery gap for address proposals. The [Supabase guide](../.agents/skills/go-live/supabase.md)
+owns that procedure. Host and Place record fields are unchanged. Existing
+`gaps` carry acceptance, and Place `tools` still refers to each host record.
+
 The result definitions became normative in 1.1, before any result reader existed.
 Their newly required fields therefore did not need a major version. This
 exception covers only that first normative result format. Later result changes
