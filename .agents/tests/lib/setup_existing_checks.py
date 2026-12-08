@@ -260,6 +260,37 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         refuse_unchanged(repo, *command, extra=(output, outside))
         assert not outside.exists()
 
+    # Existing-host recovery acceptance binds the reviewed handover and reopens after edits.
+    repo = project('bound-supabase')
+    handover = repo/'hosting/handover.json'
+    h = json.loads((ROOT/'.agents/tests/fixtures/contracts/handover/supabase.json').read_text())
+    handover.write_text(json.dumps(h))
+    output = temporary/'bound-supabase-output.json'
+    output.write_text((FIXTURES/'vercel-supabase.json').read_text())
+    run(repo, 'route', '--already-running', 'yes', '--route', 'wire')
+    command = ['draft', '--source', 'vercel-supabase', '--outputs', str(output), '--place', 'existing-place',
+               '--project', 'project-one', '--application', 'app-one', '--repository', 'example/tool',
+               '--commit', 'a'*40, '--merge-behaviour', 'automatic', '--supabase-project', 'supabase-one']
+    run(repo, *command)
+    acceptance = ['accept', '--field', 'supabase.recovery', '--words', 'I accept service recovery.',
+                  '--by', 'Owner', '--at', '2026-12-08T12:00:00Z']
+    run(repo, *acceptance)
+    target = repo/'hosting/host-record.draft.json'
+    def recovery_gap():
+        return next(g for g in json.loads(target.read_text())['gaps'] if g['field'] == 'supabase.recovery')
+    first = recovery_gap()['acceptance']['review']
+    assert first['tool'] == h['tool']['name'] and first['service'] == 'supabase'
+    assert len(first['handover_sha256']) == 64
+    run(repo, *command)
+    assert recovery_gap()['acceptance']['review'] == first
+    h['outside_services'][0]['region'] = 'us-east-1'
+    handover.write_text(json.dumps(h))
+    refuse_unchanged(repo, *acceptance)
+    run(repo, *command)
+    assert recovery_gap()['status'] == 'open'
+    run(repo, *acceptance)
+    assert recovery_gap()['acceptance']['review']['handover_sha256'] != first['handover_sha256']
+
     # Coolify applications using Supabase share the same explicit recovery gap.
     repo = project('coolify-supabase')
     run(repo, 'route', '--already-running', 'yes', '--route', 'wire')

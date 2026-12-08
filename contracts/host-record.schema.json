@@ -235,6 +235,29 @@
                 "type": "string",
                 "minLength": 1,
                 "format": "date-time"
+              },
+              "review": {
+                "type": "object",
+                "properties": {
+                  "tool": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "service": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "handover_sha256": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  }
+                },
+                "required": [
+                  "tool",
+                  "service",
+                  "handover_sha256"
+                ],
+                "additionalProperties": false
               }
             },
             "required": [

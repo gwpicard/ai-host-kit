@@ -58,6 +58,17 @@ def recovery_gaps(handover):
             for entry in handover.get('outside_services', []) if entry.get('recovery') == 'service' and 'database' in entry.get('provides', [])]
 
 
+class RecoveryReviewMismatch(ValueError):
+    """A fixed diagnostic for an acceptance that needs another review."""
+
+
+def recovery_review(handover, field):
+    if field not in {gap['field'] for gap in recovery_gaps(handover)}:
+        return None
+    digest = hashlib.sha256(json.dumps(handover, sort_keys=True, separators=(',', ':'), ensure_ascii=True).encode()).hexdigest()
+    return dict(tool=handover['tool']['name'], service=field.removesuffix('.recovery'), handover_sha256=digest)
+
+
 def record_for_write(value, restore=None, *, handover=None):
     """Keep old records readable; gate addresses on restore evidence or a declared service gap."""
     checked('host-record', value)
@@ -73,6 +84,8 @@ def record_for_write(value, restore=None, *, handover=None):
                                and gap['reason'] == expected['reason'] and gap['status'] == 'accepted']
                     if len(matches) != 1 or any(not matches[0]['acceptance'][key].strip() for key in ('words', 'by')):
                         raise ValueError('Accept the named outside-service recovery gap with words, name and date before recording an address.')
+                    if matches[0]['acceptance'].get('review') != recovery_review(handover, expected['field']):
+                        raise RecoveryReviewMismatch('The recovery acceptance does not match this tool, service and handover. Review the current handover and record a fresh acceptance.')
                 return value
         drill = value.get('last_restore_drill')
         if not (isinstance(drill, dict) and drill.get('result') == 'passed'

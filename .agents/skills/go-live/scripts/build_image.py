@@ -53,6 +53,9 @@ assert subprocess.check_output(['curl','--noproxy','*','-fsS','--max-time','5',
     'http://169.254.169.254/hetzner/v1/metadata/instance-id']).decode().strip() == server
 stream = os.fdopen(os.dup(sys.stdin.fileno()), 'rb', buffering=0)
 values = json.loads(stream.readline())
+if any('SECRET' in name.upper() or 'SERVICE_ROLE' in name.upper() for name in values):
+    stream.close()
+    raise ValueError('Service secrets cannot be image build arguments.')
 import fcntl
 with open('/run/lock/ai-host-kit-build-' + image.split('/')[-1] + '.lock', 'w') as lock:
     fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -133,6 +136,8 @@ def prepare_source(repo, commit, archive, build_values=None):
         digest.update(chunk)
     archive.seek(0)
     if build_values is not None:
+        if any('SECRET' in name.upper() or 'SERVICE_ROLE' in name.upper() for name in build_values):
+            raise BuildRefused('Service secrets cannot be image build arguments.')
         expected = {entry['name'] for entry in handover['config'] if entry['phase'] == 'build'}
         if set(build_values) != expected or any(not isinstance(value, str) or not value
                 or len(value) > 4096 or any(ord(c) < 32 for c in value) for value in build_values.values()):

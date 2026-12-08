@@ -8,7 +8,10 @@ merge working independently of Host Kit. Moving the app to a recorded private
 Place is optional. This container route has offline checks and no hosted trial.
 
 Read the handover with the installed host-fit reader. It checks each
-`config_names` entry against `config`. Ask which Supabase plan the project uses.
+`config_names` entry against `config` and requires service secrets throughout
+`config` to be runtime secrets. The current reader reports an update message
+if its bundled schema lacks outside-service support. An older Host Kit refuses
+a 1.2 Supabase handover with schema errors. Ask which Supabase plan the project uses.
 For Supabase Free, say once that it has no backups and may pause after seven
 days of low activity, then record the person's answer. Keep previews off for
 Supabase projects, even if an older handover requests them.
@@ -23,10 +26,14 @@ existing-host review and pass `--supabase-plan` to its draft step instead.
 Both routes use the same named recovery gap.
 
 Ask the person to accept "Backups and restore belong to Supabase." Record
-their words, name and date. Run `supabase_runtime.py accept --draft <draft>
+their words, name and date. Review the current handover, then run
+`supabase_runtime.py accept --draft <draft> --handover <handover-file>
 --field supabase.recovery --words <their-words> --by <name> --at <timestamp>
 --output <new-draft>`. The timestamp includes a time zone. Use the same step
 with `--field supabase.free` to record the answer about Free, if present.
+The recovery acceptance records the tool, service and a digest of the whole
+handover. Any content change needs a fresh review and acceptance; JSON
+formatting and object key order do not affect the digest.
 Acceptances stay gaps, not completed recovery checks. A Free gap left open does
 not block the container operation or the address proposal.
 
@@ -35,9 +42,8 @@ Use `record_host.py --draft <draft> --handover <handover-file> --output
 <new-proposal>` to check the recovery acceptance before saving a proposal for
 review. The handover must name this tool and declare service recovery for its
 database. Without that declaration, the passed restore receipt rule still
-applies. Leave missing backup and restore checks null. The host and Place
-record formats are unchanged; their existing gap and tool-reference fields
-remain the owners of those records.
+applies. Leave missing backup and restore checks null. Host gaps own the
+acceptance and its review binding; Place tools refer to each host record.
 
 ## Build and run on a private Place
 
@@ -46,7 +52,8 @@ Use the existing image builder with `--build-settings <protected-file>` for
 `config`. The file must have mode 600, belong to the person and live outside
 Git. Public settings reach Docker as build arguments over SSH standard input.
 Their values affect the image context fingerprint. Secrets remain runtime
-settings. The builder refuses omitted build settings.
+settings. The builder refuses omitted build settings and names containing
+`SECRET` or `SERVICE_ROLE`, including at the remote build boundary.
 
 Use a second protected file for exactly the runtime names from `config`.
 Include the declared commit, port and origin settings when the app needs them.

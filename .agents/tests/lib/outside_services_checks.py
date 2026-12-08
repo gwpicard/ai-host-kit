@@ -1,4 +1,5 @@
 """Check Supabase declarations, private container selection and the recovery exception offline."""
+# Guards recovery consent binding, secret build exclusion, legacy declarations and approval-time changes.
 import contextlib
 import copy
 import io
@@ -33,7 +34,8 @@ class Outside(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='ahk-outside-test-')
         self.work = Path(self.tmp.name).resolve()
         self.tool = fixture()
-        self.acceptance = dict(words='I accept that Supabase owns recovery.', by='A person', at='2026-12-08T10:00:00Z')
+        self.acceptance = dict(words='I accept that Supabase owns recovery.', by='A person', at='2026-12-08T10:00:00Z',
+                               review=host_fit.recovery_review(self.tool, 'supabase.recovery'))
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -45,7 +47,12 @@ class Outside(unittest.TestCase):
 
     def test_contract_compatibility_and_setting_names(self):
         host_fit.checked('handover', self.tool)
-        host_fit.handover(ROOT / '.agents/tests/fixtures/contracts/handover/valid-1-1.json')
+        legacy = host_fit.handover(ROOT / '.agents/tests/fixtures/contracts/handover/valid-1-1.json')
+        legacy['config'].append(dict(legacy['config'][0]))
+        host_fit.checked('handover', legacy)
+        unlisted = copy.deepcopy(self.tool)
+        unlisted['config'].append(dict(unlisted['config'][-1]))
+        host_fit.checked('handover', unlisted)
         cases = []
         bad = copy.deepcopy(self.tool); bad['outside_services'][0]['config_names'].append('ABSENT_SETTING'); cases.append(bad)
         bad = copy.deepcopy(self.tool); bad['config'].append(dict(bad['config'][0])); cases.append(bad)
@@ -56,7 +63,7 @@ class Outside(unittest.TestCase):
             with self.assertRaises(ValueError):
                 host_fit.checked('handover', bad)
 
-    def test_older_reader_names_the_update(self):
+    def test_current_reader_names_the_update_for_an_old_schema(self):
         path = self.file('handover.json', self.tool)
         original = host_fit.rv.read_json
         schema = original(host_fit.RESOURCES / host_fit.rv.SCHEMAS['handover'])
@@ -67,6 +74,62 @@ class Outside(unittest.TestCase):
         with patch.object(host_fit.rv, 'read_json', side_effect=read), contextlib.redirect_stdout(output):
             self.assertEqual(1, host_fit.rv.validate('handover', path))
         self.assertIn('newer AI Host Kit with schema 1.2 support', output.getvalue())
+
+    def test_service_secrets_are_runtime_secrets_even_when_unlisted(self):
+        for name in ('SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'CUSTOM_SECRET_VALUE', 'CUSTOM_SERVICE_ROLE'):
+            for kind, phase in (('setting', 'build'), ('secret', 'build'), ('setting', 'runtime')):
+                with self.subTest(name=name, kind=kind, phase=phase):
+                    bad = copy.deepcopy(self.tool)
+                    bad['outside_services'][0]['config_names'].remove('SUPABASE_SECRET_KEY')
+                    bad['config'][2].update(name=name, kind=kind, phase=phase)
+                    with self.assertRaises(ValueError):
+                        host_fit.checked('handover', bad)
+            valid = copy.deepcopy(self.tool)
+            valid['outside_services'][0]['config_names'].remove('SUPABASE_SECRET_KEY')
+            valid['config'][2].update(name=name)
+            host_fit.checked('handover', valid)
+
+    def test_recovery_acceptance_binds_tool_service_and_handover(self):
+        record = self.address_record()
+        record['gaps'][0].update(status='accepted', acceptance=copy.deepcopy(self.acceptance))
+        other = copy.deepcopy(self.tool); other['tool']['name'] = 'another-tool'
+        transplanted = copy.deepcopy(record); transplanted['tool'] = other['tool']['name']
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            host_fit.record_for_write(transplanted, handover=other)
+        output = self.work/'refused.json'
+        result = subprocess.run([sys.executable, '-B', str(Path(record_host.__file__)),
+                                 '--draft', str(self.file('transplanted.json', transplanted)),
+                                 '--handover', str(self.file('other.json', other)), '--output', str(output)],
+                                capture_output=True, text=True)
+        self.assertNotEqual(0, result.returncode)
+        self.assertIn('does not match this tool, service and handover', result.stderr)
+        self.assertFalse(output.exists())
+        unbound = copy.deepcopy(record)
+        del unbound['gaps'][0]['acceptance']['review']
+        host_fit.checked('host-record', unbound)
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            host_fit.record_for_write(unbound, handover=self.tool)
+        for key in ('tool', 'service', 'handover_sha256'):
+            bad = copy.deepcopy(record)
+            bad['gaps'][0]['acceptance']['review'][key] = 'a'*64 if key == 'handover_sha256' else 'another'
+            with self.assertRaisesRegex(ValueError, 'does not match'):
+                host_fit.record_for_write(bad, handover=self.tool)
+        edits = []
+        edited = copy.deepcopy(self.tool); edited['outside_services'][0]['region'] = 'us-east-1'; edits.append(edited)
+        edited = copy.deepcopy(self.tool); edited['outside_services'][0]['migrations']['command'] = 'scripts/other.sh'; edits.append(edited)
+        edited = copy.deepcopy(self.tool); edited['config'][2]['name'] = 'OTHER_SECRET'; edited['outside_services'][0]['config_names'][-1] = 'OTHER_SECRET'; edits.append(edited)
+        edited = copy.deepcopy(self.tool); edited['recovery']['max_data_loss_hours'] = 12; edits.append(edited)
+        for index, edited in enumerate(edits):
+            with self.subTest(edit=index):
+                with self.assertRaisesRegex(ValueError, 'does not match'):
+                    host_fit.record_for_write(record, handover=edited)
+                path = self.work / ('fresh-' + str(index) + '.json')
+                runtime.accept(self.file('draft.json', record), 'supabase.recovery', self.acceptance['words'],
+                               self.acceptance['by'], self.acceptance['at'], path, edited)
+                fresh = json.loads(path.read_text())
+                self.assertEqual(fresh, host_fit.record_for_write(fresh, handover=edited))
+        reordered = json.loads(json.dumps(self.tool, sort_keys=True))
+        self.assertEqual(record, host_fit.record_for_write(record, handover=reordered))
 
     def address_record(self):
         return runtime.blank(self.tool, 'test-place', address='https://tool.example.invalid',
@@ -99,7 +162,7 @@ class Outside(unittest.TestCase):
             with self.assertRaises(ValueError):
                 host_fit.record_for_write(bad, handover=self.tool)
         other = copy.deepcopy(self.tool); other['tool']['name'] = 'another-tool'
-        with self.assertRaises(ValueError):
+        with self.assertRaisesRegex(ValueError, 'handover names another tool'):
             host_fit.record_for_write(record, handover=other)
 
     def test_normal_app_still_needs_restore(self):
@@ -134,7 +197,7 @@ class Outside(unittest.TestCase):
         with patch.object(tool_health, 'observe_health', return_value=(2, 'could not check: unreachable', None)):
             code, summary = tool_health.check(output, handover_path=handover)
         self.assertEqual(2, code)
-        for text in ('Backups and restore belong to Supabase.', *self.acceptance.values()):
+        for text in ('Backups and restore belong to Supabase.', *(self.acceptance[key] for key in ('words', 'by', 'at'))):
             self.assertIn(text, summary)
         code, _, _ = tool_health.inspect_observation(200, json.dumps(dict(status='ok', database='ok', commit='a'*40)), None, worker_required=False)
         self.assertEqual(0, code)
@@ -149,7 +212,7 @@ class Outside(unittest.TestCase):
         before = accepted.read_bytes()
         self.assertEqual([], runtime.draft(self.tool, 'test-place', 'free', accepted)['notices'])
         self.assertEqual(before, accepted.read_bytes())
-        self.assertEqual(self.acceptance, json.loads(before)['gaps'][1]['acceptance'])
+        self.assertEqual({key:self.acceptance[key] for key in ('words', 'by', 'at')}, json.loads(before)['gaps'][1]['acceptance'])
         self.assertIsNone(json.loads(before)['last_restore_drill'])
 
     def selection(self):
@@ -236,6 +299,47 @@ class Outside(unittest.TestCase):
              contextlib.redirect_stdout(io.StringIO()):
             exec(compile(script, '<build fixture>', 'exec'), {})
 
+    def test_build_refuses_secret_arguments_without_validation(self):
+        args, _ = self.selection()
+        for name in ('SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'CUSTOM_SECRET_VALUE', 'CUSTOM_SERVICE_ROLE'):
+            # Bypass declaration validation to exercise the separate build boundary.
+            bad = copy.deepcopy(self.tool)
+            bad['config'].append(dict(name=name, kind='setting', phase='build'))
+            values = {entry['name']:'synthetic-fixture' for entry in bad['config'] if entry['phase'] == 'build'}
+            with patch.object(host_fit, 'handover', return_value=bad), tempfile.TemporaryFile() as archive:
+                with self.assertRaises(ValueError):
+                    runtime.build.prepare_source(args.repo, args.commit, archive, values)
+            stream = self.work / 'packet'
+            stream.write_bytes(json.dumps(values).encode() + b'\narchive-fixture')
+            script = runtime.build.REMOTE_BUILD_SETTINGS.replace('/run/lock/ai-host-kit-build-', str(self.work/'lock-'))
+            with stream.open('rb') as source, patch.object(sys, 'stdin', source), \
+                 patch.object(sys, 'argv', ['test', '1', 'app:image', 'Dockerfile', 'context', 'a'*40]), \
+                 patch('subprocess.check_output', return_value=b'1'), patch('subprocess.run') as docker:
+                with self.assertRaises(ValueError):
+                    exec(compile(script, '<build fixture>', 'exec'), {})
+                docker.assert_not_called()
+
+    def test_inputs_changed_during_approval_stop_before_dispatch(self):
+        args, place = self.selection(); args.stage = 'apply'
+        for path, before, after in ((args.runtime_settings, 'synthetic-fixture', 'changed-fixture'),
+                                    (args.build_settings, 'public-fixture', 'changed-public'),
+                                    (args.place, 'test-place', 'changed-place')):
+            original = path.read_text()
+            def approve(*_):
+                path.write_text(original.replace(before, after))
+            with self.subTest(path=path.name), \
+                 patch.object(runtime.build, 'build_effect', side_effect=lambda *_: (host_fit.rv.read_json(args.place), 'test/image:commit', {})), \
+                 patch.object(runtime.gate, 'terminal', return_value=contextlib.nullcontext(io.StringIO())), \
+                 patch.object(runtime.gate, 'typed', side_effect=['yes', 'A person']), \
+                 patch.object(runtime.gate, 'approve_effect', side_effect=approve) as approval, \
+                 patch.object(runtime.gate, 'match_effect'), patch.object(runtime, 'remote') as remote:
+                with self.assertRaisesRegex(ValueError, 'changed during approval|Match the Place'):
+                    runtime.execute(args)
+                approval.assert_called_once()
+                remote.assert_not_called()
+                self.assertFalse(args.approval.with_suffix('.migrations.json').exists())
+            path.write_text(original)
+
     def test_every_apply_asks_about_migrations_before_dispatch(self):
         args, place = self.selection(); args.stage = 'apply'
         with patch.object(runtime.build, 'build_effect', return_value=(place, 'test/image:commit', {})), \
@@ -295,6 +399,17 @@ class Outside(unittest.TestCase):
             with patch('subprocess.run', side_effect=run), patch.object(sys, 'argv', ['test', '1', mode, claim]), \
                  patch.object(sys, 'stdin', io.StringIO(json.dumps(packet))), contextlib.redirect_stdout(io.StringIO()):
                 exec(compile(script, '<remote fixture>', 'exec'), {})
+        for target, key, wrong in ((image, 'Id', 'sha256:' + 'b'*64),
+                                   (image['Config']['Labels'], 'org.ai-host-kit.context', 'b'*64),
+                                   (image['Config']['Labels'], 'org.opencontainers.image.revision', 'b'*40)):
+            original = target[key]
+            target[key] = wrong
+            calls.clear()
+            with self.subTest(image_field=key), self.assertRaises(AssertionError):
+                execute('apply', 'wrong-image')
+            self.assertFalse((self.work/'server/claims/wrong-image').exists())
+            self.assertFalse(any('compose' in command for command in calls))
+            target[key] = original
         execute('apply', 'first')
         self.assertEqual([], [cmd for cmd in calls if any('postgres' in arg or arg == 'migrate' for arg in cmd)])
         self.assertTrue((self.work/'server/claims/first').is_dir())

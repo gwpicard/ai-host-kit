@@ -68,13 +68,20 @@ def draft(tool, place, plan, path):
     return {'notices': value['gaps'], 'draft': value}
 
 
-def accept(path, field, words, by, at, output):
+def accept(path, field, words, by, at, output, handover=None):
     value = host_fit.read('host-record', path)
     require(gate.safe_words(words) and gate.safe_words(by), 'Record the person\'s words and name.')
     matches = [gap for gap in value['gaps'] if gap['field'] == field]
     require(len(matches) == 1, 'Select one named gap from the draft.')
-    matches[0].update(status='accepted', acceptance=dict(words=words, by=by, at=at))
-    host_fit.record_for_write(value)
+    acceptance = dict(words=words, by=by, at=at)
+    if field.endswith('.recovery'):
+        require(handover is not None and handover['tool']['name'] == value['tool'], 'Review the handover for this tool before accepting recovery.')
+        host_fit.checked('handover', handover)
+        review = host_fit.recovery_review(handover, field)
+        require(review is not None, 'The handover does not declare this service recovery gap.')
+        acceptance['review'] = review
+    matches[0].update(status='accepted', acceptance=acceptance)
+    host_fit.record_for_write(value, handover=handover)
     save_new(output, value)
 
 
@@ -253,6 +260,7 @@ def main():
     d.add_argument('--output', required=True, type=Path)
     a = sub.add_parser('accept')
     a.add_argument('--draft', required=True, type=Path)
+    a.add_argument('--handover', required=True, type=Path)
     for key in ('field', 'words', 'by', 'at'):
         a.add_argument('--' + key, required=True)
     a.add_argument('--output', required=True, type=Path)
@@ -267,7 +275,7 @@ def main():
     if args.stage == 'draft':
         result = draft(host_fit.handover(args.handover), args.place_name, args.supabase_plan, args.output)
     elif args.stage == 'accept':
-        accept(args.draft, args.field, args.words, args.by, args.at, args.output)
+        accept(args.draft, args.field, args.words, args.by, args.at, args.output, host_fit.handover(args.handover))
         result = {'accepted': args.field}
     else:
         result = execute(args)

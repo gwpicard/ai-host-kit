@@ -125,19 +125,23 @@ def draft(args, journal, target):
               'rollback_targets': [], 'last_backup_check': None, 'last_restore_drill': None,
               'fit': 'unassessed', 'gaps': []}
     acceptances = state.get('acceptances', {})
+    recovery_reviews = {gap['field']: host_fit.recovery_review(h, gap['field']) for gap in host_fit.recovery_gaps(h)}
     notified = state.get('notified', [])
     notices = []
     for field, reason in gaps.items():
         gap = {'field': field, 'reason': reason, 'status': 'open'}
         key = fingerprint([field, reason])
         if key in acceptances:
-            gap.update(status='accepted', acceptance=acceptances[key])
+            acceptance = acceptances[key]
+            if field not in recovery_reviews or acceptance.get('review') == recovery_reviews[field]:
+                gap.update(status='accepted', acceptance=acceptance)
         record['gaps'].append(gap)
         if key not in notified:
             notices.append({'field': field, 'reason': reason})
             notified.append(key)
     host_fit.record_for_write(record)
     state.update(identity=identity, record=record, notified=notified, proof='drafted',
+                 recovery_reviews=recovery_reviews,
                  selected_commit=args.commit, selected_application=args.application)
     save(target, record)
     save(journal, state)
@@ -152,6 +156,11 @@ def accept(args, journal, target):
     matches = [gap for gap in record['gaps'] if gap['field'] == args.field]
     require(len(matches) == 1, 'Select one gap from this draft.')
     matches[0].update(status='accepted', acceptance={'words': args.words, 'by': args.by, 'at': args.at})
+    if args.field in state.get('recovery_reviews', {}):
+        h = host_fit.checked('handover', read(journal.parent / 'handover.json'))
+        review = host_fit.recovery_review(h, args.field)
+        require(review == state['recovery_reviews'][args.field], 'The handover changed. Review a fresh draft before accepting recovery.')
+        matches[0]['acceptance']['review'] = review
     host_fit.record_for_write(record)
     key = fingerprint([matches[0]['field'], matches[0]['reason']])
     state.setdefault('acceptances', {})[key] = matches[0]['acceptance']

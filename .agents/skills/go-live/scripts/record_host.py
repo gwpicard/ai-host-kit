@@ -27,6 +27,8 @@ def main():
     args = parser.parse_args()
     try:
         write(args.draft, args.restore_receipt, args.output, args.handover)
+    except host_fit.RecoveryReviewMismatch as exc:
+        sys.exit('Host record refused. ' + str(exc))
     except (OSError, ValueError, TypeError, KeyError):
         sys.exit('Host record refused. A live address needs a passed restore drill or the handover and its accepted service recovery gap; use a new output path.')
     print('Prepared the host record for review in a pull request.')

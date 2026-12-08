@@ -39,10 +39,17 @@ update is claimed to exist.
 
 Schema 1.2 adds `outside_services`. Host Kit checks that its setting names
 occur in `config` and applies the published outside-service config rule to
-those declarations. A database with `recovery: service` can use its accepted
+those declarations. It also requires names containing `SECRET` or
+`SERVICE_ROLE` anywhere in `config` to be runtime secrets when an outside
+service is present. The current reader reports an update message if its
+bundled schema lacks outside-service support. An older Host Kit refuses a
+1.2 Supabase handover with schema errors.
+A database with `recovery: service` can use its accepted
 named recovery gap for address proposals. The [Supabase guide](../.agents/skills/go-live/supabase.md)
-owns that procedure. Host and Place record fields are unchanged. Existing
-`gaps` carry acceptance, and Place `tools` still refers to each host record.
+owns that procedure. The recovery acceptance's optional `review` field binds
+the tool, service and digest of the whole handover. Older records remain
+readable; an unbound acceptance cannot permit a new address proposal.
+Place `tools` still refers to each host record.
 
 The result definitions became normative in 1.1, before any result reader existed.
 Their newly required fields therefore did not need a major version. This

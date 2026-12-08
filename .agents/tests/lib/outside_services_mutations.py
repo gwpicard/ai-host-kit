@@ -1,4 +1,5 @@
 """Remove each scoped Supabase protection in disposable files and require its check to fail."""
+# Guards each declared protection by requiring its removal to fail an outcome assertion.
 from pathlib import Path
 import shutil
 import subprocess
@@ -9,7 +10,15 @@ ROOT = Path(__file__).resolve().parents[3]
 CASES = [
     ('setting membership', 'host-fit/resources/record_validation.py', "if name not in declarations:", 'if False:', 'test_contract_compatibility_and_setting_names'),
     ('published config rule', 'host-fit/resources/record_validation.py', "elif 'outsideServiceConfig' in schema.get('$defs', {}):", 'elif False:', 'test_contract_compatibility_and_setting_names'),
-    ('older-reader update', 'host-fit/resources/record_validation.py', "and 'outside_services' not in schema.get('properties', {}):", 'and False:', 'test_older_reader_names_the_update'),
+    ('current-reader update with old schema', 'host-fit/resources/record_validation.py', "and 'outside_services' not in schema.get('properties', {}):", 'and False:', 'test_current_reader_names_the_update_for_an_old_schema'),
+    ('recovery review binding', 'host-fit/scripts/host_fit.py', "if matches[0]['acceptance'].get('review') != recovery_review(handover, expected['field']):", 'if False:', 'test_recovery_acceptance_binds_tool_service_and_handover'),
+    ('unlisted service secrets', 'host-fit/resources/record_validation.py', "if ('SECRET' in name or 'SERVICE_ROLE' in name) and (entry['phase'] != 'runtime' or entry['kind'] != 'secret'):", 'if False:', 'test_service_secrets_are_runtime_secrets_even_when_unlisted'),
+    ('local secret build exclusion', 'go-live/scripts/build_image.py', "if any('SECRET' in name.upper() or 'SERVICE_ROLE' in name.upper() for name in build_values):", 'if False:', 'test_build_refuses_secret_arguments_without_validation'),
+    ('remote secret build exclusion', 'go-live/scripts/build_image.py', "if any('SECRET' in name.upper() or 'SERVICE_ROLE' in name.upper() for name in values):", 'if False:', 'test_build_refuses_secret_arguments_without_validation'),
+    ('post-approval input check', 'go-live/scripts/supabase_runtime.py', "        require(select(args)[:4] == (tool, place, packet, effect), 'The selected deployment changed during approval.')\n", '', 'test_inputs_changed_during_approval_stop_before_dispatch'),
+    ('remote image ID', 'go-live/scripts/supabase_runtime.py', "assert image['Id'] == p['image']\n", '', 'test_remote_container_checks_settings_ports_and_spends_attempt'),
+    ('remote image context', 'go-live/scripts/supabase_runtime.py', "assert image['Config']['Labels']['org.ai-host-kit.context'] == p['context']\n", '', 'test_remote_container_checks_settings_ports_and_spends_attempt'),
+    ('remote image revision', 'go-live/scripts/supabase_runtime.py', "assert image['Config']['Labels']['org.opencontainers.image.revision'] == p['commit']\n", '', 'test_remote_container_checks_settings_ports_and_spends_attempt'),
     ('named recovery acceptance', 'host-fit/scripts/host_fit.py', "if len(matches) != 1 or any(not matches[0]['acceptance'][key].strip() for key in ('words', 'by')):", 'if False:', 'test_service_gap_is_required_even_with_a_restore_receipt'),
     ('handover identity', 'host-fit/scripts/host_fit.py', "if handover['tool']['name'] != value['tool']:", 'if False:', 'test_service_gap_is_required_even_with_a_restore_receipt'),
     ('normal restore gate', 'host-fit/scripts/host_fit.py', "        drill = value.get('last_restore_drill')", "        return value\n        drill = value.get('last_restore_drill')", 'test_normal_app_still_needs_restore'),
