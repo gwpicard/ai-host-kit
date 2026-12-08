@@ -1,5 +1,5 @@
 ---
-description: Ask where the tool runs, draft an existing host record or prepare new hosting; checking is /check-live.
+description: Ask where the tool runs, then prepare new hosting or draft a host record for existing hosting; checks belong to /check-live.
 ---
 <!-- GENERATED from .agents/skills/setup-hosting/. Do not edit; run .agents/tools/build-adapters.sh -->
 

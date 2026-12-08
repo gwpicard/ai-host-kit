@@ -28,9 +28,9 @@ def digest(value):
 def implementation_manifest(skills):
     """Hash the installed helpers actually available to the native consumer.
 
-    Only the installed consumer dependencies are included. The supported partial
-    Host install can retain another kit's setup-hosting skill. A symlink, changed
-    file or unbounded helper is refused rather than silently omitted.
+    Only the installed consumer dependencies are included. The separate
+    setup-hosting skill is outside this manifest. A symlink, changed file or
+    unbounded helper is refused rather than silently omitted.
     """
     skills = Path(skills).absolute()
     if skills.is_symlink() or skills.resolve() != skills:

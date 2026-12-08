@@ -68,12 +68,11 @@ def source_rules(work):
     # A line saying beta elsewhere does not replace the warning block.
     mutation('README.md', lambda t: '\n'.join(s for s in t.splitlines() if not s.startswith('>')) + '\nBeta.\n', 'README beta notice is required')
     # A warning hidden in an HTML comment is not visible to readers.
-    mutation('README.md', lambda t: t.replace('> **Beta', '<!--\n> **Beta').replace('> its stated scope. Do not rely on it for a tool people depend on.', '> its stated scope. Do not rely on it for a tool people depend on.\n-->'), 'README beta notice is required')
-    # Keep every beta caution, even after a recipe records a completed run.
-    for phrase in ('commands, file formats and host recipes will change without notice.',
-                   "the selected recipe's recorded run and operating limits.",
-                   'Evidence covers only',
-                   'Do not rely on it for a tool people depend on.'):
+    notice = '> AI Host Kit is in beta, so its commands, file formats and host recipes may change.'
+    assert (tree / 'README.md').read_text().count(notice) == 1, 'README beta notice line not found'
+    mutation('README.md', lambda t: t.replace(notice, '<!--\n' + notice + '\n-->'), 'README beta notice is required')
+    # Removing any part of the notice fails, even after a recipe records a completed run.
+    for phrase in ('is in beta', 'commands, file formats and host recipes', 'may change.'):
         mutation('README.md', lambda t, phrase=phrase: t.replace(phrase, ''), 'README beta notice is required')
     mutation('README.md', lambda t: t + '\nIssue ' + chr(35) + '7\n', 'issue or pull request number')
     mutation('README.md', lambda t: t + '\nowner/repo' + chr(35) + '7\n', 'issue or pull request number')
@@ -142,7 +141,9 @@ def source_rules(work):
     # Rewrapping the warning preserves it.
     p = tree / 'README.md'
     original = p.read_text()
-    p.write_text(original.replace('Read\n> the selected recipe', 'Read the selected recipe'))
+    rewrapped = original.replace('its commands, file formats', 'its commands,\n> file formats')
+    assert rewrapped != original, 'README beta notice line not found'
+    p.write_text(rewrapped)
     run(validator, cwd=tree)
     p.write_text(original)
     # Both development and stable 1.x versions retain the warning.
@@ -422,7 +423,7 @@ def stable_release(work):
             raise AssertionError('duplicate release prose was accepted')
     # A full stamp must refuse a scope removal or a claim that every promise is delivered.
     scope_lines = {
-        'README.md': 'Tested scope is private hosting of one tool shape on Coolify on Hetzner with invited-email sign-in; Google Workspace and Microsoft Entra sign-in are experimental and unverified, and the broad hosting promises are not yet delivered.\n',
+        'README.md': 'Its tested scope is private hosting on Coolify, a self-hosted deployment\n',
         'docs/PHILOSOPHY.md': 'The kit remains beta at 1.x until the broad hosting promises are delivered.\n',
         'docs/PROMISES.md': 'AI Host Kit remains beta at 1.x until the seven broad promises are delivered.\n',
         'docs/COMPATIBILITY.md': 'AI Host Kit remains beta at 1.x until the broad hosting promises are delivered.\n',

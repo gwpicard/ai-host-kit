@@ -1,6 +1,6 @@
 # GENERATED from .agents/skills/setup-hosting/SKILL.md. Do not edit.
 # Run .agents/tools/build-adapters.sh to regenerate.
-description = "Ask where the tool runs, draft an existing host record or prepare new hosting; checking is /check-live."
+description = "Ask where the tool runs, then prepare new hosting or draft a host record for existing hosting; checks belong to /check-live."
 prompt = """
 Load and follow `.agents/skills/setup-hosting/SKILL.md`.
 Treat the following as the person's request (it may be empty): {{args}}

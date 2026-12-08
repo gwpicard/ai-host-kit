@@ -5,11 +5,12 @@ and [coolify-launchpad](https://github.com/gwpicard/coolify-launchpad), both MIT
 licensed. Neither project endorses AI Host Kit. Their copyright notices and
 MIT texts remain in [NOTICES](../NOTICES).
 
-coolify-devops informs the planned separation of public and private access,
+coolify-devops informs the separation of public and private access,
 restricted token scopes, preview isolation, rollback and live checks.
-coolify-launchpad informs the planned launch order, private administration,
-outside port checks, hidden token entry and retirement checks. The Place module and operation libraries now have offline checks;
-[PROMISES.md](PROMISES.md) records their limits and the remaining live gaps.
+coolify-launchpad informs the launch order, private administration, outside
+port checks, hidden token entry and retirement checks. The Place module and
+operation libraries have offline checks; [PROMISES.md](PROMISES.md) records
+their limits and the remaining live gaps.
 
 [AI Build Kit](https://github.com/gwpicard/ai-build-kit), MIT, supplies the
 working conditions: maintainer instructions, generated command adapters,
@@ -17,10 +18,11 @@ release allowlist, source checks, test runner, merged-tree rehearsal, issue
 forms and pull request checks. They are adapted to hosting, with build and
 project-founding behaviour left out. The draft preparation, published archive
 verification and separate stable-promotion jobs follow Build Kit's release
-boundaries. Host Kit retains its native release-only version stamp and checks
-that the release tree is exactly that stamp of reviewed main source. The release label check is adapted
-further: a missing category produces a notice instead of a failure, and the
-categories are enforced when a release is prepared. The commit hook and its
+boundaries. Host Kit keeps its own release-only version stamp and checks
+that the release tree is exactly that stamp of reviewed main source. The
+release label check is adapted further: a missing category produces a notice
+instead of a failure, and the categories are enforced when a release is
+prepared. The commit hook and its
 attribution tests are copied from AI Build Kit. The published handover schema
 is vendored unchanged under
 `contracts/ai-build-kit/`, with its origin in `upstream.json` and its MIT notice

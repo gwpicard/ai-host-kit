@@ -1,6 +1,6 @@
 ---
 name: setup-hosting
-description: Ask where the tool runs, draft an existing host record or prepare new hosting; checking is /check-live.
+description: Ask where the tool runs, then prepare new hosting or draft a host record for existing hosting; checks belong to /check-live.
 ---
 
 First ask: "Does this tool already run somewhere?" Ask this before reading a

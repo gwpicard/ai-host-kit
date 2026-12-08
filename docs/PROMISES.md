@@ -1,11 +1,11 @@
 # Hosting promises and their mechanisms
 
 AI Host Kit remains beta at 1.x until the seven broad promises are delivered.
-Local host choice and saved-plan approval tools are built.
-The seven broad hosting promises below are not yet delivered. Every row that
-claims a protection must name its code, what it does not protect, and a test
-that fails when that code is removed. Keep a broad row marked "none yet" until
-it meets all three conditions.
+The first table lists them; none is delivered yet. A row that claims a
+protection must name its code, what it does not protect, and a test that
+fails when that code is removed. A broad row stays marked "none yet" until it
+meets all three conditions. The later tables list the narrower protections
+that are built and tested today.
 
 | Hosting promise | Mechanism today | Check today |
 |---|---|---|
@@ -29,8 +29,7 @@ The following protections cover narrower cases only.
 | A local existing-host review reports each distinct gap once and retains acceptance for that application and finding. | `existing_hosting.py draft` binds the review to its selected application, journals notice fingerprints and retains matching accepted gaps. `accept` requires the draft to match the journal and validates the person's words, name and timestamp. | Trusted local files do not establish consent or delivery. Removing the journal loses notice history. Concurrent reviews and interrupted writes across the two files are not transactional. A Vercel deployment may change within the same project. | `setup-existing.sh` checks first and repeated notices, changed findings, exact acceptance and missing evidence after acceptance. Invalid acceptance, a switch to another application after acceptance and acceptance of a draft edited by the person are refused with both review files unchanged. |
 | Local setup routes preserve a move target and leave existing hosting records untouched. | `existing_hosting.py paths` refuses a linked hosting folder; `start` and `route` return the opening question and next step. | This checks deterministic routing, not what a coding agent asks. A move only hands over to host choice; it moves no hosting or data. Local link checks do not prevent concurrent path replacement. | `setup-existing.sh` checks new, wire and move routes, the saved target, unchanged handover, place and host records, and refusal of a linked hosting folder with its target unchanged. |
 
-The maintainer source has narrower, tested protections. These do not prove
-the hosting promises above.
+The maintainer source has its own narrower, tested protections.
 
 | Source promise | Mechanism and evidence |
 |---|---|
@@ -89,10 +88,11 @@ process with the same access as the person.
 
 The Place receipts that mark an approval as used have the same limit. A
 missing or replaced receipt journal is refused, but restoring its earlier
-contents in place makes a used approval valid again. Normal setup and first deployment use guided operations with local and
-remote claims. Restoring only the local journal cannot revive their used
-approvals. Legacy stage commands require `--repair` and display this warning;
-lane changes have no guided equivalent and retain the warned legacy route.
+contents in place makes a used approval valid again. Normal setup and first
+deployment use guided operations with local and remote claims. Restoring only
+the local journal cannot revive their used approvals. Legacy stage commands
+require `--repair` and display this warning; lane changes have no guided
+equivalent and retain the warned legacy route.
 Neither route constrains an agent with arbitrary access to the remote store.
 
 The person must run approval themselves, review unresolved effects, keep the
@@ -136,7 +136,9 @@ under `permissions` in the person's Claude Code settings, replacing
 }
 ```
 
-Use the local `secrets-status` command for a set or blank inventory. It accepts the same protected file as the Place commands and prints only supported names, their status and their uses.
+To see which values are set or blank, run the local `secrets-status` command.
+It reads the same protected file as the Place commands and prints only the
+supported names, their status and their uses.
 
 For a custom path, use that exact path in the rule. A Read deny rule does not
 stop arbitrary shell code from reading a file; it is not operating-system
@@ -183,8 +185,7 @@ policy, token abilities unavailable through the pinned API, that a real
 Coolify 4.7.5 answers as the stand-in does, actual docktail reconciliation,
 Hetzner locking or versioning, or either real-run outcome.
 The recipe owns the key-retention warning and approval sequence. A one-off
-key is still a secret while unused and unexpired. No broad hosting promise
-above changes to a guarantee.
+key is still a secret while unused and unexpired.
 
 A locally exported PostgreSQL dump and a private object can be rehearsed with
 `change-live/scripts/restore_drill.py`. The rehearsal verifies a row and file,
