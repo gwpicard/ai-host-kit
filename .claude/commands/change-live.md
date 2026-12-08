@@ -1,5 +1,5 @@
 ---
-description: Change a live tool after approval, starting with rollback.
+description: Change a live tool after approval, such as a rollback, a new release, a restore rehearsal or a backup schedule.
 ---
 <!-- GENERATED from .agents/skills/change-live/. Do not edit; run .agents/tools/build-adapters.sh -->
 

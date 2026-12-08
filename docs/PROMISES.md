@@ -1,11 +1,11 @@
 # Hosting promises and their mechanisms
 
 AI Host Kit remains beta at 1.x until the seven broad promises are delivered.
-Local host choice and saved-plan approval tools are built.
-The seven broad hosting promises below are not yet delivered. Every row that
-claims a protection must name its code, what it does not protect, and a test
-that fails when that code is removed. Keep a broad row marked "none yet" until
-it meets all three conditions.
+The first table lists them; none is delivered yet. A row that claims a
+protection must name its code, what it does not protect, and a test that
+fails when that code is removed. A broad row stays marked "none yet" until it
+meets all three conditions. The later tables list the narrower protections
+that are built and tested today.
 
 | Hosting promise | Mechanism today | Check today |
 |---|---|---|
@@ -26,8 +26,7 @@ The following protections cover narrower cases only.
 | The rollback check verifies a retained earlier image. | `rollback_readiness.py check` requires the remote status, including earlier-image inspection. | It does not execute rollback or prove application compatibility. | `rollback-readiness.sh` requires status 43 when the earlier image is unavailable. |
 | A host-record gap cannot be marked done. | `contracts/host-record.schema.json` gap status enumeration. | Schema validity does not establish approval or that the gap was resolved. | `contracts.sh` rejects the done-gap fixture. |
 
-The maintainer source has narrower, tested protections. These do not prove
-the hosting promises above.
+The maintainer source has its own narrower, tested protections.
 
 | Source promise | Mechanism and evidence |
 |---|---|
@@ -86,10 +85,11 @@ process with the same access as the person.
 
 The Place receipts that mark an approval as used have the same limit. A
 missing or replaced receipt journal is refused, but restoring its earlier
-contents in place makes a used approval valid again. Normal setup and first deployment use guided operations with local and
-remote claims. Restoring only the local journal cannot revive their used
-approvals. Legacy stage commands require `--repair` and display this warning;
-lane changes have no guided equivalent and retain the warned legacy route.
+contents in place makes a used approval valid again. Normal setup and first
+deployment use guided operations with local and remote claims. Restoring only
+the local journal cannot revive their used approvals. Legacy stage commands
+require `--repair` and display this warning; lane changes have no guided
+equivalent and retain the warned legacy route.
 Neither route constrains an agent with arbitrary access to the remote store.
 
 The person must run approval themselves, review unresolved effects, keep the
@@ -133,7 +133,9 @@ under `permissions` in the person's Claude Code settings, replacing
 }
 ```
 
-Use the local `secrets-status` command for a set or blank inventory. It accepts the same protected file as the Place commands and prints only supported names, their status and their uses.
+To see which values are set or blank, run the local `secrets-status` command.
+It reads the same protected file as the Place commands and prints only the
+supported names, their status and their uses.
 
 For a custom path, use that exact path in the rule. A Read deny rule does not
 stop arbitrary shell code from reading a file; it is not operating-system
@@ -180,8 +182,7 @@ policy, token abilities unavailable through the pinned API, that a real
 Coolify 4.7.5 answers as the stand-in does, actual docktail reconciliation,
 Hetzner locking or versioning, or either real-run outcome.
 The recipe owns the key-retention warning and approval sequence. A one-off
-key is still a secret while unused and unexpired. No broad hosting promise
-above changes to a guarantee.
+key is still a secret while unused and unexpired.
 
 A locally exported PostgreSQL dump and a private object can be rehearsed with
 `change-live/scripts/restore_drill.py`. The rehearsal verifies a row and file,

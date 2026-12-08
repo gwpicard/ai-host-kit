@@ -51,8 +51,8 @@ def rehearsal(build, output, offline_cache=None):
     require(len(declared) == len(build_commands) and
             build_commands in (BUILD_COMMANDS, BUILD_COMMANDS | {'setup-hosting'}),
             'expected a five- or six-command Build Kit inventory')
-    shared = COMMANDS - build_commands
-    shared_skills = shared | {'host-fit'}
+    shared = COMMANDS
+    shared_skills = shared | {'host-fit', 'live-requests'}
     output.mkdir(parents=True)
     env = dict(os.environ, CLAUDE_CONFIG_DIR=str(output / 'claude-config'),
                npm_config_cache=str(output / 'npm-cache'),
@@ -158,9 +158,38 @@ def rehearsal(build, output, offline_cache=None):
         require(all((folder / name / 'SKILL.md').is_file() for name in build_commands),
                 'a shared Build Kit command is missing')
         require(not any((folder / name).exists() or (folder / name).is_symlink()
-                        for name in shared_skills), 'a selected Host Kit destination is already occupied')
+                        for name in shared_skills - build_commands),
+                'a selected Host Kit destination is already occupied')
     lock = project / 'skills-lock.json'
     lock_before = json.loads(lock.read_text())['skills'] if lock.exists() else None
+    removed = 'setup-hosting' in build_commands
+    if removed:
+        # This disposable removal stands in for the person's approval during
+        # the Build Kit update. Every other installed file and record must stay.
+        run('shared-remove-build-setup', ['npx', '--yes', INSTALLER, 'remove',
+                                        'setup-hosting'] + agents, project)
+        listing = json.loads(run('shared-list-after-removal',
+                                 ['npx', '--yes', INSTALLER, 'list', '--json'], project))
+        require(not any(s['name'] == 'setup-hosting' for s in listing),
+                'Build Kit setup-hosting is still listed after removal')
+        for folder in folders:
+            path = folder / 'setup-hosting'
+            require(not path.exists() and not path.is_symlink(),
+                    'Build Kit setup-hosting destination remains after removal')
+            retained = {name: data for name, data in before[folder].items()
+                        if not name.startswith('setup-hosting/')}
+            require(contents(folder) == retained, 'other Build Kit files changed during removal')
+            before[folder] = retained
+        if lock_before is not None:
+            retained = {name: data for name, data in lock_before.items() if name != 'setup-hosting'}
+            require(json.loads(lock.read_text())['skills'] == retained,
+                    'other Build Kit source records changed during removal')
+            lock_before = retained
+        names_before -= {'setup-hosting'}
+        build_commands = build_commands - {'setup-hosting'}
+    for folder in folders:
+        require(not any((folder / name).exists() or (folder / name).is_symlink()
+                        for name in shared_skills), 'a selected Host Kit destination is already occupied')
     run('shared-host-kit', installer + [sources['ai-host-kit'], '--skill'] + sorted(shared_skills) + agents, project)
     for folder in folders:
         after = contents(folder)
@@ -215,7 +244,8 @@ else:
     require(all(p.read_bytes() == data for p, data in unchanged.items()), 'project files changed')
     evidence['commands']['shared'] = sorted(shared)
     evidence['shared_skill_owners'] = owners
-    evidence['shared_build_kit_unchanged'] = True
+    evidence['shared_removed_build_kit_commands'] = ['setup-hosting'] if removed else []
+    evidence['shared_retained_build_kit_unchanged'] = True
     (output / 'evidence.json').write_text(json.dumps(evidence, indent=2) + '\n')
     print(f'PASS: shared route adds {len(shared)} Host Kit commands and their runtime '
           f'alongside {len(build_commands)} unchanged Build Kit commands.')

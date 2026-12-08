@@ -112,7 +112,7 @@ class DeploymentBindings(unittest.TestCase):
             with self.assertRaises(bindings.BindingRefused):
                 bindings.implementation_manifest(Path(temporary).resolve())
 
-    def test_partial_install_preserves_unrelated_setup_hosting(self):
+    def test_setup_helpers_do_not_change_consumer_manifest(self):
         with tempfile.TemporaryDirectory() as temporary:
             skills = Path(temporary).resolve()
             for name in ('go-live/scripts', 'check-live/scripts', 'host-fit/scripts', 'host-fit/resources'):

@@ -5,49 +5,56 @@
 [![Licence: MIT](https://img.shields.io/github/license/gwpicard/ai-host-kit)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/gwpicard/ai-host-kit)](https://github.com/gwpicard/ai-host-kit/releases/latest)
 
-> **Beta and experimental.** AI Host Kit is under active development. Its
-> commands, file formats and host recipes will change without notice. Read
-> the selected recipe's recorded run and operating limits. Evidence covers only
-> its stated scope. Do not rely on it for a tool people depend on.
+**Run the tools you build in accounts you or your organisation control.**
 
-Tested scope is private hosting of one tool shape on Coolify on Hetzner with invited-email sign-in; Google Workspace and Microsoft Entra sign-in are experimental and unverified, and the broad hosting promises are not yet delivered.
+AI Host Kit gives a coding agent such as Claude Code or Codex (an AI assistant
+that writes software) four commands for hosting a tool built with
+[AI Build Kit](https://github.com/gwpicard/ai-build-kit). It helps you choose a
+host and set up the place where your tools run, puts each tool live there, and
+helps you look after it: it schedules database backups, rehearses a restore,
+returns a tool to an earlier release and reads its health without changing
+anything.
 
-AI Host Kit puts a tool built with [AI Build Kit](https://github.com/gwpicard/ai-build-kit)
-live on the infrastructure you choose, in accounts you or your organisation
-control, and helps you look after it there, within the scope above.
+> AI Host Kit is in beta, so its commands, file formats and host recipes may change.
+
+Its tested scope is private hosting on Coolify, a self-hosted deployment
+platform, at the provider Hetzner, for one kind of tool: a web application with
+a PostgreSQL database and a background worker. People sign in with an email
+address you have invited. Google Workspace and Microsoft Entra sign-in are
+experimental and unverified, and the broad hosting promises in
+[PROMISES.md](docs/PROMISES.md) are not yet delivered.
 
 AI Build Kit owns what the tool is: its code, its tests and its records. It
 writes a handover file that says what the tool needs to run. AI Host Kit reads
-that file, sets up the place where your tools run, puts each tool live, and
-works towards keeping it recoverable: backups with a tested restore, a way back
-to an earlier version, and checks that never change anything. Build Kit 2 needs
-AI Host Kit 1.2.0 or later.
+that file and owns every step that needs the host's account, live secrets or
+live data. [What each kit owns](docs/PHILOSOPHY.md#what-each-kit-owns) sets out
+the split. Build Kit 2 needs AI Host Kit 1.2.0 or later.
 
-For the full Build Kit journey, read [new tool](https://gwpicard.github.io/ai-build-kit/new-tool/)
-or [existing tool](https://gwpicard.github.io/ai-build-kit/existing-tool/).
-The [owner decisions and proof limits](docs/PROMISES.md#owner-decisions-of-6-december-2026)
-define the current scope, legacy routes and evidence needed for broader claims.
+Follow the Build Kit walkthrough for [a new tool](https://gwpicard.github.io/ai-build-kit/new-tool/)
+or [an existing tool](https://gwpicard.github.io/ai-build-kit/existing-tool/)
+to see where each kit comes in. The [owner decisions](docs/PROMISES.md#owner-decisions-of-6-december-2026)
+define the sign-in scope, legacy routes and the evidence needed for broader claims.
 
 ## Commands
 
 | Command | When you reach for it |
 |---|---|
-| `/setup-hosting` | You need somewhere to run your tools, or you already have hosting you want the kit to look after |
+| `/setup-hosting` | You need to choose a host and prepare an approved empty place for your tools |
 | `/go-live` | A tool is ready to go live for the first time |
 | `/check-live` | You want to know whether a live tool is healthy. It only reads and never changes anything |
-| `/change-live` | Something about a live tool needs to change: undo a release, secrets, access, a restore test, a move, or retiring it |
+| `/change-live` | You need to release a new image, return to an earlier verified release, rehearse a restore or schedule database backups |
 
-Use `/setup-hosting` to compare each hosting option with the tool's requirements and save your choice. Its experimental Coolify on Hetzner recipe can create a private place after you review the resources, cost and access. [Coolify on Hetzner recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md)
+Use `/setup-hosting` to compare each hosting option with the tool's requirements and save your choice. It reports each listed recipe's recorded run, scope and limits before you choose. The Coolify on Hetzner recipe can then create a private place after you review the resources, cost and access. [Coolify on Hetzner recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md) · [Recorded-run scope](.agents/skills/host-fit/proof-format.md)
 
-On that place, `/go-live` can build a committed image, prepare its database and start a private web process and worker. Use `/check-live` to read the running commit, database and worker health. Use `/change-live` to review a rollout or return a compatible service to an earlier retained image. A first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md) · [Release and rollback](.agents/skills/change-live/private-update.md)
+For an existing Git-backed Coolify application founded with Build Kit's earlier Supabase recipe, `/setup-hosting` drafts a host record for review. Other adoption routes are not built yet. [Adoption procedure](.agents/skills/setup-hosting/SKILL.md)
 
-Acceptance of a tool's first release to users targets private invited-email access. Google
-Workspace and Microsoft Entra sign-in remain experimental and unverified.
-Read the recorded recipe scope before choosing it. A private email viewer's
-successful sign-in establishes only that viewer's access. [Recorded-run scope](.agents/skills/host-fit/proof-format.md)
+On that place, `/go-live` builds the committed image on the server, prepares its database and starts a private web process and worker, each after your approval. Use `/check-live` to read the running commit, database and worker health. A first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md)
 
-The background `live-requests` skill routes Build Kit preview, logs, health and
-release requests to the existing Host Kit scripts. Install it with the command skills.
+Use `/change-live` to review a rollout or return a compatible service to an earlier retained image. It also captures a version of one private application file and recovers it. Changing access or secrets, moving a tool and retiring it are not built yet. [Release and rollback](.agents/skills/change-live/private-update.md) · [File backups](.agents/skills/change-live/file-backups.md)
+
+When Build Kit asks for a preview, recent logs, a health check or a release,
+the background `live-requests` skill passes the request to the matching Host
+Kit script. Both installation routes below include it.
 
 ## Install the beta
 
@@ -66,23 +73,19 @@ claude plugin marketplace update ai-host-kit
 claude plugin update ai-host-kit@ai-host-kit --scope local
 ```
 
-For Codex, Cursor, Gemini CLI and other coding agents, check which project
-skills you already have with `npx skills@1.10.1 list --json`. This route needs
-Node.js 22.20 or newer and npm. If this is a
-new project or your five-command Build Kit has no `/setup-hosting`, install
-all four Host Kit commands:
+For Codex, Cursor, Gemini CLI and other coding agents, use Node.js 22.20 or
+newer and npm. Older Build Kit releases supplied their own `setup-hosting`, so
+first run `npx skills@1.10.1 list --json` and look at the `source` of
+`setup-hosting`. If an older Build Kit supplies it, update Build Kit first.
+[Compatibility](docs/COMPATIBILITY.md#shared-skills-installer) explains what
+happens to an edited or locally maintained copy. Then install all Host Kit
+commands and their background skills:
 
 ```sh
 npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit live-requests
 ```
 
-If Build Kit already supplies `/setup-hosting`, leave its command in place:
-
-```sh
-npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit live-requests
-```
-
-See [compatibility](docs/COMPATIBILITY.md) for updates and supported agents.
+[Compatibility](docs/COMPATIBILITY.md) also covers updates and supported agents.
 
 ## Credits
 

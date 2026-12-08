@@ -284,24 +284,27 @@ def stable_prose(name, text):
     """Keep the reviewed beta scope in stable packages and stamped tags."""
     scope = {
         'README.md': (
-            'Tested scope is private hosting of one tool shape on Coolify on Hetzner with invited-email sign-in; '
-            'Google Workspace and Microsoft Entra sign-in are experimental and unverified, '
-            'and the broad hosting promises are not yet delivered.\n'
+            'Its tested scope is private hosting on Coolify, a self-hosted deployment\n'
+            'platform, at the provider Hetzner, for one kind of tool: a web application with\n'
+            'a PostgreSQL database and a background worker. People sign in with an email\n'
+            'address you have invited. Google Workspace and Microsoft Entra sign-in are\n'
+            'experimental and unverified, and the broad hosting promises in\n'
+            '[PROMISES.md](docs/PROMISES.md) are not yet delivered.\n'
         ),
         'docs/PHILOSOPHY.md': (
             'The kit remains beta at 1.x until the broad hosting promises are delivered.\n'
-            'Local host choice and saved-plan approval tools are built.\n'
-            'Recorded recipe runs define their checked outcomes and operating limits.\n'
-            '[PROMISES.md](PROMISES.md) records the missing mechanisms; an intention is not\n'
-            'a guarantee.\n'
+            '[PROMISES.md](PROMISES.md) lists each promise with the mechanism and test that\n'
+            'back it today, and records the mechanisms still missing. An intention is not a\n'
+            'guarantee. A recipe\'s recorded run defines its checked outcomes and operating\n'
+            'limits.\n'
         ),
         'docs/PROMISES.md': (
             'AI Host Kit remains beta at 1.x until the seven broad promises are delivered.\n'
-            'Local host choice and saved-plan approval tools are built.\n'
-            'The seven broad hosting promises below are not yet delivered. Every row that\n'
-            'claims a protection must name its code, what it does not protect, and a test\n'
-            'that fails when that code is removed. Keep a broad row marked "none yet" until\n'
-            'it meets all three conditions.\n'
+            'The first table lists them; none is delivered yet. A row that claims a\n'
+            'protection must name its code, what it does not protect, and a test that\n'
+            'fails when that code is removed. A broad row stays marked "none yet" until it\n'
+            'meets all three conditions. The later tables list the narrower protections\n'
+            'that are built and tested today.\n'
         ),
         'docs/COMPATIBILITY.md': (
             'AI Host Kit remains beta at 1.x until the broad hosting promises are delivered.\n'
@@ -326,7 +329,7 @@ def stamp_versions(read, version):
         content = parse_json(read(name), name)
         content['version'] = version
         if stable:
-            beta = 'Beta hosting kit for choosing a host, deploying a private tool and checking its live state.'
+            beta = 'Beta hosting kit for choosing a host, putting a private tool live, checking its health and changing it after approval.'
             description = beta
             if content.get('description') not in (beta, description):
                 error(f'{name}: plugin description differs from the reviewed stable wording')
@@ -424,17 +427,16 @@ def prepare_stable(args):
     print(f'  git tag -d {tag} && git branch -D {branch}')
 
 
+BETA_NOTICE = 'AI Host Kit is in beta, so its commands, file formats and host recipes may change.'
+
+
 def beta_notice(readme):
+    """Report whether a visible README quote block carries the beta notice, however wrapped."""
     readme = re.sub(r'<!--.*?(?:-->|\Z)', '', readme, flags=re.S)
     blocks = re.findall(r'^>.*(?:\n>.*)*', readme, re.M)
     for block in blocks:
         words = ' '.join(re.sub(r'^> ?', '', block, flags=re.M).split())
-        required = ('Beta and experimental.',
-                    'commands, file formats and host recipes will change without notice.',
-                    "Read the selected recipe's recorded run and operating limits.",
-                    'Evidence covers only its stated scope.',
-                    'Do not rely on it for a tool people depend on.')
-        if all(phrase in words for phrase in required):
+        if BETA_NOTICE in words:
             return True
     return False
 

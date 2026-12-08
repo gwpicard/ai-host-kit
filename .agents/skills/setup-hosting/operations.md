@@ -49,9 +49,8 @@ Each warns that restoring an earlier local journal can revive a used approval.
 Reviewed recovery keeps its original evidence and requires the same option.
 Lane changes have no guided equivalent: `lane.py` keeps its separately approved
 route and displays the same warning.
-Keep the installation selection described in the
-[compatibility guide](https://github.com/gwpicard/ai-host-kit/blob/stable/docs/COMPATIBILITY.md); an
-existing six-command Build Kit installation keeps its own setup command.
+Install all Host Kit commands as described in the
+[compatibility guide](https://github.com/gwpicard/ai-host-kit/blob/stable/docs/COMPATIBILITY.md).
 The native guide is not a general adoption tool for resources created by
 legacy commands. Do not mix attempts, reset progress or replay an operation
 to adopt existing resources. Use `operation-status` or `operation-reconcile`

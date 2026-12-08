@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "ai-host-kit",
-  "description": "Beta hosting kit for choosing a host, deploying a private tool and checking its live state.",
+  "description": "Beta hosting kit for choosing a host, putting a private tool live, checking its health and changing it after approval.",
   "version": "0.0.1",
   "author": {
     "name": "Guillaume Picard"
