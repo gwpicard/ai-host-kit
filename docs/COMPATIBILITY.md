@@ -39,7 +39,7 @@ different version from the installed one. Restart Claude Code afterwards.
 Installs made before the first release came from `main` and report version
 `0.0.1`. The two commands above should move them to the first release, because
 the refreshed marketplace entry points at `stable` and that release carries a
-higher version. This route has not yet been rehearsed. If the update still
+higher version. This update path has not been rehearsed. If the update still
 reports `0.0.1` as the latest version, reinstall once:
 
 ```sh
@@ -51,12 +51,12 @@ claude plugin install ai-host-kit@ai-host-kit --scope local
 
 This route needs Node.js 22.20 or newer and npm. Run
 `npx skills@1.10.1 list --json` in your project and look for the
-`setup-hosting` entry. Its `source` tells you who supplied the command.
-If an older Build Kit supplies it, update Build Kit first. Build Kit's
+`setup-hosting` entry. Its `source` shows who supplied the command.
+Build Kit 2 has no `/setup-hosting`, but older Build Kit releases supplied
+one. If an older Build Kit supplies it, update Build Kit first. Build Kit's
 /maintain removes an unchanged older Build Kit copy; an edited copy needs
 the person's review before removal. A locally maintained `setup-hosting`
-needs its own review and is never deleted silently. Build Kit 2 has no
-`/setup-hosting`.
+needs its own review and is never deleted silently.
 
 Then install all Host Kit commands and their background skills, or update an
 existing Host Kit installation, with:
@@ -65,10 +65,9 @@ existing Host Kit installation, with:
 npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit live-requests
 ```
 
-Choose your coding agents when prompted.
-Codex, Cursor, Gemini CLI and Copilot read `.agents/skills/`;
-Claude Code can read `.claude/skills/` through the shared installer. The source
-also carries generated Cursor command files
+Choose your coding agents when prompted. Codex, Cursor, Gemini CLI and
+Copilot read `.agents/skills/`; Claude Code can read `.claude/skills/` through
+the shared installer. The source also carries generated Cursor command files
 and Gemini TOML command files for an archive copied as a whole. There is no
 separate Codex command adapter.
 
@@ -95,8 +94,10 @@ This folder has no update channel. To upgrade, replace it with the folder built
 from a newer release tag and compare the `.ai-host-kit-version` files.
 
 The choice script needs Python 3 and the pinned packages in the host-fit
-skill's `resources/schema-requirements.txt`. Its schemas, reader and recipe declarations and runtime files are bundled inside that skill, so it does not need the maintainer
-tools. `build-adapters.sh` refreshes these copies from their canonical files.
+skill's `resources/schema-requirements.txt`. Its schemas, reader, recipe
+declarations and runtime files are bundled inside that skill, so it does not
+need the maintainer tools. `build-adapters.sh` refreshes these copies from
+their canonical files.
 
 ## Maintainer rehearsal
 

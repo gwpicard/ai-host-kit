@@ -1,6 +1,6 @@
 ---
 name: setup-hosting
-description: Choose a host, record its fit and prepare an approved empty Place; checking is /check-live.
+description: Choose a host, record its fit and prepare an approved empty Place, or draft a host record for a supported existing Coolify application; checks belong to /check-live.
 ---
 
 Read `hosting/handover.json` and the organisation's local `hosting/place-record.json`
