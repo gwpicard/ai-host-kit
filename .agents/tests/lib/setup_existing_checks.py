@@ -1,4 +1,5 @@
 """Exercise setup routes and drafts using constructed provider CLI output only."""
+# Guards offline setup, withheld saved values, review binding and unchanged files after refusal.
 import copy
 import json
 import os
@@ -29,8 +30,14 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         result = subprocess.run(['python3', '-B', str(guard), str(SCRIPT), *args], cwd=repo,
                                 capture_output=True, text=True,
                                 env=dict(os.environ, PYTHONPATH=str(SCRIPT.parent)))
-        assert 'withheld-provider-detail' not in result.stdout + result.stderr
-        assert 'live.example.test' not in result.stdout + result.stderr
+        channels = {'stdout': result.stdout, 'stderr': result.stderr}
+        for name in ('host-record.draft.json', 'setup-hosting-review.json'):
+            path = repo / 'hosting' / name
+            if path.is_file():
+                channels[name] = path.read_text()
+        for channel, content in channels.items():
+            for planted in ('withheld-provider-detail', 'live.example.test'):
+                assert planted not in content, 'Planted provider value leaked to ' + channel
         assert (result.returncode == 0) == ok, (args, result.stderr, result.stdout)
         return json.loads(result.stdout) if ok else result.stderr
 
@@ -42,6 +49,34 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         (folder / 'host-record.json').write_text('Existing record retained for review.\n')
         (folder / 'place-record.json').write_text('Existing place retained for review.\n')
         return repo
+
+    def snapshot(*roots):
+        saved = {}
+        for root in roots:
+            paths = [root]
+            if root.is_dir() and not root.is_symlink():
+                paths += sorted(root.rglob('*'))
+            for path in paths:
+                if path.is_symlink():
+                    saved[path] = ('link', os.readlink(path))
+                elif path.is_file():
+                    saved[path] = ('file', path.read_bytes())
+                elif path.is_dir():
+                    saved[path] = ('directory',)
+                else:
+                    saved[path] = ('absent',)
+        return saved
+
+    def refuse_unchanged(repo, *args, extra=()):
+        before = snapshot(repo, *extra)
+        run(repo, *args, ok=False)
+        assert snapshot(repo, *extra) == before, ('Refusal changed files', args)
+
+    linked = temporary / 'linked-project'
+    linked.mkdir()
+    destination = project('link-destination') / 'hosting'
+    (linked / 'hosting').symlink_to(destination, target_is_directory=True)
+    refuse_unchanged(linked, 'route', '--already-running', 'yes', '--route', 'wire', extra=(destination,))
 
     new = project('new')
     assert run(temporary, 'start') == {'question': 'Does this tool already run somewhere?'}
@@ -89,9 +124,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         for invalid in [acceptance[:-1] + ['not-a-date'],
                         ['accept', '--field', 'unknown', *acceptance[3:]],
                         acceptance[:4] + ['token=withheld-provider-detail'] + acceptance[5:]]:
-            before = target.read_bytes()
-            run(repo, *invalid, ok=False)
-            assert target.read_bytes() == before
+            refuse_unchanged(repo, *invalid, extra=(output,))
         run(repo, *acceptance)
         assert run(repo, *command)['notices'] == []
         record = json.loads(target.read_text())
@@ -99,6 +132,52 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         assert accepted['status'] == 'accepted'
         assert accepted['acceptance'] == {'words': 'I accept this gap for now.', 'by': 'Owner', 'at': '2026-12-08T12:00:00Z'}
         assert record['last_restore_drill'] is None
+        # Acceptance must refuse a person's edited draft without changing either review file.
+        saved_draft = target.read_bytes()
+        edited = copy.deepcopy(record)
+        edited['tool'] = 'person-edited-tool'
+        target.write_text(json.dumps(edited))
+        refuse_unchanged(repo, *acceptance, extra=(output,))
+        target.write_bytes(saved_draft)
+
+        # Valid output for another application cannot inherit this review's acceptance.
+        other = copy.deepcopy(original)
+        selection = command.copy()
+        if source == 'coolify':
+            other['application']['uuid'] = 'app-two'
+            other['environment']['applications'] = [{'uuid': 'app-two'}]
+            selection[selection.index('app-one')] = 'app-two'
+        else:
+            other['project']['id'] = other['deployment']['projectId'] = 'project-two'
+            selection[selection.index('project-one')] = 'project-two'
+        output.write_text(json.dumps(other))
+        refuse_unchanged(repo, *selection, extra=(output,))
+        output.write_text(json.dumps(original))
+
+        # Invalid handovers and draft fields must be refused before either review file changes.
+        handover = repo / 'hosting/handover.json'
+        saved_handover = handover.read_bytes()
+        invalid_handover = json.loads(saved_handover)
+        invalid_handover['access'] = 'invalid'
+        handover.write_text(json.dumps(invalid_handover))
+        refuse_unchanged(repo, *command, extra=(output,))
+        handover.write_bytes(saved_handover)
+        invalid_place = project(source + '-invalid-place')
+        run(invalid_place, 'route', '--already-running', 'yes', '--route', 'wire')
+        selection = command.copy()
+        selection[selection.index('existing-place')] = 'Invalid place'
+        refuse_unchanged(invalid_place, *selection, extra=(output,))
+
+        # Oversized and linked inputs contain otherwise valid output.
+        output.write_text(json.dumps(original) + ' ' * (4 * 2**20))
+        refuse_unchanged(repo, *command, extra=(output,))
+        output.write_text(json.dumps(original))
+        linked_output = temporary / (source + '-linked.json')
+        linked_output.symlink_to(output)
+        selection = command.copy()
+        selection[selection.index(str(output))] = str(linked_output)
+        refuse_unchanged(repo, *selection, extra=(linked_output, output))
+
         # A changed finding must be shown once and must not inherit another finding's acceptance.
         changed = copy.deepcopy(original)
         if source == 'coolify':
@@ -144,14 +223,12 @@ runpy.run_path(sys.argv[0], run_name='__main__')
                 invalid_outputs.append(wrong)
         for value in invalid_outputs + [[], {'private_diagnostic': 'withheld-provider-detail'}]:
             output.write_text(json.dumps(value))
-            before = target.read_bytes()
-            run(repo, *command, ok=False)
-            assert target.read_bytes() == before
+            refuse_unchanged(repo, *command, extra=(output,))
         output.write_text('{"application": {}, "application": {}}')
-        run(repo, *command, ok=False)
+        refuse_unchanged(repo, *command, extra=(output,))
         output.write_text(json.dumps(original))
         if source == 'coolify':
-            run(repo, *command[:-2], ok=False)
+            refuse_unchanged(repo, *command[:-2], extra=(output,))
         # Manual merge releases are represented without changing the existing provider setting.
         manual = command.copy()
         manual[manual.index('automatic')] = 'manual'
@@ -176,11 +253,11 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         assert output.read_text() == json.dumps(original)
         # Tampering or symbolic-link output cannot overwrite another local file.
         target.write_text('{}')
-        run(repo, *command, ok=False)
+        refuse_unchanged(repo, *command, extra=(output,))
         target.unlink()
         outside = temporary / (source + '-outside')
         target.symlink_to(outside)
-        run(repo, *command, ok=False)
+        refuse_unchanged(repo, *command, extra=(output, outside))
         assert not outside.exists()
 
     # Coolify applications using Supabase share the same explicit recovery gap.
@@ -201,4 +278,4 @@ runpy.run_path(sys.argv[0], run_name='__main__')
     value['supabase_projects'] = []
     output.write_text(json.dumps(value))
     run(repo, *command, ok=False)
-print('Passed setup routes, offline drafts, identity checks, gap notices, acceptance and unchanged existing files.')
+print('Passed setup routes, offline drafts, withheld saved values, validation, review binding, gap acceptance and unchanged files after refusal.')
