@@ -11,6 +11,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 SCHEMAS = {
+    'recovery-review': 'contracts/recovery-review.schema.json',
     'plan-identity': 'contracts/plan-identity.schema.json',
     'approval-record': 'contracts/approval-record.schema.json',
     'capabilities': 'contracts/capabilities.schema.json',
@@ -156,8 +157,8 @@ def secret_fields(value, path=(), *, field_name=False):
         if field_name and re.search(r'(?:AKIA|ASIA)[A-Z0-9]{16}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|sk-[A-Za-z0-9_-]{20,}', value):
             yield path
             return
-        if (len(path) == 5 and path[0] == 'gaps' and isinstance(path[1], int)
-                and path[2:] == ('acceptance', 'review', 'handover_sha256')
+        if (len(path) == 4 and path[0] == 'bindings' and isinstance(path[1], int)
+                and path[2:] == ('review', 'handover_sha256')
                 and re.fullmatch(r'[0-9a-f]{64}', value)):
             return
         if (path == ('plan_sha256',) or (len(path) == 2 and path[0] == 'target' and
@@ -201,7 +202,7 @@ def validate(kind, path):
     for error in validator_type(schema, format_checker=formats).iter_errors(value):
         for parts, reason in error_fields(error, value, schema):
             errors.add((field_path(parts), reason))
-    if kind in ('host-record', 'place-record', 'capabilities', 'approval-record', 'plan-identity'):
+    if kind in ('host-record', 'place-record', 'capabilities', 'approval-record', 'plan-identity', 'recovery-review'):
         for parts in secret_fields(value):
             errors.add((field_path(parts), 'contains possible secret content; use a name or reference'))
     if kind == 'handover' and not errors:

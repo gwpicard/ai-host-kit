@@ -34,8 +34,10 @@ class Outside(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='ahk-outside-test-')
         self.work = Path(self.tmp.name).resolve()
         self.tool = fixture()
-        self.acceptance = dict(words='I accept that Supabase owns recovery.', by='A person', at='2026-12-08T10:00:00Z',
-                               review=host_fit.recovery_review(self.tool, 'supabase.recovery'))
+        self.acceptance = dict(words='I accept that Supabase owns recovery.', by='A person', at='2026-12-08T10:00:00Z')
+        value = self.address_record()
+        value['gaps'][0].update(status='accepted', acceptance=self.acceptance)
+        self.reviews = host_fit.bind_recovery(value, 'supabase.recovery', self.tool)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -95,30 +97,41 @@ class Outside(unittest.TestCase):
         other = copy.deepcopy(self.tool); other['tool']['name'] = 'another-tool'
         transplanted = copy.deepcopy(record); transplanted['tool'] = other['tool']['name']
         with self.assertRaisesRegex(ValueError, 'does not match'):
-            host_fit.record_for_write(transplanted, handover=other)
+            host_fit.record_for_write(transplanted, handover=other, recovery_reviews=self.reviews)
+        draft = self.file('transplanted.json', transplanted)
+        host_fit.save_recovery_reviews(draft, self.reviews)
         output = self.work/'refused.json'
         result = subprocess.run([sys.executable, '-B', str(Path(record_host.__file__)),
-                                 '--draft', str(self.file('transplanted.json', transplanted)),
+                                 '--draft', str(draft),
                                  '--handover', str(self.file('other.json', other)), '--output', str(output)],
                                 capture_output=True, text=True)
         self.assertNotEqual(0, result.returncode)
         self.assertIn('does not match this tool, service and handover', result.stderr)
         self.assertFalse(output.exists())
-        unbound = copy.deepcopy(record)
-        del unbound['gaps'][0]['acceptance']['review']
-        host_fit.checked('host-record', unbound)
+        host_fit.checked('host-record', record)
         with self.assertRaisesRegex(ValueError, 'does not match'):
-            host_fit.record_for_write(unbound, handover=self.tool)
+            host_fit.record_for_write(record, handover=self.tool)
         for key in ('tool', 'service'):
-            bad = copy.deepcopy(record)
-            bad['gaps'][0]['acceptance']['review'][key] = 'https://user:fixture@example.invalid'
+            bad = copy.deepcopy(self.reviews)
+            bad['bindings'][0]['review'][key] = 'https://user:fixture@example.invalid'
             with self.assertRaises(ValueError):
-                host_fit.checked('host-record', bad)
+                host_fit.checked('recovery-review', bad)
         for key in ('tool', 'service', 'handover_sha256'):
-            bad = copy.deepcopy(record)
-            bad['gaps'][0]['acceptance']['review'][key] = 'a'*64 if key == 'handover_sha256' else 'another'
+            bad = copy.deepcopy(self.reviews)
+            bad['bindings'][0]['review'][key] = 'a'*64 if key == 'handover_sha256' else 'another'
             with self.assertRaisesRegex(ValueError, 'does not match'):
-                host_fit.record_for_write(bad, handover=self.tool)
+                host_fit.record_for_write(record, handover=self.tool, recovery_reviews=bad)
+        for key in ('words', 'by', 'at'):
+            bad = copy.deepcopy(record)
+            bad['gaps'][0]['acceptance'][key] = '2026-12-09T10:00:00Z' if key == 'at' else 'Another answer'
+            with self.assertRaisesRegex(ValueError, 'does not match'):
+                host_fit.record_for_write(bad, handover=self.tool, recovery_reviews=self.reviews)
+        bad = copy.deepcopy(record); bad['place'] = 'other-place'
+        with self.assertRaisesRegex(ValueError, 'does not match'):
+            host_fit.record_for_write(bad, handover=self.tool, recovery_reviews=self.reviews)
+        for bad in (dict(self.reviews, bindings=[]), dict(self.reviews, bindings=self.reviews['bindings'] * 2)):
+            with self.assertRaises(ValueError):
+                host_fit.record_for_write(record, handover=self.tool, recovery_reviews=bad)
         edits = []
         edited = copy.deepcopy(self.tool); edited['outside_services'][0]['region'] = 'us-east-1'; edits.append(edited)
         edited = copy.deepcopy(self.tool); edited['outside_services'][0]['migrations']['command'] = 'scripts/other.sh'; edits.append(edited)
@@ -127,14 +140,99 @@ class Outside(unittest.TestCase):
         for index, edited in enumerate(edits):
             with self.subTest(edit=index):
                 with self.assertRaisesRegex(ValueError, 'does not match'):
-                    host_fit.record_for_write(record, handover=edited)
+                    host_fit.record_for_write(record, handover=edited, recovery_reviews=self.reviews)
                 path = self.work / ('fresh-' + str(index) + '.json')
                 runtime.accept(self.file('draft.json', record), 'supabase.recovery', self.acceptance['words'],
                                self.acceptance['by'], self.acceptance['at'], path, edited)
                 fresh = json.loads(path.read_text())
-                self.assertEqual(fresh, host_fit.record_for_write(fresh, handover=edited))
+                self.assertEqual(fresh, host_fit.record_for_write(fresh, handover=edited,
+                                 recovery_reviews=host_fit.read_recovery_reviews(path)))
         reordered = json.loads(json.dumps(self.tool, sort_keys=True))
-        self.assertEqual(record, host_fit.record_for_write(record, handover=reordered))
+        self.assertEqual(record, host_fit.record_for_write(record, handover=reordered, recovery_reviews=self.reviews))
+
+    def test_companion_validation_and_writer_refusals(self):
+        # Guards withheld secrets, absent or malformed local state and unchanged output paths.
+        record = self.address_record()
+        record['gaps'][0].update(status='accepted', acceptance=copy.deepcopy(self.acceptance))
+        draft = self.file('draft.json', record)
+        handover = self.file('handover.json', self.tool)
+        output = self.work / 'record.json'
+        for reviews in (None, dict(self.reviews, bindings=[])):
+            if reviews is not None:
+                host_fit.save_recovery_reviews(draft, reviews)
+            with self.assertRaises(ValueError):
+                record_host.write(draft, None, output, handover)
+            self.assertFalse(output.exists())
+            self.assertFalse(host_fit.recovery_review_path(output).exists())
+            host_fit.recovery_review_path(draft).unlink(missing_ok=True)
+        for key in ('words', 'by'):
+            bad = copy.deepcopy(self.reviews)
+            bad['bindings'][0]['acceptance'][key] = 'password=synthetic-secret-marker'
+            with self.assertRaises(ValueError) as error:
+                host_fit.checked('recovery-review', bad)
+            self.assertNotIn('synthetic-secret-marker', str(error.exception))
+        bad = copy.deepcopy(self.reviews)
+        bad['bindings'][0]['review']['tool'] = bad['bindings'][0]['review']['handover_sha256']
+        with self.assertRaises(ValueError):
+            host_fit.checked('recovery-review', bad)
+        for raw in ('{', '{"schema_version":"1.0","schema_version":"1.0"}',
+                    json.dumps(dict(self.reviews, secret='synthetic-secret-marker'))):
+            host_fit.recovery_review_path(draft).write_text(raw)
+            with self.assertRaises(ValueError):
+                record_host.write(draft, None, output, handover)
+            self.assertFalse(output.exists())
+        host_fit.recovery_review_path(draft).write_text(json.dumps(self.reviews))
+        # An interrupted output companion cannot be silently replaced on retry.
+        host_fit.save_recovery_reviews(output, self.reviews)
+        before = host_fit.recovery_review_path(output).read_bytes()
+        with self.assertRaises(ValueError):
+            record_host.write(draft, None, output, handover)
+        self.assertFalse(output.exists())
+        self.assertEqual(before, host_fit.recovery_review_path(output).read_bytes())
+        # Accepting the separate Free finding retains the recovery companion.
+        record['gaps'].append(dict(runtime.FREE))
+        draft.write_text(json.dumps(record))
+        accepted = self.work / 'free-accepted.json'
+        runtime.accept(draft, 'supabase.free', self.acceptance['words'], self.acceptance['by'],
+                       self.acceptance['at'], accepted, self.tool)
+        self.assertEqual(self.reviews, host_fit.read_recovery_reviews(accepted))
+        host_fit.record_for_write(json.loads(accepted.read_text()), handover=self.tool,
+                                  recovery_reviews=host_fit.read_recovery_reviews(accepted))
+
+    def test_build_kit_published_reader_accepts_supabase_record(self):
+        # Guards the actual published merge reader and proves the rejected extension stays absent.
+        fixture = ROOT / '.agents/tests/fixtures/build-kit-v2.2.0'
+        validator = fixture / 'host-record-validator.cjs'
+        import hashlib
+        pin = json.loads((fixture / 'pin.json').read_text())
+        self.assertEqual(pin['sha256'], hashlib.sha256(validator.read_bytes()).hexdigest())
+        draft = self.work / 'draft.json'
+        runtime.draft(self.tool, 'test-place', 'paid', draft)
+        accepted = self.work / 'accepted.json'
+        runtime.accept(draft, 'supabase.recovery', self.acceptance['words'], self.acceptance['by'],
+                       self.acceptance['at'], accepted, self.tool)
+        record = json.loads(accepted.read_text())
+        record.update(address='https://tool.example.invalid', health_address='https://tool.example.invalid/api/health')
+        accepted.write_text(json.dumps(record))
+        output = self.work / 'host-record.json'
+        record_host.write(accepted, None, output, self.file('handover.json', self.tool))
+        self.assertEqual(self.acceptance, json.loads(output.read_text())['gaps'][0]['acceptance'])
+        self.assertEqual(host_fit.read_recovery_reviews(accepted), host_fit.read_recovery_reviews(output))
+        probe = """const fs = require('node:fs');
+const validate = require(process.argv[1]);
+const record = JSON.parse(fs.readFileSync(process.argv[2]));
+if (!validate(record)) throw Error(JSON.stringify(validate.errors));
+record.gaps[0].acceptance.review = JSON.parse(fs.readFileSync(process.argv[3])).bindings[0].review;
+if (validate(record)) throw Error('The review extension escaped the published reader');
+if (!validate.errors.some(e => e.instancePath === '/gaps/0/acceptance' &&
+    e.keyword === 'additionalProperties' && e.params.additionalProperty === 'review'))
+    throw Error(JSON.stringify(validate.errors));
+console.log('Published Build Kit v2.2.0 reader accepted the proposal and refused acceptance.review');
+"""
+        result = subprocess.run(['node', '-e', probe, str(validator), str(output),
+                                 str(host_fit.recovery_review_path(output))], capture_output=True, text=True)
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+        print(result.stdout.strip())
 
     def address_record(self):
         return runtime.blank(self.tool, 'test-place', address='https://tool.example.invalid',
@@ -153,7 +251,7 @@ class Outside(unittest.TestCase):
         with self.assertRaises(ValueError):
             host_fit.record_for_write(with_restore, receipt, handover=self.tool)
         record['gaps'][0].update(status='accepted', acceptance=self.acceptance)
-        self.assertEqual(record, host_fit.record_for_write(record, handover=self.tool))
+        self.assertEqual(record, host_fit.record_for_write(record, handover=self.tool, recovery_reviews=self.reviews))
         for key in ('words', 'by', 'at'):
             bad = copy.deepcopy(record); del bad['gaps'][0]['acceptance'][key]
             with self.assertRaises(ValueError):
@@ -197,6 +295,7 @@ class Outside(unittest.TestCase):
         self.assertFalse(output.exists())
         record['gaps'][0].update(status='accepted', acceptance=self.acceptance)
         draft.write_text(json.dumps(record))
+        host_fit.save_recovery_reviews(draft, self.reviews)
         record_host.write(draft, None, output, handover)
         self.assertEqual(record, json.loads(output.read_text()))
         with patch.object(tool_health, 'observe_health', return_value=(2, 'could not check: unreachable', None)):

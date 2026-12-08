@@ -278,18 +278,22 @@ runpy.run_path(sys.argv[0], run_name='__main__')
     target = repo/'hosting/host-record.draft.json'
     def recovery_gap():
         return next(g for g in json.loads(target.read_text())['gaps'] if g['field'] == 'supabase.recovery')
-    first = recovery_gap()['acceptance']['review']
+    binding_path = target.with_name(target.name + '.recovery-review.json')
+    def recovery_review():
+        return json.loads(binding_path.read_text())['bindings'][0]['review']
+    assert set(recovery_gap()['acceptance']) == {'words', 'by', 'at'}
+    first = recovery_review()
     assert first['tool'] == h['tool']['name'] and first['service'] == 'supabase'
     assert len(first['handover_sha256']) == 64
     run(repo, *command)
-    assert recovery_gap()['acceptance']['review'] == first
+    assert recovery_review() == first
     h['outside_services'][0]['region'] = 'us-east-1'
     handover.write_text(json.dumps(h))
     refuse_unchanged(repo, *acceptance)
     run(repo, *command)
     assert recovery_gap()['status'] == 'open'
     run(repo, *acceptance)
-    assert recovery_gap()['acceptance']['review']['handover_sha256'] != first['handover_sha256']
+    assert recovery_review()['handover_sha256'] != first['handover_sha256']
 
     # Coolify applications using Supabase share the same explicit recovery gap.
     repo = project('coolify-supabase')

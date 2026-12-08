@@ -73,15 +73,19 @@ def accept(path, field, words, by, at, output, handover=None):
     require(gate.safe_words(words) and gate.safe_words(by), 'Record the person\'s words and name.')
     matches = [gap for gap in value['gaps'] if gap['field'] == field]
     require(len(matches) == 1, 'Select one named gap from the draft.')
+    reviews = host_fit.read_recovery_reviews(path)
     acceptance = dict(words=words, by=by, at=at)
     if field.endswith('.recovery'):
         require(handover is not None and handover['tool']['name'] == value['tool'], 'Review the handover for this tool before accepting recovery.')
         host_fit.checked('handover', handover)
         review = host_fit.recovery_review(handover, field)
         require(review is not None, 'The handover does not declare this service recovery gap.')
-        acceptance['review'] = review
     matches[0].update(status='accepted', acceptance=acceptance)
-    host_fit.record_for_write(value, handover=handover)
+    if field.endswith('.recovery'):
+        reviews = host_fit.bind_recovery(value, field, handover, reviews)
+    host_fit.record_for_write(value, handover=handover, recovery_reviews=reviews)
+    require(not output.exists() and not host_fit.recovery_review_path(output).exists(), 'Use a new output and recovery review path.')
+    host_fit.save_recovery_reviews(output, reviews)
     save_new(output, value)
 
 

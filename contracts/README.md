@@ -46,9 +46,9 @@ bundled schema lacks outside-service support. An older Host Kit refuses a
 1.2 Supabase handover with schema errors.
 A database with `recovery: service` can use its accepted
 named recovery gap for address proposals. The [Supabase guide](../.agents/skills/go-live/supabase.md)
-owns that procedure. The recovery acceptance's optional `review` field binds
-the tool, service and digest of the whole handover. Older records remain
-readable; an unbound acceptance cannot permit a new address proposal.
+owns that procedure. The Host Kit-only recovery review record binds the
+acceptance to the tool, place, service and digest of the whole handover.
+An unbound acceptance cannot permit a new address proposal.
 Place `tools` still refers to each host record.
 
 The result definitions became normative in 1.1, before any result reader existed.
@@ -138,6 +138,24 @@ evidence is an empty list. This lets an adopted tool be recorded as found.
 These values do not permit a release. An accepted gap needs the person's words,
 name and date; its status stays `accepted`. The schema has no `done` gap status.
 
+The Host Kit-only [recovery review record](recovery-review.schema.json) lives
+beside a draft or proposal, with `.recovery-review.json` appended to its full
+filename. For example, `host-record.json.recovery-review.json` accompanies
+`host-record.json`. Build Kit reads only the host record, whose acceptance
+contains `words`, `by` and `at`. The companion records each recovery gap's
+field, reason, exact acceptance, tool, service and canonical handover SHA-256,
+plus the selected place. Both acceptance routes write it; the address writer
+checks it and copies it beside the proposal. Missing or mismatched bindings
+require fresh acceptance. Any handover content change needs fresh acceptance;
+JSON formatting and object key order do not affect its digest.
+
+The companion uses the shared secret scan, with an exemption only for its
+schema-constrained handover digest. Other strings retain the same protections.
+These trusted local files do not establish consent. Writes across the host
+record, companion and existing-host journal are not transactional. A missing
+or mismatched companion cannot authorise an address proposal after interruption.
+The companion is local Host Kit state and stays outside Build Kit's merge input.
+
 The place record holds the network and firewall declarations, backup storage,
 alert addresses, tools and encrypted state location. `key_custodian` names the
 person keeping the key. There is no key field, and unknown fields are refused
@@ -199,6 +217,7 @@ Use the Python environment described in
 python3 .agents/tools/record_validation.py handover path/to/handover.json
 python3 .agents/tools/record_validation.py host-record path/to/host-record.json
 python3 .agents/tools/record_validation.py place-record path/to/place-record.json
+python3 .agents/tools/record_validation.py recovery-review path/to/host-record.json.recovery-review.json
 python3 .agents/tools/check-handover-vendor.py
 ```
 

@@ -67,7 +67,7 @@ class Gate(unittest.TestCase):
 
     def test_removing_each_gate_fails_its_outcome(self):
         cases = [('shared gate', host_fit, None, 'test_shared_gate_checks_each_address_and_identity'),
-                 ('first writer', first, 'host_fit.record_for_write(host_fit.rv.read_json(draft),\n                                      host_fit.rv.read_json(restore) if restore else None,\n                                      handover=host_fit.handover(handover) if handover else None)',
+                 ('first writer', first, 'host_fit.record_for_write(host_fit.rv.read_json(draft),\n                                      host_fit.rv.read_json(restore) if restore else None,\n                                      handover=host_fit.handover(handover) if handover else None,\n                                      recovery_reviews=reviews)',
                   'test_first_writer_refuses_before_creating_output'),
                  ('recovery writer', recovery, '    pg.host_fit.record_for_write(draft, record(work / window.RESULT))\n',
                   'test_recovery_writer_rechecks_measurement_before_recording')]

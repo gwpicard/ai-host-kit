@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "place": "test-place",
+  "bindings": [
+    {
+      "field": "supabase.recovery",
+      "reason": "Backups and restore belong to Supabase.",
+      "acceptance": {
+        "words": "I accept service recovery.",
+        "by": "Owner",
+        "at": "2026-12-08T12:00:00Z"
+      },
+      "review": {
+        "tool": "test-tool",
+        "service": "supabase",
+        "handover_sha256": "ce9a85bb5c5d562b77484cc44e2e9fd032a39c75223137ff944905a2aed5224b"
+      }
+    }
+  ]
+}

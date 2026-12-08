@@ -125,6 +125,7 @@ def draft(args, journal, target):
               'rollback_targets': [], 'last_backup_check': None, 'last_restore_drill': None,
               'fit': 'unassessed', 'gaps': []}
     acceptances = state.get('acceptances', {})
+    bindings = host_fit.read_recovery_reviews(target)
     recovery_reviews = {gap['field']: host_fit.recovery_review(h, gap['field']) for gap in host_fit.recovery_gaps(h)}
     notified = state.get('notified', [])
     notices = []
@@ -133,7 +134,9 @@ def draft(args, journal, target):
         key = fingerprint([field, reason])
         if key in acceptances:
             acceptance = acceptances[key]
-            if field not in recovery_reviews or acceptance.get('review') == recovery_reviews[field]:
+            if field not in recovery_reviews or any(
+                    b == dict(field=field, reason=reason, acceptance=acceptance, review=recovery_reviews[field])
+                    for b in (bindings or {}).get('bindings', [])):
                 gap.update(status='accepted', acceptance=acceptance)
         record['gaps'].append(gap)
         if key not in notified:
@@ -160,10 +163,14 @@ def accept(args, journal, target):
         h = host_fit.checked('handover', read(journal.parent / 'handover.json'))
         review = host_fit.recovery_review(h, args.field)
         require(review == state['recovery_reviews'][args.field], 'The handover changed. Review a fresh draft before accepting recovery.')
-        matches[0]['acceptance']['review'] = review
+        bindings = host_fit.bind_recovery(record, args.field, h, host_fit.read_recovery_reviews(target))
+    else:
+        bindings = host_fit.read_recovery_reviews(target)
     host_fit.record_for_write(record)
     key = fingerprint([matches[0]['field'], matches[0]['reason']])
     state.setdefault('acceptances', {})[key] = matches[0]['acceptance']
+    if bindings is not None:
+        save(host_fit.recovery_review_path(target), bindings)
     save(target, record)
     save(journal, state)
     return {'accepted': args.field, 'draft': 'hosting/host-record.draft.json'}

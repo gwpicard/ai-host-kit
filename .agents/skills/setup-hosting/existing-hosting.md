@@ -124,3 +124,10 @@ uses the named gap "Backups and restore belong to Supabase." and reports the
 Free plan notice once when selected. Record each answer with `accept`. Follow
 the sibling [Supabase guide](../go-live/supabase.md) to set the service settings,
 confirm project migrations and add the sign-in address.
+
+The Host Kit-only recovery review record lives beside `host-record.draft.json`
+as `host-record.draft.json.recovery-review.json`. It binds accepted service
+recovery to the exact answer, tool, place, service and handover digest. Keep it
+beside the draft for the address writer, which copies it beside the proposal.
+The [Supabase guide](../go-live/supabase.md#record-recovery-responsibility)
+owns the acceptance and address procedure. Build Kit reads only the host record.

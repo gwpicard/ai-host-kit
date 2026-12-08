@@ -31,9 +31,11 @@ their words, name and date. Review the current handover, then run
 --field supabase.recovery --words <their-words> --by <name> --at <timestamp>
 --output <new-draft>`. The timestamp includes a time zone. Use the same step
 with `--field supabase.free` to record the answer about Free, if present.
-The recovery acceptance records the tool, service and a digest of the whole
-handover. Any content change needs a fresh review and acceptance; JSON
-formatting and object key order do not affect the digest.
+Host Kit writes a recovery review record beside the accepted draft, appending
+`.recovery-review.json` to its full filename. It binds the exact acceptance
+to the tool, place, service and a digest of the whole handover. Any content
+change needs a fresh review and acceptance; JSON formatting and object key
+order do not affect the digest.
 Acceptances stay gaps, not completed recovery checks. A Free gap left open does
 not block the container operation or the address proposal.
 
@@ -43,7 +45,11 @@ Use `record_host.py --draft <draft> --handover <handover-file> --output
 review. The handover must name this tool and declare service recovery for its
 database. Without that declaration, the passed restore receipt rule still
 applies. Leave missing backup and restore checks null. Host gaps own the
-acceptance and its review binding; Place tools refer to each host record.
+acceptance. The Host Kit-only recovery review record owns its binding; Place
+tools refer to each host record. Keep the companion beside the draft when
+editing addresses. The writer copies it beside the proposal. A missing,
+mismatched or stale binding requires fresh acceptance. Build Kit reads only
+the host record.
 
 ## Build and run on a private Place
 
