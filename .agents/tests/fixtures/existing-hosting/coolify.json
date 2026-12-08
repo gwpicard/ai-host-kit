@@ -1,0 +1,9 @@
+{
+  "environment": {"name": "production", "project_uuid": "project-one", "applications": [{"uuid": "app-one"}]},
+  "application": {
+    "uuid": "app-one", "git_repository": "example/tool", "git_branch": "main",
+    "settings": {"is_auto_deploy_enabled": true}, "status": "running:healthy",
+    "fqdn": "https://live.example.test", "private_diagnostic": "withheld-provider-detail"
+  },
+  "deployments": [{"commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "status": "finished", "deployment_uuid": "deployment-one"}]
+}

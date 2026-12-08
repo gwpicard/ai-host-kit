@@ -1,0 +1,204 @@
+"""Exercise setup routes and drafts using constructed provider CLI output only."""
+import copy
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[3]
+SKILLS = Path(os.environ.get('EXISTING_SKILLS', ROOT / '.agents/skills'))
+SCRIPT = SKILLS / 'setup-hosting/scripts/existing_hosting.py'
+FIXTURES = ROOT / '.agents/tests/fixtures/existing-hosting'
+BASE = {'last_restore_drill', 'last_backup_check', 'rollback_targets', 'previews',
+        'services', 'health_address', 'fit'}
+with tempfile.TemporaryDirectory(prefix='setup-existing-') as name:
+    temporary = Path(name)
+    # An audit hook prevents subprocess and socket use inside the actual entry point.
+    guard = temporary / 'guard.py'
+    guard.write_text('''import runpy, sys
+def audit(event, args):
+    if event.startswith(('subprocess.', 'socket.', 'os.exec', 'os.spawn', 'os.posix_spawn')) or event == 'os.system':
+        raise RuntimeError('External access attempted')
+sys.addaudithook(audit)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+''')
+    def run(repo, *args, ok=True):
+        result = subprocess.run(['python3', '-B', str(guard), str(SCRIPT), *args], cwd=repo,
+                                capture_output=True, text=True,
+                                env=dict(os.environ, PYTHONPATH=str(SCRIPT.parent)))
+        assert 'withheld-provider-detail' not in result.stdout + result.stderr
+        assert 'live.example.test' not in result.stdout + result.stderr
+        assert (result.returncode == 0) == ok, (args, result.stderr, result.stdout)
+        return json.loads(result.stdout) if ok else result.stderr
+
+    def project(name):
+        repo = temporary / name
+        folder = repo / 'hosting'
+        folder.mkdir(parents=True)
+        shutil.copyfile(ROOT / '.agents/tests/fixtures/contracts/handover/valid.json', folder / 'handover.json')
+        (folder / 'host-record.json').write_text('Existing record retained for review.\n')
+        (folder / 'place-record.json').write_text('Existing place retained for review.\n')
+        return repo
+
+    new = project('new')
+    assert run(temporary, 'start') == {'question': 'Does this tool already run somewhere?'}
+    assert run(new, 'start') == {'question': 'Does this tool already run somewhere?'}
+    assert not (new / 'hosting/setup-hosting-review.json').exists()
+    assert run(new, 'route', '--already-running', 'no') == {'route': 'new', 'next': 'host-fit'}
+    run(new, 'route', '--already-running', 'yes', '--route', 'wire', ok=False)
+    move = project('move')
+    run(move, 'route', '--already-running', 'yes', '--route', 'move', ok=False)
+    result = run(move, 'route', '--already-running', 'yes', '--route', 'move', '--target', 'coolify-hetzner')
+    assert result == {'route': 'move', 'target': 'coolify-hetzner', 'next': 'host-fit'}
+    assert json.loads((move / 'hosting/setup-hosting-review.json').read_text()) == result
+    assert not (move / 'hosting/host-record.draft.json').exists()
+
+    for source in ('coolify', 'vercel-supabase'):
+        repo = project(source)
+        protected = {p: p.read_bytes() for p in (repo / 'hosting').iterdir()}
+        output = temporary / (source + '.json')
+        original = json.loads((FIXTURES / (source + '.json')).read_text())
+        output.write_text(json.dumps(original))
+        command = ['draft', '--source', source, '--outputs', str(output), '--place', 'existing-place',
+                   '--project', 'project-one', '--application', 'app-one', '--repository', 'example/tool',
+                   '--commit', 'a'*40, '--merge-behaviour', 'automatic']
+        if source == 'vercel-supabase':
+            command += ['--supabase-project', 'supabase-one']
+        run(repo, *command, ok=False)
+        run(repo, 'route', '--already-running', 'yes', '--route', 'wire')
+        result = run(repo, *command)
+        fields = BASE | ({'merge.setting', 'recipe.proof', 'supabase.recovery', 'supabase.link'}
+                         if source == 'vercel-supabase' else set())
+        assert {n['field'] for n in result['notices']} == fields
+        assert len(result['notices']) == len(fields) and all(n['reason'] for n in result['notices'])
+        assert result['proof'] == 'drafted'
+        target = repo / result['draft']
+        record = json.loads(target.read_text())
+        assert record['address'] is None and record['health_address'] is None
+        assert record['last_backup_check'] is None and record['last_restore_drill'] is None
+        assert record['services'] == record['rollback_targets'] == []
+        assert record['recipe'] == 'existing-' + source and record['deploys_on_merge'] is True
+        assert record['fit'] == 'unassessed' and {g['field'] for g in record['gaps']} == fields
+        assert all(g['status'] == 'open' and 'acceptance' not in g for g in record['gaps'])
+        assert run(repo, *command)['notices'] == []  # Open gaps do not gate continuation or repeat.
+        acceptance = ['accept', '--field', 'last_restore_drill', '--words', 'I accept this gap for now.',
+                      '--by', 'Owner', '--at', '2026-12-08T12:00:00Z']
+        for invalid in [acceptance[:-1] + ['not-a-date'],
+                        ['accept', '--field', 'unknown', *acceptance[3:]],
+                        acceptance[:4] + ['token=withheld-provider-detail'] + acceptance[5:]]:
+            before = target.read_bytes()
+            run(repo, *invalid, ok=False)
+            assert target.read_bytes() == before
+        run(repo, *acceptance)
+        assert run(repo, *command)['notices'] == []
+        record = json.loads(target.read_text())
+        accepted = next(g for g in record['gaps'] if g['field'] == 'last_restore_drill')
+        assert accepted['status'] == 'accepted'
+        assert accepted['acceptance'] == {'words': 'I accept this gap for now.', 'by': 'Owner', 'at': '2026-12-08T12:00:00Z'}
+        assert record['last_restore_drill'] is None
+        # A changed finding must be shown once and must not inherit another finding's acceptance.
+        changed = copy.deepcopy(original)
+        if source == 'coolify':
+            changed['application']['status'] = 'exited'
+            changed['application']['settings']['is_auto_deploy_enabled'] = False
+            changed['deployments'] = []
+            expected = {'runtime', 'merge.setting', 'deployment'}
+        else:
+            changed['deployment']['readyState'] = 'ERROR'
+            changed['deployment']['meta']['githubCommitSha'] = 'b'*40
+            expected = {'deployment', 'source.commit'}
+        output.write_text(json.dumps(changed))
+        assert {n['field'] for n in run(repo, *command)['notices']} == expected
+        assert run(repo, *command)['notices'] == []
+        for field in sorted(fields | expected):
+            run(repo, 'accept', '--field', field, '--words', 'I accept ' + field + ' for now.',
+                '--by', 'Owner', '--at', '2026-12-08T12:00:00Z')
+        assert all(g['status'] == 'accepted' for g in json.loads(target.read_text())['gaps'])
+        if source == 'coolify':
+            changed['application']['settings'] = {}
+            output.write_text(json.dumps(changed))
+            assert [n['field'] for n in run(repo, *command)['notices']] == ['merge.setting']
+            gap = next(g for g in json.loads(target.read_text())['gaps'] if g['field'] == 'merge.setting')
+            assert gap['status'] == 'open' and 'acceptance' not in gap
+            assert run(repo, *command)['notices'] == []
+        # Selected identity mismatches and malformed input cannot replace the saved draft.
+        invalid_outputs = []
+        if source == 'coolify':
+            for section, key, wrong_value in [('application', 'uuid', 'other'),
+                                               ('application', 'git_repository', 'other/tool'),
+                                               ('environment', 'project_uuid', 'other'),
+                                               ('environment', 'applications', [])]:
+                wrong = copy.deepcopy(original)
+                wrong[section][key] = wrong_value
+                invalid_outputs.append(wrong)
+        else:
+            for section, key, wrong_value in [('deployment', 'projectId', 'other'),
+                                               ('deployment', 'id', 'other'),
+                                               ('project', 'id', 'other'),
+                                               ('project', 'link', {'type': 'gitlab', 'org': 'example', 'repo': 'tool'})]:
+                wrong = copy.deepcopy(original)
+                wrong[section][key] = wrong_value
+                invalid_outputs.append(wrong)
+        for value in invalid_outputs + [[], {'private_diagnostic': 'withheld-provider-detail'}]:
+            output.write_text(json.dumps(value))
+            before = target.read_bytes()
+            run(repo, *command, ok=False)
+            assert target.read_bytes() == before
+        output.write_text('{"application": {}, "application": {}}')
+        run(repo, *command, ok=False)
+        output.write_text(json.dumps(original))
+        if source == 'coolify':
+            run(repo, *command[:-2], ok=False)
+        # Manual merge releases are represented without changing the existing provider setting.
+        manual = command.copy()
+        manual[manual.index('automatic')] = 'manual'
+        run(repo, *manual)
+        assert json.loads(target.read_text())['deploys_on_merge'] is False
+        if source == 'coolify':
+            output.write_text(json.dumps(changed))
+            run(repo, *command)
+            gap = next(g for g in json.loads(target.read_text())['gaps'] if g['field'] == 'runtime')
+            assert gap['status'] == 'accepted' and gap['acceptance']['words'] == 'I accept runtime for now.'
+            output.write_text(json.dumps(original))
+        else:
+            newer = copy.deepcopy(original)
+            newer['deployment']['id'] = 'app-two'
+            output.write_text(json.dumps(newer))
+            selection = command.copy()
+            selection[selection.index('app-one')] = 'app-two'
+            assert run(repo, *selection)['notices'] == []
+            output.write_text(json.dumps(original))
+        for path, data in protected.items():
+            assert path.read_bytes() == data
+        assert output.read_text() == json.dumps(original)
+        # Tampering or symbolic-link output cannot overwrite another local file.
+        target.write_text('{}')
+        run(repo, *command, ok=False)
+        target.unlink()
+        outside = temporary / (source + '-outside')
+        target.symlink_to(outside)
+        run(repo, *command, ok=False)
+        assert not outside.exists()
+
+    # Coolify applications using Supabase share the same explicit recovery gap.
+    repo = project('coolify-supabase')
+    run(repo, 'route', '--already-running', 'yes', '--route', 'wire')
+    output = temporary / 'coolify-supabase.json'
+    value = json.loads((FIXTURES / 'coolify.json').read_text())
+    value['supabase_projects'] = [{'id': 'supabase-one', 'status': 'ACTIVE_HEALTHY'}]
+    output.write_text(json.dumps(value))
+    command = ['draft', '--source', 'coolify', '--outputs', str(output), '--place', 'existing-place',
+               '--project', 'project-one', '--application', 'app-one', '--repository', 'example/tool',
+               '--commit', 'a'*40, '--merge-behaviour', 'automatic', '--supabase-project', 'supabase-one']
+    notices = run(repo, *command)['notices']
+    assert any(g['field'] == 'supabase.recovery' and "Backups and restore are Supabase's" in g['reason'] for g in notices)
+    value['supabase_projects'][0]['status'] = 'INACTIVE'
+    output.write_text(json.dumps(value))
+    assert [g['field'] for g in run(repo, *command)['notices']] == ['supabase.runtime']
+    value['supabase_projects'] = []
+    output.write_text(json.dumps(value))
+    run(repo, *command, ok=False)
+print('Passed setup routes, offline drafts, identity checks, gap notices, acceptance and unchanged existing files.')

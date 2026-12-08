@@ -197,6 +197,9 @@ def release_builder(work):
                             (ROOT / '.agents/skills/live-requests/SKILL.md').read_text())
     assert len(references) == 4
     for skills in (pack / '.agents/skills', pack / 'agent-plugin/skills', shared):
+        opening = run([sys.executable, '-B', skills / 'setup-hosting/scripts/existing_hosting.py',
+                       'start'], cwd=work)
+        assert json.loads(opening.stdout) == {'question': 'Does this tool already run somewhere?'}
         for reference in references:
             script = (skills / 'live-requests' / reference).resolve()
             assert script.is_file(), f'Unresolved request script: {script}'

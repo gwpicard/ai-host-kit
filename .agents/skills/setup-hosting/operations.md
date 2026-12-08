@@ -1,5 +1,9 @@
 # Guided private hosting operations
 
+For a tool that already runs, start with the
+[existing-hosting routes](existing-hosting.md). Their local draft does not
+authorise these operations or adopt resources into a native operation journal.
+
 Use the installed guides through `/setup-hosting` and `/go-live`. The coding
 agent prepares the selected paths and prerequisites. The person reviews one
 operation in their own foreground terminal. Its named steps then run under
@@ -49,9 +53,7 @@ Each warns that restoring an earlier local journal can revive a used approval.
 Reviewed recovery keeps its original evidence and requires the same option.
 Lane changes have no guided equivalent: `lane.py` keeps its separately approved
 route and displays the same warning.
-Keep the installation selection described in the
-[compatibility guide](https://github.com/gwpicard/ai-host-kit/blob/stable/docs/COMPATIBILITY.md); an
-existing six-command Build Kit installation keeps its own setup command.
+Use all Host Kit commands from one installation.
 The native guide is not a general adoption tool for resources created by
 legacy commands. Do not mix attempts, reset progress or replay an operation
 to adopt existing resources. Use `operation-status` or `operation-reconcile`

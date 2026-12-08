@@ -38,6 +38,27 @@ def read_json(command, limit, timeout):
     return json.loads(bounded(command, limit, timeout), object_pairs_hook=unique)
 
 
+def inspect_outputs(environment, app, deployments, project, application, repository, commit):
+    """Read supplied CLI output without a provider call or a historical recipe marker."""
+    require(environment.get('project_uuid') == project and environment.get('name') == 'production' and
+            sum(row.get('uuid') == application for row in environment['applications']) == 1,
+            'The selected application is absent from the production environment output.')
+    require(app.get('uuid') == application and
+            repo_name(app.get('git_repository')) == repo_name(repository),
+            'The supplied application identity or repository differs from the selection.')
+    gaps = {}
+    if app.get('git_branch') != 'main':
+        gaps['source.branch'] = 'The application does not track main. Check which merge releases it.'
+    if app.get('status') not in ('running', 'running:healthy'):
+        gaps['runtime'] = 'The supplied application output does not show a running application.'
+    if not any(row.get('commit') == commit and row.get('status') == 'finished' for row in deployments):
+        gaps['deployment'] = 'The supplied history does not confirm a finished deployment of the selected commit.'
+    if (type(app.get('settings', {}).get('is_auto_deploy_enabled')) is not bool
+            or app.get('watch_paths') or app.get('git_commit_sha') not in (None, '', 'HEAD')):
+        gaps['merge.setting'] = 'The automatic deployment setting is missing or restricted. Check external workflows too.'
+    return gaps, app.get('settings', {}).get('is_auto_deploy_enabled')
+
+
 def inspect(args):
     repo = args.repo.resolve(strict=True)
     require(re.fullmatch(r'[0-9a-f]{40}', args.commit), 'Select the full deployed Git commit.')

@@ -1,5 +1,5 @@
 ---
-description: Choose a host, record its fit and prepare an approved empty Place; checking is /check-live.
+description: Ask where the tool runs, draft an existing host record or prepare new hosting; checking is /check-live.
 ---
 <!-- GENERATED from .agents/skills/setup-hosting/. Do not edit; run .agents/tools/build-adapters.sh -->
 
