@@ -39,14 +39,14 @@ define the sign-in scope, legacy routes and the evidence needed for broader clai
 
 | Command | When you reach for it |
 |---|---|
-| `/setup-hosting` | You need to choose a host and prepare an approved empty place for your tools |
+| `/setup-hosting` | You need hosting for a tool: set up new hosting, or record the hosting it already runs on |
 | `/go-live` | A tool is ready to go live for the first time |
 | `/check-live` | You want to know whether a live tool is healthy. It only reads and never changes anything |
 | `/change-live` | You need to release a new image, return to an earlier verified release, rehearse a restore or schedule database backups |
 
 Use `/setup-hosting` to compare each hosting option with the tool's requirements and save your choice. It reports each listed recipe's recorded run, scope and limits before you choose. The Coolify on Hetzner recipe can then create a private place after you review the resources, cost and access. [Coolify on Hetzner recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md) · [Recorded-run scope](.agents/skills/host-fit/proof-format.md)
 
-For an existing Git-backed Coolify application founded with Build Kit's earlier Supabase recipe, `/setup-hosting` drafts a host record for review. Other adoption routes are not built yet. [Adoption procedure](.agents/skills/setup-hosting/SKILL.md)
+`/setup-hosting` first asks whether the tool already runs somewhere. If it does, it can wire up that hosting: for an existing Coolify application, or a Vercel application with Supabase, it reads the provider's read-only output and drafts a host record for review, without changing anything live. The Vercel route has offline tests but no recorded real run, and other hosts are not supported yet. [Existing hosting](.agents/skills/setup-hosting/existing-hosting.md)
 
 On that place, `/go-live` builds the committed image on the server, prepares its database and starts a private web process and worker, each after your approval. Use `/check-live` to read the running commit, database and worker health. A first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md)
 

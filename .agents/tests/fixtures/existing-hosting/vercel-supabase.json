@@ -1,0 +1,10 @@
+{
+  "project": {"id": "project-one", "link": {"org": "example", "repo": "tool", "type": "github"}},
+  "deployment": {
+    "id": "app-one", "projectId": "project-one", "readyState": "READY", "target": "production",
+    "url": "live.example.test",
+    "meta": {"githubCommitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "githubCommitRef": "main"},
+    "private_diagnostic": "withheld-provider-detail"
+  },
+  "supabase_projects": [{"id": "supabase-one", "name": "tool", "region": "eu-west-1", "status": "ACTIVE_HEALTHY"}]
+}

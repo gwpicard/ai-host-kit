@@ -25,6 +25,9 @@ The following protections cover narrower cases only.
 | Host writers refuse an address without a passed restore drill for that tool and place. | `host_fit.py record_for_write`, called by `go-live/scripts/record_host.py` and `recovery_record.py`. | Trusted local receipts can be forged. This does not open or close network access, prove a hosted backup schedule or change historical record validity. | `host-record-gate.sh` removes the shared gate and each writer call separately. |
 | The rollback check verifies a retained earlier image. | `rollback_readiness.py check` requires the remote status, including earlier-image inspection. | It does not execute rollback or prove application compatibility. | `rollback-readiness.sh` requires status 43 when the earlier image is unavailable. |
 | A host-record gap cannot be marked done. | `contracts/host-record.schema.json` gap status enumeration. | Schema validity does not establish approval or that the gap was resolved. | `contracts.sh` rejects the done-gap fixture. |
+| The existing-host reader validates handovers and drafts, omits live addresses and keeps missing recovery evidence explicit. | `existing_hosting.py read` refuses linked or oversized inputs; `draft` validates the handover and selects record fields; `host_fit.py record_for_write` validates the draft. The local Coolify reader is `adopt_coolify.py inspect_outputs`. | Supplied CLI output is not live verification. Neither reader changes hosting or proves recovery. Vercel is drafted, without a recorded real run. Planted diagnostics and addresses cover the tested fixtures, not every possible disclosure. | `setup-existing.sh` checks both draft records, null addresses and checks, empty rollback targets, and planted values absent from stdout, stderr, draft and journal. Invalid handovers, invalid place names, linked inputs, oversized valid JSON and provider identity mismatches are refused without changing files. An audit hook refuses subprocess and network access inside the entry point. |
+| A local existing-host review reports each distinct gap once and retains acceptance for that application and finding. | `existing_hosting.py draft` binds the review to its selected application, journals notice fingerprints and retains matching accepted gaps. `accept` requires the draft to match the journal and validates the person's words, name and timestamp. | Trusted local files do not establish consent or delivery. Removing the journal loses notice history. Concurrent reviews and interrupted writes across the two files are not transactional. A Vercel deployment may change within the same project. | `setup-existing.sh` checks first and repeated notices, changed findings, exact acceptance and missing evidence after acceptance. Invalid acceptance, a switch to another application after acceptance and acceptance of a draft edited by the person are refused with both review files unchanged. |
+| Local setup routes preserve a move target and leave existing hosting records untouched. | `existing_hosting.py paths` refuses a linked hosting folder; `start` and `route` return the opening question and next step. | This checks deterministic routing, not what a coding agent asks. A move only hands over to host choice; it moves no hosting or data. Local link checks do not prevent concurrent path replacement. | `setup-existing.sh` checks new, wire and move routes, the saved target, unchanged handover, place and host records, and refusal of a linked hosting folder with its target unchanged. |
 
 The maintainer source has its own narrower, tested protections.
 
@@ -198,9 +201,14 @@ restore evidence still need verification before recording a live address.
 Google Workspace and Microsoft Entra company sign-in remain experimental and
 unverified until a real-tenant run verifies the intended company access.
 
-Older Supabase and Vercel applications keep their legacy route. Host adoption
-of existing hosting is follow-up work; the current private recipe does not
-establish that route.
+The later owner decision of 8 December makes `/setup-hosting` ask whether the
+tool already runs, then offer new hosting, wiring up or a move. Local readers
+draft records for existing Coolify and Vercel plus Supabase applications from
+supplied CLI output. They have offline tests, not a real adoption trial.
+The [existing-hosting guide](../.agents/skills/setup-hosting/existing-hosting.md)
+owns the supported shapes and review flow. The private recipe does not prove
+those routes. Supabase backup and restore responsibility remains a named gap;
+its broader acceptance policy is separate work.
 
 The current proof combines a staged supervised trial with a later fresh
 partial run. Before any claim beyond private hosting, complete a full fresh

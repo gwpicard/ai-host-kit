@@ -1,5 +1,9 @@
 # Guided private hosting operations
 
+For a tool that already runs, start with the
+[existing-hosting routes](existing-hosting.md). Their local draft does not
+authorise these operations or adopt resources into a native operation journal.
+
 Use the installed guides through `/setup-hosting` and `/go-live`. The coding
 agent prepares the selected paths and prerequisites. The person reviews one
 operation in their own foreground terminal. Its named steps then run under

@@ -1,5 +1,5 @@
 ---
-description: Choose a host, record its fit and prepare an approved empty Place, or draft a host record for a supported existing Coolify application; checks belong to /check-live.
+description: Ask where the tool runs, then prepare new hosting or draft a host record for existing hosting; checks belong to /check-live.
 ---
 <!-- GENERATED from .agents/skills/setup-hosting/. Do not edit; run .agents/tools/build-adapters.sh -->
 

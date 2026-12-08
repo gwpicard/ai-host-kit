@@ -1,7 +1,26 @@
 ---
 name: setup-hosting
-description: Choose a host, record its fit and prepare an approved empty Place, or draft a host record for a supported existing Coolify application; checks belong to /check-live.
+description: Ask where the tool runs, then prepare new hosting or draft a host record for existing hosting; checks belong to /check-live.
 ---
+
+First ask: "Does this tool already run somewhere?" Ask this before reading a
+handover or starting the host-choice interview. Use this skill's
+`scripts/existing_hosting.py start` for the opening question. Locate this
+script in the installed skill, including in plugins, and run it from the
+project root. It needs no project files for `start`.
+
+If the tool does not run anywhere, record route `new` and follow the new-hosting
+flow below. If it already runs, offer to wire up its existing hosting or plan
+a move. Follow [existing hosting](existing-hosting.md) to record that choice.
+Wiring up reads supplied provider CLI output, writes a local draft for review,
+and records each gap notice and the person's acceptance. It makes no provider
+calls. A gap does not prevent drafting or continuation. Cleaning up a live
+setup needs a separate approved plan; this reader performs no cleanup.
+For a move, record the target and continue the new-hosting flow for that
+destination. Preserve the source records. Moving data, switching addresses
+and retiring the source are outside this flow.
+
+## New hosting
 
 Read `hosting/handover.json` and the organisation's local `hosting/place-record.json`
 if one exists. Use the sibling `host-fit/SKILL.md` and its script for questions,
@@ -65,19 +84,9 @@ created empty place to `hosting/place-record.json`. On failure, stop and report
 what may exist and the retirement route from the recipe. Never retry an
 uncertain write. No provider calls are permitted in an offline rehearsal.
 
-For an existing Git-backed Coolify application founded with the earlier
-Supabase recipe, use this skill's `scripts/adopt_coolify.py` from the
-application checkout. It needs the migrated handover, a signed-in Coolify CLI
-context with read access, the project and application identifiers, the HTTPS
-origin and the deployed commit. Run with `--repo`, `--place`, `--context`,
-`--project`, `--application`, `--origin` and `--commit`. It reads the
-production environment, main branch, deployment history and live health.
-Keep the existing Supabase sign-in and data API. Explain the open recovery,
-preview and service gaps. Check any external deployment workflows with the
-owner before confirming what a merge does. To create a first local record
-for review, repeat with `--write-record --confirm-merge-behaviour automatic`
-or `manual` as observed. The command keeps live addresses out of the draft
-while restoration is unverified. Submit that record through the normal
-host-record pull request. Other creation and adoption routes remain unbuilt. Backups, alerts and putting
-a tool live are outside this empty-Place flow. Do not claim them. Checking a
-place belongs to `/check-live`.
+The earlier `scripts/adopt_coolify.py` live inspector remains available for
+Git-backed applications founded with Build Kit's earlier Supabase recipe.
+Its provider and health reads require permission. The existing-hosting guide
+uses its local output reader without requiring that historical recipe marker.
+Backups, alerts and putting a tool live are outside this empty-Place flow.
+Checking a place belongs to `/check-live`.
