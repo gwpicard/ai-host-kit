@@ -39,7 +39,11 @@ define the current scope, legacy routes and evidence needed for broader claims.
 
 Use `/setup-hosting` to compare each hosting option with the tool's requirements and save your choice. Its experimental Coolify on Hetzner recipe can create a private place after you review the resources, cost and access. [Coolify on Hetzner recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md)
 
-On that place, `/go-live` can build a committed image, prepare its database and start a private web process and worker. Use `/check-live` to read the running commit, database and worker health. Use `/change-live` to review a rollout or return a compatible service to an earlier retained image. A first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md) · [Release and rollback](.agents/skills/change-live/private-update.md)
+For an existing Git-backed Coolify application founded with Build Kit's earlier Supabase recipe, `/setup-hosting` drafts a host record for review. Other adoption routes are not built yet. [Adoption procedure](.agents/skills/setup-hosting/SKILL.md)
+
+On that place, `/go-live` can build a committed image, prepare its database and start a private web process and worker. Use `/check-live` to read the running commit, database and worker health. A first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md)
+
+Use `/change-live` to review a rollout or return a compatible service to an earlier retained image. It also captures a version of one private application file and recovers it. Changing access or secrets, moving a tool and retiring it are not built yet. [Release and rollback](.agents/skills/change-live/private-update.md) · [File backups](.agents/skills/change-live/file-backups.md)
 
 Acceptance of a tool's first release to users targets private invited-email access. Google
 Workspace and Microsoft Entra sign-in remain experimental and unverified.
@@ -67,19 +71,15 @@ claude plugin update ai-host-kit@ai-host-kit --scope local
 ```
 
 For Codex, Cursor, Gemini CLI and other coding agents, check which project
-skills you already have with `npx skills@1.10.1 list --json`. This route needs
-Node.js 22.20 or newer and npm. If this is a
-new project or your five-command Build Kit has no `/setup-hosting`, install
-all four Host Kit commands:
+skills you already have with `npx skills@1.10.1 list --json` and check the
+`source` of `setup-hosting`. If an older Build Kit supplies it, update Build
+Kit first. An edited or locally maintained copy needs review before removal;
+see [compatibility](docs/COMPATIBILITY.md) for the procedure. Then install all
+Host Kit commands and their background skills. This route needs Node.js 22.20
+or newer and npm:
 
 ```sh
 npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill setup-hosting go-live check-live change-live host-fit live-requests
-```
-
-If Build Kit already supplies `/setup-hosting`, leave its command in place:
-
-```sh
-npx skills@1.10.1 add https://github.com/gwpicard/ai-host-kit/tree/stable --skill go-live check-live change-live host-fit live-requests
 ```
 
 See [compatibility](docs/COMPATIBILITY.md) for updates and supported agents.
