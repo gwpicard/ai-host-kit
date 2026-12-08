@@ -32,10 +32,10 @@ define the current scope, legacy routes and evidence needed for broader claims.
 
 | Command | When you reach for it |
 |---|---|
-| `/setup-hosting` | You need somewhere to run your tools, or you already have hosting you want the kit to look after |
+| `/setup-hosting` | You need to choose a host and prepare an approved empty place for your tools |
 | `/go-live` | A tool is ready to go live for the first time |
 | `/check-live` | You want to know whether a live tool is healthy. It only reads and never changes anything |
-| `/change-live` | Something about a live tool needs to change: undo a release, secrets, access, a restore test, a move, or retiring it |
+| `/change-live` | You need to release a new image, return to an earlier verified release, rehearse a restore or schedule database backups |
 
 Use `/setup-hosting` to compare each hosting option with the tool's requirements and save your choice. Its experimental Coolify on Hetzner recipe can create a private place after you review the resources, cost and access. [Coolify on Hetzner recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md)
 
