@@ -45,6 +45,43 @@ define the sign-in scope, legacy routes and the evidence needed for broader clai
 | **Staying reliable** | `/check-live` reports the running version, database and worker health, and the latest backup for a database Host Kit manages, without changing anything. `/change-live` schedules database backups, rehearses a restore and returns a compatible service to an earlier retained image after your approval. |
 | **Who can reach it** | The tool is served privately over Tailscale (a private network service), and your Tailscale access policy decides which devices can reach it. Changing access after going live is not built yet. |
 
+## Your data
+
+What Host Kit does with a tool's data depends on where its database runs.
+
+### PostgreSQL that Host Kit runs
+
+`/go-live` creates a private PostgreSQL database on your server. After your
+approval, it runs the migrations built into the tool's image and checks the
+roles and SQL they applied. When a later release adds migrations, Host Kit
+first runs them on a temporary copy of the live database on the same server,
+then removes the copy. This rehearsal handles databases up to 128 MiB. The live
+migration still needs its own approval. [Release migrations](.agents/skills/go-live/release-migration.md)
+
+`/change-live` schedules regular database dumps to a versioned Hetzner storage
+bucket in your account. `/check-live` reports the age of the latest backup and
+compares it with the data loss limit in the tool's handover file. `/change-live`
+can also save a version of one private application file and recover it.
+[Database backups](.agents/skills/change-live/database-backups.md) · [File backups](.agents/skills/change-live/file-backups.md)
+
+To rehearse a restore, `/change-live` loads a downloaded backup into temporary
+containers on your computer, checks a chosen row and file, and reports how long
+the restore took. A first release to users needs a verified hosted backup, a
+timed restore and an earlier version it can return to. Host Kit records a live
+address only after a restore rehearsal has passed for that tool on that server.
+[Restore rehearsal](.agents/skills/change-live/restore.md) · [Private deployment](.agents/skills/go-live/private-runtime.md)
+
+### Data kept in Supabase
+
+A schema 1.2 handover can keep data, sign-in and files in Supabase. Host Kit
+then checks the handover's setting names and can run the app as private
+containers on a recorded Place. It does not create PostgreSQL or run the
+project's migrations. Before each release, you confirm that the project has
+applied its migrations. Before Host Kit records an address, you accept that
+Supabase handles backup and recovery and that Host Kit does not check them.
+`/check-live` reports that accepted gap with each health check. This route has
+offline checks and no hosted trial. [Keep Supabase](.agents/skills/go-live/supabase.md)
+
 ## Commands
 
 | Command | When you reach for it |
@@ -58,11 +95,7 @@ Before you choose, `/setup-hosting` reports each listed recipe's recorded run, s
 
 `/setup-hosting` first asks whether the tool already runs somewhere. For existing hosting, it reads the provider's read-only output without changing anything live. Hosts other than Coolify and Vercel with Supabase are not supported yet. [Existing hosting](.agents/skills/setup-hosting/existing-hosting.md)
 
-For tools whose data is managed by Host Kit, a first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md)
-
-A schema 1.2 handover can keep data, sign-in and files in Supabase. Host Kit checks its setting names and can run the app as private containers on a recorded Place, without creating Postgres or running project migrations. You confirm migrations before each release and accept Supabase recovery as a named gap before recording an address. This route has offline checks and no hosted trial. [Keep Supabase](.agents/skills/go-live/supabase.md)
-
-`/change-live` also captures a version of one private application file and recovers it. Changing secrets, moving a tool and retiring it are not built yet. [Release and rollback](.agents/skills/change-live/private-update.md) · [File backups](.agents/skills/change-live/file-backups.md)
+Changing secrets, moving a tool and retiring it are not built yet. [Release and rollback](.agents/skills/change-live/private-update.md)
 
 When Build Kit asks for a preview, recent logs, a health check or a release,
 the background `live-requests` skill passes the request to the matching Host
