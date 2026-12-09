@@ -18,8 +18,8 @@ BACKGROUNDS = {'host-fit', 'live-requests'}
 # Only these reviewed PNG and JPEG bytes may bypass UTF-8 source scanning.
 # Compressed pixels can otherwise look like issue references or source text.
 PUBLIC_IMAGES = {
-    'assets/og.png': '8df3ba85a24e1ff7ace8efbecb619705754ce4caf8d03c63bef60363b18eb711',
-    'assets/hero.png': 'defc7737930b789d148348ec6517c23489935d8936c0024954f3aa60fbb5ee38',
+    'assets/og.png': 'ba382daafe120f98271601af2aad926647143129d692b9e3a35ab20ab913f016',
+    'assets/hero.png': '734fc84141f36c65463406014fc47d421d8f69b4e40fe6bb844f2f8603c2cd78',
 }
 ADAPTER_DIRS = ('.claude/commands', '.cursor/commands', '.gemini/commands')
 HOST_FIT_SETUP_SCRIPTS = ('approval_gate.py', 'init-s3.py', 'operation_plan.py', 'operation_transport.py')
@@ -329,7 +329,7 @@ def stamp_versions(read, version):
         content = parse_json(read(name), name)
         content['version'] = version
         if stable:
-            beta = 'Beta hosting kit for choosing a host, putting a private tool live, checking its health and changing it after approval.'
+            beta = 'Beta hosting kit for choosing a host, deploying a private tool, checking its health and changing it after approval.'
             description = beta
             if content.get('description') not in (beta, description):
                 error(f'{name}: plugin description differs from the reviewed stable wording')

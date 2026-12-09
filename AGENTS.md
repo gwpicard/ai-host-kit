@@ -4,8 +4,9 @@ Standing instructions for maintaining AI Host Kit itself.
 
 ## What this repository is
 
-The maintainer source for a kit that hosts tools in accounts a person or their
-organisation controls. It holds canonical skills, checks and release machinery.
+The maintainer source for a kit that helps people deploy and run the tools
+they build, using the hosting provider they choose. It holds canonical skills,
+checks and release machinery.
 It is never a hosted project. Do not run the hosting commands here.
 
 Before editing, read `docs/PHILOSOPHY.md` and the relevant parts of

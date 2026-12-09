@@ -1,9 +1,19 @@
 # Why AI Host Kit exists
 
-AI Host Kit shares [AI Build Kit's philosophy](https://github.com/gwpicard/ai-build-kit/blob/stable/docs/PHILOSOPHY.md):
-help people who do not write code own and maintain useful software, in accounts
-they or their organisation control. A person should be able to understand what
-will happen, approve it and check the result without reading code.
+AI Host Kit shares [AI Build Kit's philosophy](https://github.com/gwpicard/ai-build-kit/blob/stable/docs/PHILOSOPHY.md).
+Its purpose is to push back the limit on what people can host and look after
+themselves, without moving to an app-building platform's hosting and without
+knowing how servers work. A person should be able to understand what will
+happen, approve it and check the result without reading code.
+
+## What a tool needs to run
+
+An app-building platform answers four questions for you: where the tool runs,
+how it goes live, how it stays reliable and who can reach it. A tool you build
+yourself leaves those questions to you. The agent reads what the tool needs
+from its handover file and guides you through the hosting choices. You answer
+the remaining questions and approve each change before the agent carries it
+out.
 
 ## What each kit owns
 
