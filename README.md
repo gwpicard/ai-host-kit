@@ -41,7 +41,7 @@ define the sign-in scope, legacy routes and the evidence needed for broader clai
 | | How the kit does it |
 |---|---|
 | **Where it runs** | `/setup-hosting` compares hosting options with what the tool needs and records your choice. For Coolify on Hetzner, it can set up a private server after you review the resources, cost and access. It can also draft a record of an existing Coolify application or Vercel application with Supabase for you to review; those routes have offline tests only. |
-| **Going live** | After you approve the work, `/go-live` builds the tool from its saved code on the server and prepares the database it needs. It then starts the tool. `/change-live` releases compatible later versions after your approval. Deployment on merge is not set up by the kit yet. |
+| **Going live** | `/go-live` builds the tool from its saved code on the server, prepares the database it needs and starts the tool, each step after your approval. `/change-live` releases compatible later versions after your approval. Deployment on merge is not set up by the kit yet. |
 | **Staying reliable** | `/check-live` reports the running version, database and worker health, and the latest backup for a database Host Kit manages, without changing anything. `/change-live` schedules database backups, rehearses a restore and returns a compatible service to an earlier retained image after your approval. |
 | **Who can reach it** | The tool is served privately over Tailscale (a private network service), and your Tailscale access policy decides which devices can reach it. Changing access after going live is not built yet. |
 
@@ -77,7 +77,7 @@ claude plugin marketplace add gwpicard/ai-host-kit
 claude plugin install ai-host-kit@ai-host-kit --scope local
 ```
 
-Its commands use the `ai-host-kit:` prefix, for example /ai-host-kit:check-live.
+Its commands use the `ai-host-kit:` prefix, such as `/ai-host-kit:check-live`.
 The plugin installs the latest release. To update it later:
 
 ```sh
