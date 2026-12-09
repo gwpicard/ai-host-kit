@@ -1,5 +1,5 @@
 ---
-description: Choose where a tool runs. Compares hosting options with what it needs, then prepares new hosting after approval or drafts a host record for hosting it already uses. Checks belong to /check-live.
+description: Choose where a tool runs. The kit compares hosting options with the tool's needs, then prepares new hosting after approval or drafts a host record for its existing hosting. Checks belong to /check-live.
 ---
 <!-- GENERATED from .agents/skills/setup-hosting/. Do not edit; run .agents/tools/build-adapters.sh -->
 

@@ -8,7 +8,7 @@
 **Deploy and run the tools you build without knowing how servers work.**
 
 App-building platforms host what they build for you. A tool you build yourself
-leaves four questions to you: where it runs, how it goes live, how it stays
+leaves you with four questions: where it runs, how it goes live, how it stays
 reliable and who can reach it. AI Host Kit gives a coding agent such as Claude
 Code or Codex (an AI assistant that writes software) four commands for that
 work. It reads what the tool needs from its handover file and asks you a few
@@ -41,7 +41,7 @@ define the sign-in scope, legacy routes and the evidence needed for broader clai
 | | How the kit does it |
 |---|---|
 | **Where it runs** | `/setup-hosting` compares hosting options with what the tool needs and records your choice. For Coolify on Hetzner, it can set up a private server after you review the resources, cost and access. It can also draft a record of an existing Coolify application or Vercel application with Supabase for you to review; those routes have offline tests only. |
-| **Going live** | `/go-live` builds the committed image on the server, prepares its database and starts it, each step after your approval. `/change-live` releases later versions after your approval. Deployment on merge is not set up by the kit yet. |
+| **Going live** | After you approve the work, `/go-live` builds the tool from its saved code on the server and prepares the database it needs. It then starts the tool. `/change-live` releases compatible later versions after your approval. Deployment on merge is not set up by the kit yet. |
 | **Staying reliable** | `/check-live` reports the running version, database and worker health, and the latest backup for a database Host Kit manages, without changing anything. `/change-live` schedules database backups, rehearses a restore and returns a compatible service to an earlier retained image after your approval. |
 | **Who can reach it** | The tool is served privately over Tailscale (a private network service), and your Tailscale access policy decides which devices can reach it. Changing access after going live is not built yet. |
 
@@ -58,7 +58,7 @@ Before you choose, `/setup-hosting` reports each listed recipe's recorded run, s
 
 `/setup-hosting` first asks whether the tool already runs somewhere. For existing hosting, it reads the provider's read-only output without changing anything live. Hosts other than Coolify and Vercel with Supabase are not supported yet. [Existing hosting](.agents/skills/setup-hosting/existing-hosting.md)
 
-The private service runs a web process and a worker. For tools whose data is managed by Host Kit, a first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md)
+For tools whose data is managed by Host Kit, a first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md)
 
 A schema 1.2 handover can keep data, sign-in and files in Supabase. Host Kit checks its setting names and can run the app as private containers on a recorded Place, without creating Postgres or running project migrations. You confirm migrations before each release and accept Supabase recovery as a named gap before recording an address. This route has offline checks and no hosted trial. [Keep Supabase](.agents/skills/go-live/supabase.md)
 
