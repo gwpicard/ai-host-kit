@@ -1,19 +1,20 @@
 # AI Host Kit
 
-<p align="center"><img src="assets/hero.png" alt="AI Host Kit: run tools in accounts you control" width="100%"></p>
+<p align="center"><img src="assets/hero.png" alt="AI Host Kit: deploy and run the tools you build without knowing how servers work" width="100%"></p>
 
 [![Licence: MIT](https://img.shields.io/github/license/gwpicard/ai-host-kit)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/gwpicard/ai-host-kit)](https://github.com/gwpicard/ai-host-kit/releases/latest)
 
-**Run the tools you build in accounts you or your organisation control.**
+**Deploy and run the tools you build without knowing how servers work.**
 
-AI Host Kit gives a coding agent such as Claude Code or Codex (an AI assistant
-that writes software) four commands for hosting a tool built with
-[AI Build Kit](https://github.com/gwpicard/ai-build-kit). It helps you choose a
-host and set up the place where your tools run, puts each tool live there, and
-helps you look after it: it schedules database backups, rehearses a restore,
-returns a tool to an earlier release and reads its health without changing
-anything.
+App-building platforms host what they build for you. A tool you build yourself
+leaves four questions to you: where it runs, how it goes live, how it stays
+reliable and who can reach it. AI Host Kit gives a coding agent such as Claude
+Code or Codex (an AI assistant that writes software) four commands for that
+work. It reads what the tool needs from its handover file and asks you a few
+questions. Then it guides you through the hosting choices and does each step
+after your approval. The tool runs with the hosting provider you choose. You
+create the hosting account and approve what is created and what it costs.
 
 > AI Host Kit is in beta, so its commands, file formats and host recipes may change.
 
@@ -24,7 +25,7 @@ address you have invited. Google Workspace and Microsoft Entra sign-in are
 experimental and unverified, and the broad hosting promises in
 [PROMISES.md](docs/PROMISES.md) are not yet delivered.
 
-AI Build Kit owns what the tool is: its code, its tests and its records. It
+[AI Build Kit](https://github.com/gwpicard/ai-build-kit) owns what the tool is: its code, its tests and its records. It
 writes a handover file that says what the tool needs to run. AI Host Kit reads
 that file and owns every step that needs the host's account, live secrets or
 live data. [What each kit owns](docs/PHILOSOPHY.md#what-each-kit-owns) sets out
@@ -35,6 +36,15 @@ or [an existing tool](https://gwpicard.github.io/ai-build-kit/existing-tool/)
 to see where each kit comes in. The [owner decisions](docs/PROMISES.md#owner-decisions-of-6-december-2026)
 define the sign-in scope, legacy routes and the evidence needed for broader claims.
 
+## What it helps you do
+
+| | How the kit does it |
+|---|---|
+| **Where it runs** | `/setup-hosting` compares hosting options with what the tool needs and records your choice. For Coolify on Hetzner, it can set up a private server after you review the resources, cost and access. It can also draft a record of an existing Coolify application or Vercel application with Supabase for you to review; those routes have offline tests only. |
+| **Going live** | `/go-live` builds the committed image on the server, prepares its database and starts it, each step after your approval. `/change-live` releases later versions after your approval. Deployment on merge is not set up by the kit yet. |
+| **Staying reliable** | `/check-live` reports the running version, database and worker health, and the latest backup for a database Host Kit manages, without changing anything. `/change-live` schedules database backups, rehearses a restore and returns a compatible service to an earlier retained image after your approval. |
+| **Who can reach it** | The tool is served privately over Tailscale (a private network service), and your Tailscale access policy decides which devices can reach it. Changing access after going live is not built yet. |
+
 ## Commands
 
 | Command | When you reach for it |
@@ -44,15 +54,15 @@ define the sign-in scope, legacy routes and the evidence needed for broader clai
 | `/check-live` | You want to know whether a live tool is healthy. It only reads and never changes anything |
 | `/change-live` | You need to release a new image, return to an earlier verified release, rehearse a restore or schedule database backups |
 
-Use `/setup-hosting` to compare each hosting option with the tool's requirements and save your choice. It reports each listed recipe's recorded run, scope and limits before you choose. The Coolify on Hetzner recipe can then create a private place after you review the resources, cost and access. [Coolify on Hetzner recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md) · [Recorded-run scope](.agents/skills/host-fit/proof-format.md)
+Before you choose, `/setup-hosting` reports each listed recipe's recorded run, scope and limits. [Coolify on Hetzner recipe](.agents/skills/host-fit/resources/recipes/coolify-hetzner/recipe.md) · [Recorded-run scope](.agents/skills/host-fit/proof-format.md)
 
-`/setup-hosting` first asks whether the tool already runs somewhere. If it does, it can wire up that hosting: for an existing Coolify application, or a Vercel application with Supabase, it reads the provider's read-only output and drafts a host record for review, without changing anything live. The Vercel route has offline tests but no recorded real run, and other hosts are not supported yet. [Existing hosting](.agents/skills/setup-hosting/existing-hosting.md)
+`/setup-hosting` first asks whether the tool already runs somewhere. For existing hosting, it reads the provider's read-only output without changing anything live. Hosts other than Coolify and Vercel with Supabase are not supported yet. [Existing hosting](.agents/skills/setup-hosting/existing-hosting.md)
 
-On that place, `/go-live` builds the committed image on the server, prepares its database and starts a private web process and worker, each after your approval. Use `/check-live` to read the running commit, database and worker health. For tools whose data is managed by Host Kit, a first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md)
+The private service runs a web process and a worker. For tools whose data is managed by Host Kit, a first release to users still needs a verified hosted backup, a timed restore and a usable rollback target. [Private deployment](.agents/skills/go-live/private-runtime.md)
 
 A schema 1.2 handover can keep data, sign-in and files in Supabase. Host Kit checks its setting names and can run the app as private containers on a recorded Place, without creating Postgres or running project migrations. You confirm migrations before each release and accept Supabase recovery as a named gap before recording an address. This route has offline checks and no hosted trial. [Keep Supabase](.agents/skills/go-live/supabase.md)
 
-Use `/change-live` to review a rollout or return a compatible service to an earlier retained image. It also captures a version of one private application file and recovers it. Changing access or secrets, moving a tool and retiring it are not built yet. [Release and rollback](.agents/skills/change-live/private-update.md) · [File backups](.agents/skills/change-live/file-backups.md)
+`/change-live` also captures a version of one private application file and recovers it. Changing secrets, moving a tool and retiring it are not built yet. [Release and rollback](.agents/skills/change-live/private-update.md) · [File backups](.agents/skills/change-live/file-backups.md)
 
 When Build Kit asks for a preview, recent logs, a health check or a release,
 the background `live-requests` skill passes the request to the matching Host
@@ -67,7 +77,7 @@ claude plugin marketplace add gwpicard/ai-host-kit
 claude plugin install ai-host-kit@ai-host-kit --scope local
 ```
 
-Its commands use the `ai-host-kit:` prefix, such as `/ai-host-kit:check-live`.
+Its commands use the `ai-host-kit:` prefix, for example /ai-host-kit:check-live.
 The plugin installs the latest release. To update it later:
 
 ```sh

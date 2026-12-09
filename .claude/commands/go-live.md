@@ -1,5 +1,5 @@
 ---
-description: Put a tool live for the first time only.
+description: Deploy a tool for the first time, each step after approval. Later releases belong to /change-live.
 ---
 <!-- GENERATED from .agents/skills/go-live/. Do not edit; run .agents/tools/build-adapters.sh -->
 

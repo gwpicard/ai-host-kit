@@ -1,6 +1,6 @@
 ---
 name: setup-hosting
-description: Ask where the tool runs, then prepare new hosting or draft a host record for existing hosting; checks belong to /check-live.
+description: Choose where a tool runs. Compares hosting options with what it needs, then prepares new hosting after approval or drafts a host record for hosting it already uses. Checks belong to /check-live.
 ---
 
 First ask: "Does this tool already run somewhere?" Ask this before reading a

@@ -329,7 +329,7 @@ def stamp_versions(read, version):
         content = parse_json(read(name), name)
         content['version'] = version
         if stable:
-            beta = 'Beta hosting kit for choosing a host, putting a private tool live, checking its health and changing it after approval.'
+            beta = 'Beta hosting kit for choosing a host, deploying a private tool, checking its health and changing it after approval.'
             description = beta
             if content.get('description') not in (beta, description):
                 error(f'{name}: plugin description differs from the reviewed stable wording')
