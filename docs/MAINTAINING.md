@@ -99,8 +99,8 @@ repository root. It needs Chrome and npm, with network access on the first run
 to fetch the font. The template and SVG sources live in `.agents/brand/` and
 stay outside the release. After rendering, update the two image hash pins in
 `.agents/tools/kit.py` with the SHA-256 values the script prints. Upload the new
-`assets/og.png` by hand as the GitHub social preview too, because the repository
-uses a custom preview image that does not update from the file.
+`assets/hero.png` by hand as the GitHub social preview for its 2:1 shape. The
+repository uses a custom preview image that does not update from the file.
 
 ## Checks and their limits
 
